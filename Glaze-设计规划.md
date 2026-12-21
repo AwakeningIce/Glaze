@@ -96,3 +96,4 @@
 - **M26（`beta-0.26`，`versionCode = 26`）**：彻底移除自定义双页状态机（`prevTab`/`tabAnim`/`drawWithContent`），严格按 NexioUI `GalleryApp` 标准写法重写主 Tab 切换（`BoxWithConstraints` + `shift.animateTo(activeTab.toFloat(), pageSpring)` + `.offset { IntOffset(...) }` 四页横向平铺），根治快速切页后手势划不动的问题，同时完整保留冷启动异步化、并发预加载与降分辨率采样等全部性能优化。
 - **V1 发行版（`re-0.1.0`，`versionCode = 27`）**：正式定版发行，生成本机 Release 签名并配置「关于应用」GitHub Releases 更新检测（`AwakeningIce/Glaze`），推送至 GitHub 仓库并发布首版 Release。
 - **V1.01 发行版（`re-0.1.01`，`versionCode = 28`）**：开启 Release R8 代码混淆压缩与资源收缩（`isMinifyEnabled = true`、`isShrinkResources = true`），移除所有测试期诊断日志 UI 入口并在 Release 版静默调试日志，发布至 GitHub Releases 供端内更新检测验证。
+- **V1.02 发行版（`re-0.1.02`，`versionCode = 29`）**：新增端内应用内更新（`AppUpdater` 直链下载 GitHub Release `.apk` + `FileProvider` 自动调起系统安装器覆盖升级），并按 NexioUI 组件库重构更新弹窗排版（版本胶囊对比、滚动日志卡片、锥光 `ProgressBar` 进度条与等宽主次按钮）。

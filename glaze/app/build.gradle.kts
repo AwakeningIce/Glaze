@@ -26,8 +26,8 @@ android {
         applicationId = "com.snuff.glaze"
         minSdk = 26
         targetSdk = 36
-        versionCode = 28
-        versionName = "re-0.1.01"
+        versionCode = 29
+        versionName = "re-0.1.02"
     }
 
     signingConfigs {

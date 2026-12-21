@@ -13,13 +13,18 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -30,6 +35,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
@@ -39,6 +45,8 @@ import androidx.compose.ui.unit.sp
 import com.haooz.nexioui.arrowpreference.ArrowPreference
 import com.haooz.nexioui.background.BgEffectBackground
 import com.haooz.nexioui.basiccomponent.BasicComponent
+import com.haooz.nexioui.button.Button
+import com.haooz.nexioui.button.ButtonDefaults
 import com.haooz.nexioui.button.FlatIconButton
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
@@ -49,6 +57,7 @@ import com.haooz.nexioui.navstack.LocalContentFrozen
 import com.haooz.nexioui.navstack.LocalPageVisible
 import com.haooz.nexioui.overlaydialog.OverlayDialog
 import com.haooz.nexioui.overlaydialog.overlayDialogBackdrop
+import com.haooz.nexioui.progressbar.ProgressBar
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
 import com.haooz.nexioui.scaffold.Scaffold
 import com.haooz.nexioui.scrolledge.scrollEdge
@@ -63,98 +72,22 @@ import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.snuff.glaze.BuildConfig
 import com.snuff.glaze.R
+import com.snuff.glaze.ui.components.GlazeTag
 import com.snuff.glaze.ui.components.rememberGlazeSampleBackdrop
 import com.snuff.glaze.ui.components.rememberScrollSettleTick
-import kotlinx.coroutines.Dispatchers
+import com.snuff.glaze.update.AppUpdater
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import java.net.HttpURLConnection
-import java.net.URL
+import java.io.File
 
-private const val GITHUB_RELEASES_URL = "https://github.com/AwakeningIce/Glaze/releases"
-private const val GITHUB_LATEST_API_URL = "https://api.github.com/repos/AwakeningIce/Glaze/releases/latest"
-
-private data class UpdateCheckResult(
-    val title: String,
-    val body: String,
-    val releaseUrl: String,
-    val hasNewVersion: Boolean,
-)
-
-private suspend fun fetchLatestRelease(): UpdateCheckResult = withContext(Dispatchers.IO) {
-    val conn = (URL(GITHUB_LATEST_API_URL).openConnection() as HttpURLConnection).apply {
-        requestMethod = "GET"
-        connectTimeout = 8000
-        readTimeout = 8000
-        setRequestProperty("Accept", "application/vnd.github+json")
-        setRequestProperty("User-Agent", "Glaze-Android/${BuildConfig.VERSION_NAME}")
-    }
-    try {
-        val code = conn.responseCode
-        if (code == 404) {
-            return@withContext UpdateCheckResult(
-                title = "暂无发行版本",
-                body = "当前 GitHub 仓库尚未发布任何 Release，请前往发包页查看。",
-                releaseUrl = GITHUB_RELEASES_URL,
-                hasNewVersion = false,
-            )
-        }
-        if (code !in 200..299) {
-            throw IllegalStateException("HTTP $code")
-        }
-        val text = conn.inputStream.bufferedReader().use { it.readText() }
-        val obj = Json.parseToJsonElement(text).jsonObject
-        val tagName = obj["tag_name"]?.jsonPrimitive?.content?.trim().orEmpty()
-        val htmlUrl = obj["html_url"]?.jsonPrimitive?.content?.trim()
-            ?.takeIf { it.isNotEmpty() } ?: GITHUB_RELEASES_URL
-        val notes = obj["body"]?.jsonPrimitive?.content?.trim().orEmpty()
-
-        val newer = isRemoteVersionNewer(tagName, BuildConfig.VERSION_NAME)
-        if (newer) {
-            UpdateCheckResult(
-                title = "发现新版本 $tagName",
-                body = buildString {
-                    append("当前版本：${BuildConfig.VERSION_NAME}\n最新版本：$tagName")
-                    if (notes.isNotBlank()) {
-                        append("\n\n").append(notes.take(400))
-                    }
-                },
-                releaseUrl = htmlUrl,
-                hasNewVersion = true,
-            )
-        } else {
-            UpdateCheckResult(
-                title = "已是最新版本",
-                body = "当前版本 ${BuildConfig.VERSION_NAME} 已是最新发行版（远端最新：$tagName）。",
-                releaseUrl = htmlUrl,
-                hasNewVersion = false,
-            )
-        }
-    } finally {
-        conn.disconnect()
-    }
-}
-
-private fun isRemoteVersionNewer(remote: String, local: String): Boolean {
-    fun parseParts(v: String): Pair<Boolean, List<Int>> {
-        val lower = v.lowercase().removePrefix("v")
-        val isRelease = !lower.contains("beta")
-        val nums = Regex("\\d+").findAll(lower).map { it.value.toIntOrNull() ?: 0 }.toList()
-        return isRelease to nums
-    }
-    if (remote.isBlank()) return false
-    val (rRel, rNums) = parseParts(remote)
-    val (lRel, lNums) = parseParts(local)
-    val len = maxOf(rNums.size, lNums.size)
-    for (i in 0 until len) {
-        val r = rNums.getOrElse(i) { 0 }
-        val l = lNums.getOrElse(i) { 0 }
-        if (r != l) return r > l
-    }
-    return rRel && !lRel
+private enum class UpdatePhase {
+    IDLE,
+    AVAILABLE,
+    UP_TO_DATE,
+    DOWNLOADING,
+    READY_TO_INSTALL,
+    ERROR,
 }
 
 /** 独立「关于应用」页：居中极光品牌展示 + 恒定组件库动态流光背景（不受背景开关影响）。 */
@@ -166,6 +99,7 @@ fun AboutScreen(
 ) {
     val scheme = NexioTheme.colorScheme
     val isDark = NexioTheme.isDark
+    val context = LocalContext.current
     val layoutDirection = LocalLayoutDirection.current
     val uriHandler = LocalUriHandler.current
     val scope = rememberCoroutineScope()
@@ -177,8 +111,18 @@ fun AboutScreen(
     var showInfoDialog by remember { mutableStateOf(false) }
     var infoTitle by remember { mutableStateOf("") }
     var infoBody by remember { mutableStateOf("") }
-    var infoActionUrl by remember { mutableStateOf<String?>(null) }
+
     var checkingUpdate by remember { mutableStateOf(false) }
+    var showUpdateDialog by remember { mutableStateOf(false) }
+    var updatePhase by remember { mutableStateOf(UpdatePhase.IDLE) }
+    var latestRelease by remember { mutableStateOf<AppUpdater.ReleaseInfo?>(null) }
+    var updateErrorText by remember { mutableStateOf("") }
+    var downloadProgress by remember { mutableFloatStateOf(0f) }
+    var downloadedBytes by remember { mutableLongStateOf(0L) }
+    var totalBytes by remember { mutableLongStateOf(0L) }
+    var downloadedApkFile by remember { mutableStateOf<File?>(null) }
+    var downloadJob by remember { mutableStateOf<Job?>(null) }
+    var needInstallPermissionHint by remember { mutableStateOf(false) }
 
     val settleTick = rememberScrollSettleTick(listState)
     val pageRecordKey = remember(isDark, settleTick) {
@@ -318,19 +262,28 @@ fun AboutScreen(
                                     if (checkingUpdate) return@ArrowPreference
                                     checkingUpdate = true
                                     scope.launch {
-                                        val res = runCatching { fetchLatestRelease() }.getOrElse { err ->
-                                            UpdateCheckResult(
-                                                title = "检查更新失败",
-                                                body = "无法连接到 GitHub 发包处（${err.javaClass.simpleName}），你可以直接前往发包页查看。",
-                                                releaseUrl = GITHUB_RELEASES_URL,
-                                                hasNewVersion = false,
-                                            )
-                                        }
+                                        runCatching { AppUpdater.fetchLatestRelease() }
+                                            .onSuccess { rel ->
+                                                latestRelease = rel
+                                                downloadedApkFile = null
+                                                downloadProgress = 0f
+                                                downloadedBytes = 0L
+                                                totalBytes = rel.apkSizeBytes
+                                                needInstallPermissionHint = false
+                                                updateErrorText = ""
+                                                updatePhase = if (rel.hasNewVersion) {
+                                                    UpdatePhase.AVAILABLE
+                                                } else {
+                                                    UpdatePhase.UP_TO_DATE
+                                                }
+                                            }
+                                            .onFailure { err ->
+                                                latestRelease = null
+                                                updateErrorText = "无法连接到 GitHub 发包处（${err.javaClass.simpleName}），请检查网络或前往发包页查看。"
+                                                updatePhase = UpdatePhase.ERROR
+                                            }
                                         checkingUpdate = false
-                                        infoTitle = res.title
-                                        infoBody = res.body
-                                        infoActionUrl = res.releaseUrl
-                                        showInfoDialog = true
+                                        showUpdateDialog = true
                                     }
                                 },
                             )
@@ -343,7 +296,7 @@ fun AboutScreen(
                                         color = scheme.onSurfaceVariantActions,
                                     )
                                 },
-                                onClick = { uriHandler.openUri(GITHUB_RELEASES_URL) },
+                                onClick = { uriHandler.openUri(AppUpdater.GITHUB_RELEASES_URL) },
                             )
                             ArrowPreference(
                                 title = "欢迎引导",
@@ -442,29 +395,349 @@ fun AboutScreen(
                 onDismissFinished = {
                     infoTitle = ""
                     infoBody = ""
-                    infoActionUrl = null
                 },
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    val targetUrl = infoActionUrl
-                    if (!targetUrl.isNullOrBlank()) {
-                        FlatTextButton(
-                            text = "前往发包页",
-                            onClick = {
-                                showInfoDialog = false
-                                uriHandler.openUri(targetUrl)
-                            },
-                            textColor = scheme.primary,
+                    Button(
+                        onClick = { showInfoDialog = false },
+                        colors = ButtonDefaults.buttonColorsPrimary(),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        NexioText(
+                            text = "知道了",
+                            style = NexioTheme.textStyles.button,
+                            color = scheme.onPrimary,
                         )
                     }
-                    FlatTextButton(
-                        text = "知道了",
-                        onClick = { showInfoDialog = false },
-                        textColor = if (infoActionUrl.isNullOrBlank()) scheme.primary else scheme.onSurfaceVariantActions,
-                    )
+                }
+            }
+
+            // 结构化应用内更新弹窗（版本胶囊对比 + 卡片日志 + NexioUI 锥光进度条 + 等宽主次按钮）
+            val updateTitle = when (updatePhase) {
+                UpdatePhase.AVAILABLE -> "发现新版本"
+                UpdatePhase.DOWNLOADING -> "正在下载更新"
+                UpdatePhase.READY_TO_INSTALL -> "准备就绪"
+                UpdatePhase.UP_TO_DATE -> "已是最新版本"
+                UpdatePhase.ERROR -> "更新异常"
+                UpdatePhase.IDLE -> ""
+            }
+            OverlayDialog(
+                show = showUpdateDialog,
+                title = updateTitle,
+                liquidGlassBackdrop = dialogBackdrop,
+                onDismissRequest = {
+                    if (updatePhase != UpdatePhase.DOWNLOADING) {
+                        showUpdateDialog = false
+                    }
+                },
+                onDismissFinished = {
+                    if (updatePhase != UpdatePhase.DOWNLOADING) {
+                        updatePhase = UpdatePhase.IDLE
+                        needInstallPermissionHint = false
+                    }
+                },
+            ) {
+                val rel = latestRelease
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    when (updatePhase) {
+                        UpdatePhase.AVAILABLE,
+                        UpdatePhase.DOWNLOADING,
+                        UpdatePhase.READY_TO_INSTALL -> {
+                            if (rel != null) {
+                                // 1. 版本对比胶囊行
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    GlazeTag(text = BuildConfig.VERSION_NAME)
+                                    NexioText(
+                                        text = "→",
+                                        style = NexioTheme.textStyles.footnote1,
+                                        color = scheme.onSurfaceVariantSummary,
+                                    )
+                                    GlazeTag(text = rel.tagName)
+                                    Spacer(Modifier.weight(1f))
+                                    val sizeLabel = AppUpdater.formatBytes(rel.apkSizeBytes)
+                                    if (sizeLabel.isNotBlank()) {
+                                        NexioText(
+                                            text = sizeLabel,
+                                            style = NexioTheme.textStyles.footnote1,
+                                            color = scheme.onSurfaceVariantActions,
+                                        )
+                                    }
+                                }
+
+                                // 2. 更新说明卡片
+                                if (rel.notes.isNotBlank()) {
+                                    Card(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        insideMargin = PaddingValues(14.dp),
+                                        colors = CardDefaults.defaultColors(
+                                            color = scheme.surfaceContainerHigh.copy(alpha = 0.65f),
+                                        ),
+                                    ) {
+                                        NexioText(
+                                            text = rel.notes,
+                                            style = NexioTheme.textStyles.footnote1,
+                                            color = scheme.onSurfaceVariantSummary,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(max = 160.dp)
+                                                .verticalScroll(rememberScrollState()),
+                                        )
+                                    }
+                                }
+
+                                // 3. 下载进度或安装提示
+                                if (updatePhase == UpdatePhase.DOWNLOADING) {
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        ProgressBar(
+                                            progress = downloadProgress.coerceIn(0.02f, 1f),
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                        ) {
+                                            val pct = (downloadProgress * 100).toInt().coerceIn(0, 100)
+                                            NexioText(
+                                                text = "正在下载安装包 $pct%",
+                                                style = NexioTheme.textStyles.footnote2,
+                                                color = scheme.onSurfaceVariantSummary,
+                                            )
+                                            val progressSize = buildString {
+                                                append(AppUpdater.formatBytes(downloadedBytes).ifBlank { "0 MB" })
+                                                val totalStr = AppUpdater.formatBytes(totalBytes)
+                                                if (totalStr.isNotBlank()) append(" / ").append(totalStr)
+                                            }
+                                            NexioText(
+                                                text = progressSize,
+                                                style = NexioTheme.textStyles.footnote2,
+                                                color = scheme.onSurfaceVariantActions,
+                                            )
+                                        }
+                                    }
+                                } else if (updatePhase == UpdatePhase.READY_TO_INSTALL) {
+                                    NexioText(
+                                        text = if (needInstallPermissionHint) {
+                                            "请在系统设置中允许 Glaze 安装应用，完成后再点击「立即安装」。"
+                                        } else {
+                                            "安装包已下载完成，点击「立即安装」即可直接覆盖升级。"
+                                        },
+                                        style = NexioTheme.textStyles.footnote1,
+                                        color = scheme.primary,
+                                    )
+                                }
+                            }
+                        }
+
+                        UpdatePhase.UP_TO_DATE -> {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                GlazeTag(text = BuildConfig.VERSION_NAME)
+                                NexioText(
+                                    text = "当前已是最新发行版",
+                                    style = NexioTheme.textStyles.body2,
+                                    color = scheme.onSurface,
+                                )
+                            }
+                            if (rel != null && rel.tagName.isNotBlank()) {
+                                NexioText(
+                                    text = "远端最新标签：${rel.tagName}",
+                                    style = NexioTheme.textStyles.footnote1,
+                                    color = scheme.onSurfaceVariantSummary,
+                                )
+                            }
+                        }
+
+                        UpdatePhase.ERROR -> {
+                            NexioText(
+                                text = updateErrorText,
+                                style = NexioTheme.textStyles.body2,
+                                color = scheme.onSurfaceVariantSummary,
+                            )
+                        }
+
+                        UpdatePhase.IDLE -> Unit
+                    }
+
+                    // 4. 底部等宽主次按钮（对齐 NexioUI Dialog 标准排版）
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        when (updatePhase) {
+                            UpdatePhase.AVAILABLE -> {
+                                Button(
+                                    onClick = { showUpdateDialog = false },
+                                    colors = ButtonDefaults.buttonColors(),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    NexioText(
+                                        text = "稍后再说",
+                                        style = NexioTheme.textStyles.button,
+                                        color = scheme.onSecondaryVariant,
+                                    )
+                                }
+                                Button(
+                                    onClick = {
+                                        val apkUrl = rel?.apkDownloadUrl
+                                        if (apkUrl.isNullOrBlank()) {
+                                            uriHandler.openUri(rel?.releasePageUrl ?: AppUpdater.GITHUB_RELEASES_URL)
+                                            showUpdateDialog = false
+                                            return@Button
+                                        }
+                                        updatePhase = UpdatePhase.DOWNLOADING
+                                        downloadProgress = 0f
+                                        downloadedBytes = 0L
+                                        totalBytes = rel.apkSizeBytes
+                                        downloadJob = scope.launch {
+                                            try {
+                                                val file = AppUpdater.downloadApk(
+                                                    context = context,
+                                                    downloadUrl = apkUrl,
+                                                    expectedSize = rel.apkSizeBytes,
+                                                ) { p, dl, tot ->
+                                                    downloadProgress = p
+                                                    downloadedBytes = dl
+                                                    if (tot > 0L) totalBytes = tot
+                                                }
+                                                downloadedApkFile = file
+                                                updatePhase = UpdatePhase.READY_TO_INSTALL
+                                                val launched = AppUpdater.installApkOrRequestPermission(context, file)
+                                                needInstallPermissionHint = !launched
+                                            } catch (_: CancellationException) {
+                                                updatePhase = UpdatePhase.AVAILABLE
+                                            } catch (err: Exception) {
+                                                updateErrorText = "应用内下载失败（${err.javaClass.simpleName}），可改用浏览器前往 GitHub 下载。"
+                                                updatePhase = UpdatePhase.ERROR
+                                            }
+                                        }
+                                    },
+                                    colors = ButtonDefaults.buttonColorsPrimary(),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    NexioText(
+                                        text = if (rel?.apkDownloadUrl.isNullOrBlank()) "前往发包页" else "立即更新",
+                                        style = NexioTheme.textStyles.button,
+                                        color = scheme.onPrimary,
+                                    )
+                                }
+                            }
+
+                            UpdatePhase.DOWNLOADING -> {
+                                Button(
+                                    onClick = {
+                                        downloadJob?.cancel()
+                                        downloadJob = null
+                                        updatePhase = UpdatePhase.AVAILABLE
+                                    },
+                                    colors = ButtonDefaults.buttonColors(),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    NexioText(
+                                        text = "取消下载",
+                                        style = NexioTheme.textStyles.button,
+                                        color = scheme.onSecondaryVariant,
+                                    )
+                                }
+                                Button(
+                                    onClick = {
+                                        downloadJob?.cancel()
+                                        downloadJob = null
+                                        showUpdateDialog = false
+                                        uriHandler.openUri(rel?.releasePageUrl ?: AppUpdater.GITHUB_RELEASES_URL)
+                                    },
+                                    colors = ButtonDefaults.buttonColors(),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    NexioText(
+                                        text = "浏览器下载",
+                                        style = NexioTheme.textStyles.button,
+                                        color = scheme.onSecondaryVariant,
+                                    )
+                                }
+                            }
+
+                            UpdatePhase.READY_TO_INSTALL -> {
+                                Button(
+                                    onClick = { showUpdateDialog = false },
+                                    colors = ButtonDefaults.buttonColors(),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    NexioText(
+                                        text = "关闭",
+                                        style = NexioTheme.textStyles.button,
+                                        color = scheme.onSecondaryVariant,
+                                    )
+                                }
+                                Button(
+                                    onClick = {
+                                        val file = downloadedApkFile
+                                        if (file != null && file.exists()) {
+                                            val launched = AppUpdater.installApkOrRequestPermission(context, file)
+                                            needInstallPermissionHint = !launched
+                                        }
+                                    },
+                                    colors = ButtonDefaults.buttonColorsPrimary(),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    NexioText(
+                                        text = "立即安装",
+                                        style = NexioTheme.textStyles.button,
+                                        color = scheme.onPrimary,
+                                    )
+                                }
+                            }
+
+                            UpdatePhase.UP_TO_DATE,
+                            UpdatePhase.ERROR,
+                            UpdatePhase.IDLE -> {
+                                Button(
+                                    onClick = {
+                                        showUpdateDialog = false
+                                        uriHandler.openUri(rel?.releasePageUrl ?: AppUpdater.GITHUB_RELEASES_URL)
+                                    },
+                                    colors = ButtonDefaults.buttonColors(),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    NexioText(
+                                        text = "前往发包页",
+                                        style = NexioTheme.textStyles.button,
+                                        color = scheme.onSecondaryVariant,
+                                    )
+                                }
+                                Button(
+                                    onClick = { showUpdateDialog = false },
+                                    colors = ButtonDefaults.buttonColorsPrimary(),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    NexioText(
+                                        text = "知道了",
+                                        style = NexioTheme.textStyles.button,
+                                        color = scheme.onPrimary,
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
