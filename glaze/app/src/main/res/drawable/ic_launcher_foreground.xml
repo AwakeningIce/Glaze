@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- 底层柔和玻璃投影圈（提升悬浮立体层次） -->
+    <path
+        android:fillColor="#1A0F295C"
+        android:pathData="M54,27 A28.5,28.5 0 1,1 53.99,27 Z" />
+
+    <!-- 主体厚实液态玻璃圆盘（半透明渐变填充） -->
+    <path android:pathData="M54,26 A28,28 0 1,1 53.99,26 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="32"
+                android:startY="26"
+                android:endX="76"
+                android:endY="82"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#61FFFFFF" />
+                <item android:offset="0.48" android:color="#2EFFFFFF" />
+                <item android:offset="1.0" android:color="#14FFFFFF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- 完整柔和玻璃主环描边 -->
+    <path
+        android:pathData="M54,29 A25,25 0 1,1 53.99,29 Z"
+        android:strokeWidth="1.8"
+        android:strokeColor="#5CFFFFFF" />
+
+    <!-- 迎光左上弧高光边缘（模拟 SoftGlass 方向性边缘高光） -->
+    <path
+        android:pathData="M30.5,63 A25,25 0 0,1 69,33.8"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:startX="30"
+                android:startY="62"
+                android:endX="68"
+                android:endY="32"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#22FFFFFF" />
+                <item android:offset="0.45" android:color="#EEFFFFFF" />
+                <item android:offset="1.0" android:color="#40FFFFFF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- 内部镜面高光月牙反射 -->
+    <path android:pathData="M34.5,48.5 A21,21 0 0,1 71.5,39.5 Q56,43 34.5,48.5 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="42"
+                android:startY="31"
+                android:endX="56"
+                android:endY="50"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#42FFFFFF" />
+                <item android:offset="1.0" android:color="#00FFFFFF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- 清亮专注进度弧（从 12 点顺时针延展至约 4 点半位置） -->
+    <path
+        android:pathData="M54,29 A25,25 0 0,1 71.68,71.68"
+        android:strokeWidth="4.6"
+        android:strokeLineCap="round">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:startX="54"
+                android:startY="29"
+                android:endX="74"
+                android:endY="72"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#FFFFFFFF" />
+                <item android:offset="0.6" android:color="#E6E0F2FF" />
+                <item android:offset="1.0" android:color="#B8FFFFFF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- 4 枚极简时刻微亮点（12 / 3 / 6 / 9 点） -->
+    <path
+        android:fillColor="#E6FFFFFF"
+        android:pathData="M54,34.5 A1.3,1.3 0 1,1 53.99,34.5 Z" />
+    <path
+        android:fillColor="#CCFFFFFF"
+        android:pathData="M72.5,54 A1.2,1.2 0 1,1 72.49,54 Z" />
+    <path
+        android:fillColor="#99FFFFFF"
+        android:pathData="M54,73.5 A1.2,1.2 0 1,1 53.99,73.5 Z" />
+    <path
+        android:fillColor="#99FFFFFF"
+        android:pathData="M35.5,54 A1.2,1.2 0 1,1 35.49,54 Z" />
+
+    <!-- 居中极简专注指针（分针直指 12 点，时针指向 2 点半，圆润双针） -->
+    <path
+        android:pathData="M54,54 L54,39.5"
+        android:strokeWidth="4.2"
+        android:strokeLineCap="round">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:startX="54"
+                android:startY="39"
+                android:endX="54"
+                android:endY="55"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#FFFFFFFF" />
+                <item android:offset="1.0" android:color="#E0F0F9FF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M54,54 L65.2,60.4"
+        android:strokeWidth="4.0"
+        android:strokeLineCap="round">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:startX="54"
+                android:startY="54"
+                android:endX="66"
+                android:endY="61"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#FFFFFFFF" />
+                <item android:offset="1.0" android:color="#CCF0F9FF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- 精致中心琉璃圆珠（外白核心 + 淡蓝内点） -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M54,50.3 A3.7,3.7 0 1,1 53.99,50.3 Z" />
+    <path
+        android:fillColor="#FF3482FF"
+        android:pathData="M54,52.3 A1.7,1.7 0 1,1 53.99,52.3 Z" />
+</vector>

@@ -1,0 +1,227 @@
+package com.snuff.glaze.data.db
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import com.snuff.glaze.data.model.newId
+import com.snuff.glaze.data.model.nowMillis
+
+/**
+ * 本地 SQLite 数据库（glaze.db）。
+ *
+ * 所有业务表均统一包含 UUID 主键、`created_at`、`updated_at`、`deleted_at` 软删除字段，
+ * 以便 V2 无痛接入 WebDAV 双向合并同步。
+ */
+class GlazeDatabaseHelper(context: Context) :
+    SQLiteOpenHelper(context, DB_NAME, null, DB_VERSION) {
+
+    override fun onConfigure(db: SQLiteDatabase) {
+        super.onConfigure(db)
+        db.enableWriteAheadLogging()
+    }
+
+    override fun onCreate(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE todo_collections (
+                id TEXT PRIMARY KEY NOT NULL,
+                name TEXT NOT NULL,
+                color_argb INTEGER NOT NULL,
+                sequential_execution INTEGER NOT NULL DEFAULT 0,
+                expanded INTEGER NOT NULL DEFAULT 1,
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL,
+                deleted_at INTEGER
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            CREATE TABLE todo_items (
+                id TEXT PRIMARY KEY NOT NULL,
+                title TEXT NOT NULL,
+                note TEXT NOT NULL DEFAULT '',
+                type TEXT NOT NULL,
+                timer_mode TEXT NOT NULL,
+                duration_minutes INTEGER NOT NULL,
+                short_break_minutes INTEGER NOT NULL,
+                long_break_minutes INTEGER NOT NULL,
+                cycle_count INTEGER NOT NULL,
+                collection_id TEXT,
+                pinned INTEGER NOT NULL DEFAULT 0,
+                completed INTEGER NOT NULL DEFAULT 0,
+                completed_date TEXT,
+                hide_next_day INTEGER NOT NULL DEFAULT 0,
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                goal_target REAL NOT NULL DEFAULT 0,
+                goal_progress REAL NOT NULL DEFAULT 0,
+                goal_unit_type TEXT NOT NULL,
+                goal_custom_unit TEXT NOT NULL DEFAULT '',
+                goal_deadline_date TEXT,
+                habit_period TEXT NOT NULL,
+                habit_target_value INTEGER NOT NULL DEFAULT 1,
+                habit_unit_type TEXT NOT NULL,
+                habit_custom_unit TEXT NOT NULL DEFAULT '',
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL,
+                deleted_at INTEGER
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            CREATE TABLE habit_check_ins (
+                id TEXT PRIMARY KEY NOT NULL,
+                todo_id TEXT NOT NULL,
+                business_date TEXT NOT NULL,
+                value REAL NOT NULL DEFAULT 1,
+                note TEXT NOT NULL DEFAULT '',
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL,
+                deleted_at INTEGER
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            CREATE TABLE future_countdowns (
+                id TEXT PRIMARY KEY NOT NULL,
+                title TEXT NOT NULL,
+                description TEXT NOT NULL DEFAULT '',
+                target_date TEXT NOT NULL,
+                show_on_timer INTEGER NOT NULL DEFAULT 0,
+                completed INTEGER NOT NULL DEFAULT 0,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL,
+                deleted_at INTEGER
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            CREATE TABLE focus_sessions (
+                id TEXT PRIMARY KEY NOT NULL,
+                todo_id TEXT,
+                todo_title_snapshot TEXT NOT NULL,
+                start_at INTEGER NOT NULL,
+                end_at INTEGER NOT NULL,
+                duration_seconds INTEGER NOT NULL,
+                business_date TEXT NOT NULL,
+                status TEXT NOT NULL,
+                abandon_reason TEXT NOT NULL DEFAULT '',
+                reflection TEXT NOT NULL DEFAULT '',
+                is_manual INTEGER NOT NULL DEFAULT 0,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL,
+                deleted_at INTEGER
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            CREATE TABLE clock_on_records (
+                id TEXT PRIMARY KEY NOT NULL,
+                type TEXT NOT NULL,
+                timestamp INTEGER NOT NULL,
+                business_date TEXT NOT NULL,
+                is_early INTEGER NOT NULL DEFAULT 0,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL,
+                deleted_at INTEGER
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            CREATE TABLE todo_reminders (
+                id TEXT PRIMARY KEY NOT NULL,
+                todo_id TEXT NOT NULL,
+                hour INTEGER NOT NULL,
+                minute INTEGER NOT NULL,
+                weekday_mask INTEGER NOT NULL,
+                enabled INTEGER NOT NULL DEFAULT 1,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL,
+                deleted_at INTEGER
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            CREATE TABLE mottos (
+                id TEXT PRIMARY KEY NOT NULL,
+                content TEXT NOT NULL,
+                is_built_in INTEGER NOT NULL DEFAULT 0,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL,
+                deleted_at INTEGER
+            )
+            """.trimIndent(),
+        )
+
+        db.execSQL("CREATE INDEX idx_todo_items_collection ON todo_items(collection_id)")
+        db.execSQL("CREATE INDEX idx_habit_check_ins_todo_date ON habit_check_ins(todo_id, business_date)")
+        db.execSQL("CREATE INDEX idx_focus_sessions_date ON focus_sessions(business_date)")
+        db.execSQL("CREATE INDEX idx_clock_on_date ON clock_on_records(business_date, type)")
+
+        seedBuiltInMottos(db)
+    }
+
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        // 后续版本增量迁移写在这里
+    }
+
+    private fun seedBuiltInMottos(db: SQLiteDatabase) {
+        val now = nowMillis()
+        BUILT_IN_MOTTOS.forEachIndexed { idx, text ->
+            val values = ContentValues().apply {
+                put("id", newId())
+                put("content", text)
+                put("is_built_in", 1)
+                put("created_at", now + idx)
+                put("updated_at", now + idx)
+            }
+            db.insert("mottos", null, values)
+        }
+    }
+
+    companion object {
+        const val DB_NAME = "glaze.db"
+        const val DB_VERSION = 1
+
+        val BUILT_IN_MOTTOS = listOf(
+            "千里之行，始于足下。",
+            "专注当下的这一分钟，其余交给时间。",
+            "不要因为走得太远，就忘了当初为什么出发。",
+            "慢一点没关系，只要一直在向前。",
+            "把大目标拆成今天就能完成的一小步。",
+            "行动是焦虑最好的解药。",
+            "你投入注意力的地方，就是你成长的地方。",
+            "完成比完美更重要。",
+            "每一次深呼吸，都是重新开始的机会。",
+            "保持节奏，长期主义自有回响。",
+            "静下心来，效率自然会来。",
+            "今天的自律，是明天自由的底气。",
+            "不必事事满分，但求件件有回应。",
+            "少一点同时进行，多一点逐个击破。",
+            "时间会奖励每一个认真生活的人。",
+            "先开始五分钟，阻力往往只存在于想象中。",
+            "好的习惯像复利，前期缓慢，后期惊人。",
+            "休息也是推进工作的一部分。",
+            "别和昨天的懒惰纠缠，从现在重新计时。",
+            "秩序感能带来意想不到的松弛感。",
+            "写下来，心就不乱了。",
+            "一次只做好一件事，就是最快的捷径。",
+            "种一棵树最好的时间是十年前，其次是现在。",
+            "允许偶尔停下来，但别忘了回到轨道。",
+            "真正的清晰，来自于行动后的反馈。",
+            "愿你拥有不被打扰的宁静时光。",
+            "琐碎也能被温柔地安排妥当。",
+            "专注力是你最稀缺、也最珍贵的资源。",
+            "每天进步百分之一，一年之后便是全新的自己。",
+            "把今天过好，就已经赢了大多数人。",
+        )
+    }
+}

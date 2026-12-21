@@ -1,0 +1,23 @@
+# Gradle & Android Studio
+.gradle/
+**/build/
+**/.gradle/
+**/.kotlin/
+.idea/
+**/.idea/
+*.iml
+local.properties
+**/local.properties
+captures/
+
+# Keystore & signing secrets (never commit)
+glaze/keystore/
+glaze/keystore.properties
+*.jks
+*.keystore
+
+# OS / Misc
+.DS_Store
+Thumbs.db
+*.log
+*.hprof

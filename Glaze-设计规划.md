@@ -1,0 +1,97 @@
+# Glaze — 设计规划与实施路线
+
+> 面向个人自用的专注计时与待办管理 Android 应用（包名：`com.snuff.glaze`），UI 严格基于 **NexioUI + SoftGlass（方案 A）** 构建。
+
+---
+
+## 一、版本号规范
+
+- **测试/开发迭代版**：统一使用 **`beta-0.0x`**（例如 `beta-0.01`、`beta-0.02`、`beta-0.03`…，对应 `versionCode` 递增：`1, 2, 3…`）
+- **第一版正式发行版**：统一使用 **`re-0.1.0`**
+
+---
+
+## 二、已确认设计共识（Q1~Q18）
+
+| 决策项 | 结论 |
+| --- | --- |
+| **Q1 目标平台** | Android 单端（`minSdk 26`，App `compileSdk 37.2`），手机为主并兼容平板宽屏（`isTabletWidth()` 自适应侧栏与平板弹层） |
+| **Q2 工程与依赖** | 新建于 `d:\Desktop\GLAZE\glaze`，包名 `com.snuff.glaze`；本地 `includeBuild` 直连 `NexioUI-main` 与 `SoftGlass-main` 源码（零修改上游两库） |
+| **Q3 第一版功能范围** | **A**（待办/待办集）+ **B**（专注计时核心）+ **C**（历史时间轴与统计）+ **D**（目标与习惯）+ **E**（未来倒计时）+ **F**（起床/睡眠打卡）；彻底裁剪学霸锁机/无障碍/社区/自习室/排行榜/会员/广告/加固 |
+| **Q4 数据与同步** | 第一版纯本地数据库 + JSON 全量备份/恢复 + CSV 导出（UTF-8 BOM）；所有实体预留 UUID + 时间戳 + 软删除字段，V2 接入 WebDAV 自动/手动云同步 |
+| **Q5 视觉风格** | 通透现代风，默认 `NexioMaterialLevel.Soft`（支持 `Soft / Liquid / Frosted / None` 四档实时切换），严格遵循 `NexioUI-main/AGENT.md` 全部规范 |
+| **Q6 系统通知** | 标准 Android 前台计时通知（进度 + 暂停/恢复控制）+ Android 标准实况通知（`POST_PROMOTED_NOTIFICATIONS`）；暂不做小组件与穿戴/PC 互联 |
+| **Q7 顶层导航** | 4 Tab：`待办`（顶部分段切 `待办 | 待办集 | 倒数日`）、`时间轴`（顶部分段切 `时间轴 | 周纵览`）、`统计`、`我的`；手机用 `BottomBar`，平板用 `TabletNavigation` |
+| **Q8 计时器与背景** | 纯 Compose 4 套时钟风格（现代数字 / 翻页时钟[1s/5s/30s/1m] / 极简表盘 / 电子数码管）+ `BgEffectBackground` 动态流光 / 纯色 / 本地相册图；横竖屏、常亮、3 秒自动全黑沉浸、35 秒防烧屏微移 |
+| **Q9 音频资源** | 自用复用 `base.apk` 解包出的 `res/raw/` 本地白噪音与提示音 + 支持导入本地自定义音频 |
+| **Q10 计时规则扩展** | 倒计时（1~180m、自动转续正计时）/ 正计时 / 不计时；循环工作与短休/长休；待办集顺序执行；暂停上限；提前完成与放弃原因；午夜模式（0~4 点归前一天）与跨天拆分；**含**小憩 1 分钟花瓣呼吸引导 + 桌面专注迷你悬浮窗 |
+| **Q11 目标/习惯/作息** | 目标支持截止日期 + 总量（分/时/次/自定义量词）；习惯支持日/周/月周期 + 打卡日历 + 连续天数；起床/睡眠打卡参考窗（`02:00-14:00` / `18:00-08:00`）+ 自定义早晚分界线（默认 `08:00` / `23:30`）+ 允许补录修改 |
+| **Q12 统计与导出** | 7 项纯 Compose Canvas 图表（累计/当日概览、分布环图、月度趋势图、月度热力图、打断原因分布、作息趋势图、一周纵览 7×24 缩放块）；时间轴支持近 30 天补录与编辑/心得/转移；JSON 备份恢复 & CSV 导出 |
+| **Q13 定时提醒** | 轻量待办定时提醒（多提醒时间 + 星期周期，`AlarmManager` 触发标准通知，点击直达对应待办计时） |
+| **Q14 SDK 接入** | 补装 `platforms/android-37.1`，在 `glaze/settings.gradle.kts` 中通过 `includeBuild` 映射两个本地库 |
+| **Q15 小憩与悬浮窗** | 两者均纳入 V1；悬浮窗首次开启时按需申请 `SYSTEM_ALERT_WINDOW` 权限 |
+| **Q16 主题与格言** | 深浅色（跟随系统/浅色/深色）、NexioUI 默认色 + 6 套柔和色板 + `ColorPalette` 自定义取色器、~30 条离线精选格言 + 自定义增删 |
+| **Q17 技术栈** | SQLite（`SQLiteOpenHelper` + 统一 DAO/Repository，规避 Kotlin 2.5.0 下 KSP 兼容风险）+ `DataStore Preferences` + `kotlinx.serialization` + 轻量 `AppContainer` + `NexioNavStack` / `MainLayerTransition` / `MorphTransition` |
+| **Q18 里程碑节奏** | 分 **M1 → M2 → M3** 推进，每阶段均在 `Medium_Phone` 模拟器安装实测验收 |
+
+---
+
+## 三、核心数据模型（面向 V2 WebDAV 同步友好）
+
+所有实体均包含以下同步基础字段：
+- `id: String`（UUID v4）
+- `createdAt: Long`（epoch millis）
+- `updatedAt: Long`（epoch millis）
+- `deletedAt: Long? = null`（软删除时间戳）
+
+核心表（8 张）：
+1. `todo_collections`：待办集（名称、顺序执行开关、展开状态、排序、颜色标签）
+2. `todo_items`：待办（类型 `NORMAL/GOAL/HABIT`、计时模式 `COUNTDOWN/COUNTUP/NO_TIMER`、时长、短休/长休/循环次数、所属待办集、置顶、完成状态、次日隐藏、目标量/单位/已累计量/截止日、习惯周期/目标量、排序、备注）
+3. `habit_check_ins`：习惯打卡记录（`todoId`、业务日期、完成值、备注）
+4. `future_countdowns`：未来倒计时（名称、描述、目标日期、是否展示于计时页、是否已完成）
+5. `focus_sessions`：专注记录（`todoId`、待办名快照、起止时间、时长秒数、业务日期、状态、放弃/打断原因、心得、是否手动补录）
+6. `clock_on_records`：起床/睡眠打卡（类型 `WAKE_UP/SLEEP`、打卡时间、业务日期、早/晚判定）
+7. `todo_reminders`：待办定时提醒（`todoId`、小时、分钟、星期位掩码、启用状态）
+8. `mottos`：格言（正文、是否内置）
+
+---
+
+## 四、NexioUI + SoftGlass 视觉红线
+
+1. 根节点使用 `NexioTheme`，所有文本使用 `NexioText`，所有颜色取自 `NexioTheme.colorScheme.*`。
+2. 严禁混用 `RoundedCornerShape`、`CircleShape`、`drawRoundRect`、Material3 `Button/Switch/Dialog/TextField`；圆角一律走 SoftGlass G2（`ContinuousRoundedRectangle` / `ContinuousCapsule` / `continuousClip`）。
+3. 玻璃组件（`BottomBar`、`TabletNavigation`、`SegmentedControl`、`IconButton`、`TextButton` 等）必须位于 `Modifier.layerBackdrop(pageBackdrop)` **之外**（兄弟或更外层节点），严禁自采样。
+4. 弹窗与底部弹层统一挂到 `Scaffold` 内置的 `NexioPopupHost`，使用 `OverlayDialog` / `OverlayPopup` / `BlurBottomSheet` / `BlurBottomSheetTablet`。
+5. 二级页面统一使用 `NexioNavStack` + `MainLayerTransition`，传实测 `ScreenCornerRadiiPx`。
+
+---
+
+## 五、里程碑计划
+
+- **M1（`beta-0.01`，`versionCode = 1`）**：工程地基 + 双库复合构建 + 同步友好 SQLite & DataStore + 4 Tab 液态玻璃骨架（含平板侧栏）+ 待办（普通/目标/习惯）/待办集/未来倒计时完整 CRUD、排序、筛选、搜索、合并、详情（习惯打卡日历与目标进度累加）+ 快捷作息打卡 + 外观四档材质/主题色设置 + 离线格言管理。
+- **M2（`beta-0.02`，`versionCode = 2`）**：全屏专注计时状态机 + 4 套时钟风格 + 动态/纯色/相册背景 + 沉浸防烧屏 + 离线白噪音/提示音与本地导入 + 前台通知与标准实况通知 + 定时提醒 + 小憩花瓣呼吸 + 桌面迷你悬浮窗。
+- **M3（`beta-0.03`，`versionCode = 3`）**：折叠月历时间轴 + 30 天补录 + 记录编辑/转移/心得 + 作息打卡完整管理与趋势 + 7 项纯 Compose Canvas 统计图表与一周纵览 + JSON 全量备份恢复 & CSV 导出 + 全面打磨与端到端验收。
+- **M4（`beta-0.04`，`versionCode = 4`）**：全站 UI 与 NexioUI / SoftGlass 组件库首轮对齐修复（统一语义色、G2 连续圆角、分页/弹层规范与版本号推进）。
+- **M5（`beta-0.05`，`versionCode = 5`）**：琉璃玻璃应用图标重绘、时钟风格实时预览、搜索栏展开占位提示、深色模式状态栏亮白图标、`电子数码管` 芯片完整显示、静止态性能治理与模拟器四档材质/深浅色全检。
+- **M6（`beta-0.06`，`versionCode = 6`）**：全量清零 `Glaze-组件库对齐审查.md`（A1–A5、D1–D3、B1–B16、C1–C3、E1–E3 及小米音箱底栏尺寸）：`0.5x` 采样降分辨率、计时状态局部订阅、动态流光恢复、全站统一渐变背景与 `innerPadding` 消费、HyperOS 曲面圆角钳制与材质页关闭融球、主 Tab `CollapsibleTopAppBar` 折叠大标题、移除强制假模糊、`SegmentedControl` 四档材质、全局 G2 `Snackbar`、补齐 `onDismissFinished`、新增首次 OOBE 引导页/关于应用页/我的页搜索与彩色图标块、重排时间轴记录卡片与收紧计时页轻盈同色按钮。
+- **M7（`beta-0.07`，`versionCode = 7`）**：根据小米 17 Ultra 真机录屏反馈，待办/时间轴两页取消大标题改为单行与顶部按钮水平对齐；用 `key(activeTab)` 与独立 Tab 顶边距根治时间轴/统计/我的切页高度错位与遮挡；新增 `isLoaded` 消除冷启动闪现「还没有待办」空态；消除「外观与玻璃材质」副标题孤字换行。
+- **M8（`beta-0.08`，`versionCode = 8`）**：待办/时间轴页标题放大至与大标题同大（`30.sp`）且固定不动与右侧按钮水平居中对齐；新增实时双写 `GlazeDiagnostics` 诊断日志系统（含 `ApplicationExitInfo` 历史退出/Native 栈抓取与一键复制/导出弹窗）排查真机材质页异常；「我的」页 `SearchBar` 上移至兄弟层恢复 SoftGlass 液态玻璃折射与水滴 `×` 按钮，并联动 `meScrollBehavior.collapse()` 与纯净搜索结果覆盖层复刻参考视频展开动效。
+- **M9（`beta-0.09`，`versionCode = 9`）**：根治小米 17 Ultra（Android 17 / HyperOS 4）真机日志实锤的「外观与玻璃材质」页 `ClassCastException`（`Outline$Rounded cannot be cast to Outline$Generic` @ `ShapeModifiersKt.toPath:185`），在 `CommonComponents.kt` 实现安全缓存版 `Modifier.glazeContinuousBorder` 并全项目替换全部 9 处 `continuousBorder`；「统计」与「我的」页 `CollapsibleTopAppBar` 改为 `titleStartAligned = wide`（手机端展开左对齐、折叠小标题水平居中，与组件库标准写法一致）；在 `GlazeTheme`（`LocalNexioPredictiveBackEnabled = false`）、`NexioNavStack`（`predictiveBackEnabled = { false }`）与 `AndroidManifest.xml`（`enableOnBackInvokedCallback="false"`）全链路关闭预测返回手势。
+- **M10（`beta-0.10`，`versionCode = 10`）**：修复引导页底部玻璃按钮外层叠加 `graphicsLayer` 导致的花屏截断并升级为 4 页 `HorizontalPager` 交互式设置引导（欢迎/外观材质/专注时钟/待办习惯，实时持久化）；新增 `TodoPreferencesScreen.kt` 并将「我的」页重构为干净的多组纯白卡片单行布局（32.dp 彩色圆角图标 + 标题 + 轻尾值与箭头）；时间轴起止时间取消大小字号混排统一 `body2` 等宽数字右对齐；全项目零视觉损失性能与耗电治理——全站 `BgEffectBackground` 改为静态单帧极光（`dynamicBackground = false`）并保留完整极光色彩与玻璃折射，新增 `rememberScrollSettleTick` 彻底移除 `recordKey` 中全部 `firstVisibleItem*` 组合期像素读取与 `mustRecord` 永动条件，静止态实现 0fps 重录与 0 次模糊重算，切 Tab 仅绘相邻 2 页并在二级页展开时冻结底层采样。
+- **M11（`beta-0.11`，`versionCode = 11`）**：修复 4 张真机截图渲染缺陷并深化功耗/掉帧治理：① `ClockFaces.kt` 4 套时钟新增 `compact` 模式并严格按 `minOf(w,h)` 绘制 1:1 正圆进度环，彻底消除预览框压扁椭圆，`TimerSettingsScreen` 抽离 `ClockStylePreviewStage` 隔离跳秒重组；② `AppearanceSettingsScreen` 采用 `bgBackdrop` + `pageBackdrop` 双无环兄弟层，修复顶栏渐进模糊横切按钮；③ `FocusTimerScreen` 关闭融球组、移除顶部/底部玻璃按钮父层 `graphicsLayer alpha` 根治白色弧形下巴，并加入 `BoxWithConstraints` 横屏自适应；④ `GlazeFloatingGlassCapsule` 移除硬黑框线、玻璃态置 `onDrawSurface = null` 并关融球，移除 `AnimatedVisibility` 且将每秒倒计时下沉为 `FloatingTimerClockText`；⑤ 全站启用 `LocalUseFakeProgressiveBlur = true`、`recordScale = 0.35f`、主 4 Tab 首访懒挂载、`FocusTimerEngine` 整秒对齐唤醒、`FocusForegroundService` 节流与反射/PI 缓存、`GlazeDiagnostics` 单线程异步落盘。
+- **M12（`beta-0.12`，`versionCode = 12`）**：根治滚动与切页 GPU/CPU 高能耗掉帧：① 在 `CommonComponents.kt` 新增 `GlazeStaticAuroraBackground`，将 `BgEffectBackground(dynamicBackground = false)`（含全屏 Perlin 噪声与 HSV 变换 AGSL 着色器）离屏渲染 1 帧后通过 `GraphicsLayer.toImageBitmap()` 固化为 `ImageBitmap` 纹理贴图，后续滚动、切 Tab 与 `layerBackdrop` 重录零 AGSL 着色器重算；② `GlazeApp` 主内容 4 Tab 包裹 `GlassMeltGroup(enabled = false)` 消除滚动期间熔球几何扫描开销；③ `StatsCharts.kt` `FocusTrendChart` 改用 `Modifier.drawWithCache` 缓存 `Path` / `PathEffect` / 渐变 `Brush` 与坐标点，消除绘制期每帧对象分配。
+- **M13（`beta-0.13`，`versionCode = 13`）**：根治全站列表上下滑动阻尼卡顿问题——排查发现 NexioUI 的 `Modifier.scrollEdge(listState, scrollBehavior)` 默认（`overscroll = true`）已内置完整 `OverscrollEngine`，而全站 14 个页面（16 处 `LazyColumn`）在其后又重复叠加了 `.overScrollVertical(scrollBehavior.edge)`，导致双层弹簧阻尼引擎互相抢占 `NestedScroll` 偏移与惯性速度并覆盖 `overScrollPx`。已全量移除重复的 `.overScrollVertical(scrollBehavior.edge)`，恢复单层丝滑回弹与顶栏联动。
+- **M14（`beta-0.14`，`versionCode = 14`）**：全面落实用户反馈与第二轮监督测试报告剩余项：① 优化 `FocusTimerScreen` 与 `ClockFaces` 审美与布局——`ModernClockFace` 升级为柔光内盘 + 60 分度外圈刻度 + 渐变进度弧与指示端点，时钟在舞台中央**严格垂直居中**，底部改为双主要玻璃胶囊 + 轻量 `FlatTextButton`「放弃本次计时」消除三胶囊厚重投影（B12）；② `GlazeStaticAuroraBackground` 升级为进程级 `AuroraBitmapCache` 共享缓存，并全量接入 10 个二级页面，开闭二级页面首帧即命中缓存零 AGSL 着色器重算；③ 修复 N1/B14——将「我的」页 `SearchBar` 移入 `MeMainTab` `LazyColumn` 首项随列表滚动彻底消除上滑叠字，搭配纯背景独立 `meSearchBgBackdrop` 避免自采样且 `insideMargin = DpSize(0.dp, 0.dp)`；④ 修复 N3——`rememberGlazeSampleBackdrop` 回调至 `recordScale = 0.5f` 平衡清晰度与性能。
+- **M15（`beta-0.15`，`versionCode = 15`）**：① 焕新「关于应用」页面（`AboutScreen.kt`）为居中品牌图标 + 标题版本号 + 分组卡片布局，并接入组件库 `BgEffectBackground(dynamicBackground = true, effectBackground = true)` 恒定动态流光背景（不随全局背景开关变化）；② `GlazeChoiceChip` 接入 SoftGlass `drawBackdrop` + `applySoftGlass` + `InteractiveHighlight` 液态玻璃材质（由 `LocalGlazeAuroraBackdrop` 统一供源），待办筛选胶囊（全部/普通/目标/习惯）等同类芯片按钮同步升级为组件库玻璃材质。
+- **M16（`beta-0.16`，`versionCode = 16`）**：① 专注计时页「放弃本次计时」移除灰底阴影框，保留纯净红色文字按钮；② 修复「我的」页 `SearchBar` 沉入顶栏渐进模糊区域（移除大标题页 `ProgressiveBlurTopBar` 多余 `8.dp` 溢出并增加 `meTopPadding` `extraTop = 8.dp`）；③ 「关于应用」页改用通透半透明 `CardColors`、无分割线单行排布与左上角 `FlatIconButton` 严格对齐参考图；④ 修复关闭极光背景时冷启动首帧因 `settingsReady` 未就绪闪现彩虹背景的问题。
+- **M17（`beta-0.17`，`versionCode = 17`）**：① 结构性流畅度优化——启动后 450ms 逐帧静默预热未挂载 Tab 消除首次切页冷组合掉帧，并为 `StatsMainTab` 全量 `LazyColumn` 项补充稳定 `key`；② 删除「我的」页搜索覆盖层中的全部「快捷搜索」胶囊；③ `GlazeSettings.useDynamicBg` 默认改为 `false`（关闭彩色壁纸，在「外观与玻璃材质」手动开启）；④ 为全屏专注计时页（启动待办 / 点击悬浮胶囊）接入 `folmeSpring` 垂直滑入滑出过渡动画；⑤ 降低「我的」页搜索栏 `shadowAlpha` 至 `0.15f` 并在展开搜索时联动收起大标题顶栏。
+- **M18（`beta-0.18`，`versionCode = 18`）**：① 修复「我的」页展开态 `SearchBar` 底部裁切问题（将结果区迁入 `SearchBar` `content` 槽并恢复 `insideMargin = DpSize(0.dp, 6.dp)`）；② 移除「关于应用」页顶部 `ProgressiveBlurTopBar`，根治动态极光背景上方的横切模糊线；③ 切页性能结构性飞跃——主 4 Tab 切换改用纯 GPU `graphicsLayer { translationX }` 替代布局阶段 `.offset`、切页动画期间暂停 `pageBackdrop` 重录并在落定帧通过 `tabSettleTick` 刷新 1 帧、且关闭极光背景时 `GlazeChoiceChip` 零额外 `drawBackdrop` 着色器开销。
+- **M19（`beta-0.19`，`versionCode = 19`）**：在「关于应用」页补充作者信息 `Awakening_Ice`。
+- **M20（`beta-0.20`，`versionCode = 20`）**：将「我的」页展开态 `SearchBar` 改为独立上层 `Box` 悬浮于搜索结果滚动区之上，彻底根治底部圆角与水滴 `×` 按钮被结果区背景裁切的问题。
+- **M21（`beta-0.21`，`versionCode = 21`）**：① 消除切页弹簧结束瞬间的尾顿感（`tabShift.animateTo` 结束后延迟 `120ms` 再触发 `tabSettleTick++` 刷新玻璃采样）；② 冷启动后错峰预热（900ms 后分批 250ms 间隔静默挂载「我的 → 时间轴 → 统计」Tab，保障首页首秒零抢占）；③ 「我的」页展开态 `SearchBar` 统一 `insideMargin = DpSize(0.dp, 6.dp)`；④ 「关于应用」页改用 `CardDefaults.defaultColors(...)` 并在实际滚动后按需显示 `ProgressiveBlurTopBar`。
+- **M22（`beta-0.22`，`versionCode = 22`）**：纯色背景下「我的」页 `SearchBar` 自动切换为组件库原生实色胶囊（`backdropAlpha = 0f`），消除无极光底图时的离屏采样裁切与多余着色器开销。
+- **M23（`beta-0.23`，`versionCode = 23`）**：将「我的」页展开态搜索顶栏改用 `Row(InputField.weight(1f) + IconButton(Close))`，彻底根除 `SearchBar` 展开态内部高度导致的底部圆角与按钮裁切。
+- **M24（`beta-0.24`，`versionCode = 24`）**：在「我的」页搜索展开态隐藏主 Tab 的 `ProgressiveBlurTopBar`，彻底消除 `[0,0][1080,342]` 顶栏渐变遮罩对展开态搜索输入行与关闭按钮底部的覆盖裁切。
+- **M25（`beta-0.25`，`versionCode = 25`）**：① 冷启动性能治理——`GlazeDiagnostics.init()` 后台异步化（主线程零 I/O、零跨进程 IPC）、`GlazeApplication` 启动即并发预加载 SQLite 与 DataStore、移除冷启动 900ms 后台强制挂载炸弹；② 重写「我的」页一体化原生 `SearchBar`，移除割裂全屏覆盖层，实现原地水滴关闭按钮与同背景搜索结果流无缝衔接。
+- **M26（`beta-0.26`，`versionCode = 26`）**：彻底移除自定义双页状态机（`prevTab`/`tabAnim`/`drawWithContent`），严格按 NexioUI `GalleryApp` 标准写法重写主 Tab 切换（`BoxWithConstraints` + `shift.animateTo(activeTab.toFloat(), pageSpring)` + `.offset { IntOffset(...) }` 四页横向平铺），根治快速切页后手势划不动的问题，同时完整保留冷启动异步化、并发预加载与降分辨率采样等全部性能优化。
+- **V1 发行版（`re-0.1.0`，`versionCode = 27`）**：正式定版发行，生成本机 Release 签名并配置「关于应用」GitHub Releases 更新检测（`AwakeningIce/Glaze`），推送至 GitHub 仓库并发布首版 Release。

@@ -1,0 +1,720 @@
+package com.snuff.glaze.ui.components
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import com.haooz.nexioui.background.BgEffectBackground
+import com.haooz.nexioui.card.Card
+import com.haooz.nexioui.interaction.InteractiveHighlight
+import com.haooz.nexioui.interaction.ProvideGlassPressLight
+import com.haooz.nexioui.material.NexioMaterial
+import com.haooz.nexioui.numberpicker.NumberPicker
+import com.haooz.nexioui.pressfeedback.SinkFeedback
+import com.haooz.nexioui.text.NexioText
+import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.softglass.backdrop.GlassBackdrop
+import com.haooz.softglass.backdrop.GlassEffectScope
+import com.haooz.softglass.backdrop.backdrops.LayerBackdrop
+import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
+import com.haooz.softglass.backdrop.drawBackdrop
+import com.haooz.softglass.backdrop.effects.blur
+import com.haooz.softglass.backdrop.effects.runtimeShaderEffect
+import com.haooz.softglass.backdrop.shadow.glassShadow
+import com.haooz.softglass.glass.BrightTone
+import com.haooz.softglass.glass.SOFT_GLASS_LIVE_SHADER
+import com.haooz.softglass.glass.ThemeFill
+import com.haooz.softglass.glass.applySoftGlass
+import com.haooz.softglass.melt.rememberGlassMeltBinding
+import com.haooz.softglass.shape.Continuity
+import com.haooz.softglass.shape.ContinuousCapsule
+import com.haooz.softglass.shape.ContinuousRoundedRectangle
+import com.haooz.softglass.shape.continuousBackground
+import com.snuff.glaze.ui.theme.glazeSemanticColors
+import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
+
+private const val GLAZE_CAPSULE_SHADER_KEY = "GlazeFloatingGlassCapsule"
+
+/**
+ * 创建纯采样降分辨率玻璃背景层。
+ *
+ * 必须传入自定义 `onDraw`（`{ drawContent() }`）使 `contentOnlyCapture = false`，
+ * 确保离屏采样纹理以 [recordScale]（默认 0.5f，省 75% blit 面积）录制，而屏幕上正文仍保持 1x 清晰度。
+ */
+@Composable
+fun rememberGlazeSampleBackdrop(recordScale: Float = 0.5f): LayerBackdrop {
+    val onDraw: ContentDrawScope.() -> Unit = remember { { drawContent() } }
+    return rememberLayerBackdrop(recordScale = recordScale, onDraw = onDraw)
+}
+
+private data class AuroraCacheKey(
+    val isDark: Boolean,
+    val isFullSize: Boolean,
+    val surfaceArgb: Int,
+    val width: Int,
+    val height: Int,
+)
+
+private object AuroraBitmapCache {
+    private val cache = object : LinkedHashMap<AuroraCacheKey, ImageBitmap>(4, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<AuroraCacheKey, ImageBitmap>?): Boolean {
+            return size > 4
+        }
+    }
+
+    @Synchronized
+    fun get(key: AuroraCacheKey): ImageBitmap? = cache[key]
+
+    @Synchronized
+    fun put(key: AuroraCacheKey, bitmap: ImageBitmap) {
+        cache[key] = bitmap
+    }
+}
+
+/**
+ * 静态极光背景光栅化缓存层（进程级共享缓存）。
+ *
+ * 将 NexioUI 的 `BgEffectBackground(dynamicBackground = false)`（含 Perlin 噪声与 HSV 变换 AGSL 着色器）
+ * 仅在主题深浅色、底色或尺寸首次出现时离屏渲染并固化为 [ImageBitmap] 存入共享缓存；
+ * 主页滚动、切 Tab 与打开/退出任意二级页面均直接命中缓存纹理贴图绘制，零 AGSL 着色器重算。
+ */
+@Composable
+fun GlazeStaticAuroraBackground(
+    isDark: Boolean,
+    effectBackground: Boolean,
+    modifier: Modifier = Modifier,
+    isFullSize: Boolean = true,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val surfaceColor = NexioTheme.colorScheme.surface
+    if (!effectBackground) {
+        Box(
+            modifier = modifier.background(surfaceColor),
+            content = content,
+        )
+        return
+    }
+
+    val graphicsLayer = rememberGraphicsLayer()
+    var layoutSize by remember { mutableStateOf(IntSize.Zero) }
+    val cacheKey = remember(isDark, isFullSize, surfaceColor, layoutSize) {
+        if (layoutSize.width > 0 && layoutSize.height > 0) {
+            AuroraCacheKey(
+                isDark = isDark,
+                isFullSize = isFullSize,
+                surfaceArgb = surfaceColor.value.hashCode(),
+                width = layoutSize.width,
+                height = layoutSize.height,
+            )
+        } else {
+            null
+        }
+    }
+    var cachedBitmap by remember(cacheKey) {
+        mutableStateOf(cacheKey?.let { AuroraBitmapCache.get(it) })
+    }
+
+    LaunchedEffect(cacheKey) {
+        val key = cacheKey ?: return@LaunchedEffect
+        if (cachedBitmap == null) {
+            val existing = AuroraBitmapCache.get(key)
+            if (existing != null) {
+                cachedBitmap = existing
+            } else {
+                withFrameNanos { }
+                val bmp = runCatching { graphicsLayer.toImageBitmap() }.getOrNull()
+                if (bmp != null) {
+                    AuroraBitmapCache.put(key, bmp)
+                    cachedBitmap = bmp
+                }
+            }
+        }
+    }
+
+    Box(
+        modifier = modifier.onSizeChanged { layoutSize = it },
+    ) {
+        val bmp = cachedBitmap
+        if (bmp != null) {
+            Canvas(Modifier.fillMaxSize()) {
+                drawImage(
+                    image = bmp,
+                    dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
+                )
+            }
+        } else {
+            BgEffectBackground(
+                dynamicBackground = false,
+                isFullSize = isFullSize,
+                isDark = isDark,
+                effectBackground = true,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .drawWithContent {
+                        graphicsLayer.record {
+                            this@drawWithContent.drawContent()
+                        }
+                        drawLayer(graphicsLayer)
+                    },
+            ) {}
+        }
+        content()
+    }
+}
+
+/**
+ * 监听一个或多个 [LazyListState] 的滚动结束瞬间（`isScrollInProgress` 由 true 变为 false）。
+ *
+ * 配合 `layerBackdrop` 使用：滚动期间由 draw 阶段的 `mustRecord` 零重组实时录制玻璃折射，
+ * 仅在惯性停稳那一帧递增返回值以触发 `recordKey` 精准补录 1 帧，彻底避免组合期订阅
+ * `firstVisibleItemIndex / firstVisibleItemScrollOffset` 造成 120fps 全树重组。
+ */
+@Composable
+fun rememberScrollSettleTick(vararg listStates: LazyListState): Int {
+    var tick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(*listStates) {
+        var wasScrolling = false
+        snapshotFlow { listStates.any { it.isScrollInProgress } }.collect { scrolling ->
+            if (wasScrolling && !scrolling) {
+                tick++
+            }
+            wasScrolling = scrolling
+        }
+    }
+    return tick
+}
+
+/**
+ * 安全版 G2 连续圆角描边。
+ *
+ * 规避上游 SoftGlass `ShapeModifiersKt.toPath()` 将 `Outline.Rounded` 强转为 `Outline.Generic`
+ * 在正方形满圆角（如主题色圆点）高密度设备上触发 `ClassCastException` 的问题；
+ * 同时在 `drawWithCache` 阶段缓存 `Path`，避免每帧重复构造路径。
+ */
+fun Modifier.glazeContinuousBorder(
+    width: Dp,
+    color: Color,
+    cornerRadius: Dp,
+    continuity: Continuity = Continuity.Default,
+): Modifier = drawWithCache {
+    val widthPx = width.toPx()
+    val innerW = size.width - widthPx
+    val innerH = size.height - widthPx
+    val cachedPath = if (widthPx > 0f && innerW > 0f && innerH > 0f) {
+        val maxRadius = minOf(innerW, innerH) * 0.5f
+        val innerRadius = (cornerRadius.toPx() - widthPx / 2f).coerceIn(0f, maxRadius)
+        val outline = continuity.createRoundedRectangleOutline(
+            Size(innerW, innerH),
+            innerRadius,
+            innerRadius,
+            innerRadius,
+            innerRadius,
+        )
+        when (outline) {
+            is Outline.Generic -> outline.path
+            is Outline.Rounded -> Path().apply { addRoundRect(outline.roundRect) }
+            is Outline.Rectangle -> Path().apply { addRect(outline.rect) }
+        }
+    } else {
+        null
+    }
+    onDrawBehind {
+        if (cachedPath != null) {
+            translate(widthPx / 2f, widthPx / 2f) {
+                drawPath(path = cachedPath, color = color, style = Stroke(widthPx))
+            }
+        }
+    }
+}
+
+/** 统一轻提示状态（替代系统 Toast，挂载于根 Scaffold 的 snackbarHost）。 */
+class GlazeSnackbarState {
+    var currentMessage: String? by mutableStateOf(null)
+        private set
+    internal var messageId: Int by mutableIntStateOf(0)
+        private set
+
+    fun show(message: String) {
+        currentMessage = message
+        messageId++
+    }
+
+    internal fun dismiss(id: Int) {
+        if (messageId == id) {
+            currentMessage = null
+        }
+    }
+}
+
+val LocalGlazeSnackbar = staticCompositionLocalOf<GlazeSnackbarState?> { null }
+val LocalGlazeAuroraBackdrop = staticCompositionLocalOf<GlassBackdrop?> { null }
+
+/** 与 NexioUI 风格一致的 G2 胶囊轻提示宿主。 */
+@Composable
+fun GlazeSnackbarHost(
+    state: GlazeSnackbarState,
+    modifier: Modifier = Modifier,
+) {
+    val message = state.currentMessage
+    val msgId = state.messageId
+    val scheme = NexioTheme.colorScheme
+
+    LaunchedEffect(msgId, message) {
+        if (message != null) {
+            delay(2200L)
+            state.dismiss(msgId)
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        AnimatedVisibility(
+            visible = message != null,
+            enter = fadeIn(),
+            exit = fadeOut(),
+        ) {
+            Box(
+                modifier = Modifier
+                    .continuousBackground(scheme.surfaceContainerHigh, 22.dp)
+                    .glazeContinuousBorder(0.8.dp, scheme.dividerLine, 22.dp)
+                    .padding(horizontal = 18.dp, vertical = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                NexioText(
+                    text = message.orEmpty(),
+                    style = NexioTheme.textStyles.body2,
+                    color = scheme.onSurface,
+                    maxLines = 2,
+                )
+            }
+        }
+    }
+}
+
+/** G2 连续圆角胶囊标签（绝不使用 RoundedCornerShape）。 */
+@Composable
+fun GlazeTag(
+    text: String,
+    modifier: Modifier = Modifier,
+    containerColor: Color = NexioTheme.colorScheme.tertiaryContainer,
+    contentColor: Color = NexioTheme.colorScheme.onTertiaryContainer,
+    cornerRadius: Dp = 8.dp,
+) {
+    Box(
+        modifier = modifier
+            .continuousBackground(containerColor, cornerRadius)
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        NexioText(
+            text = text,
+            style = NexioTheme.textStyles.footnote2,
+            color = contentColor,
+            maxLines = 1,
+        )
+    }
+}
+
+/**
+ * G2 可选中胶囊筛选芯片（仅用于紧凑筛选与图表范围切换）。
+ *
+ * - 当存在 [backdrop]（或 [LocalGlazeAuroraBackdrop]）且当前材质开启玻璃效果时，
+ *   使用 SoftGlass `drawBackdrop` + `applySoftGlass` + [InteractiveHighlight] 渲染真实液态玻璃质感；
+ * - 否则（纯色档或弹窗/白底内部）回退为 `continuousBackground` + `SinkFeedback`。
+ */
+@Composable
+fun GlazeChoiceChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    cornerRadius: Dp = 14.dp,
+    backdrop: GlassBackdrop? = null,
+) {
+    val scheme = NexioTheme.colorScheme
+    val isDark = NexioTheme.isDark
+    val semantics = glazeSemanticColors()
+    val effectiveBackdrop = backdrop ?: LocalGlazeAuroraBackdrop.current
+    val materialLevel = NexioMaterial.level
+    val glassEffectsOn = NexioMaterial.glassEffectsEnabled() && effectiveBackdrop != null
+    val fg = if (selected) scheme.primary else scheme.onSurfaceSecondary
+    val interactionSource = remember { MutableInteractionSource() }
+    val chipShape: Shape = remember(cornerRadius) { ContinuousRoundedRectangle(cornerRadius) }
+
+    if (glassEffectsOn && effectiveBackdrop != null) {
+        val animationScope = rememberCoroutineScope()
+        val shapeBlock: () -> Shape = remember(chipShape) { { chipShape } }
+        val interactiveHighlight = remember(animationScope) {
+            InteractiveHighlight(
+                animationScope = animationScope,
+                isDark = { isDark },
+                useGlassLight = { NexioMaterial.glassEffectsEnabled() },
+            )
+        }
+        val glassStyle = remember(isDark, materialLevel) {
+            NexioMaterial.chromeGlassStyle(
+                isDark = isDark,
+                fill = ThemeFill,
+                tone = BrightTone,
+            )
+        }
+        val effects: GlassEffectScope.() -> Unit = remember(glassStyle) {
+            {
+                runtimeShaderEffect(
+                    key = "GlazeChoiceChipShader",
+                    shaderString = SOFT_GLASS_LIVE_SHADER,
+                    uniformShaderName = "content",
+                ) {
+                    applySoftGlass(
+                        style = glassStyle,
+                        width = size.width,
+                        height = size.height,
+                    )
+                }
+            }
+        }
+        val tintSurface: DrawScope.() -> Unit = remember(selected, scheme.primary) {
+            {
+                if (selected) {
+                    drawRect(scheme.primary.copy(alpha = 0.14f))
+                }
+            }
+        }
+
+        ProvideGlassPressLight(interactiveHighlight) {
+            Box(
+                modifier = modifier
+                    .clip(chipShape)
+                    .drawBackdrop(
+                        backdrop = effectiveBackdrop,
+                        shadow = null,
+                        shape = shapeBlock,
+                        effects = effects,
+                        onDrawSurface = tintSurface,
+                        melt = false,
+                        meltBinding = null,
+                    )
+                    .then(interactiveHighlight.modifier)
+                    .then(interactiveHighlight.gestureModifier)
+                    .then(
+                        if (selected) {
+                            Modifier.glazeContinuousBorder(0.8.dp, scheme.primary.copy(alpha = 0.38f), cornerRadius)
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .clickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                        role = Role.RadioButton,
+                        onClick = onClick,
+                    )
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                NexioText(
+                    text = label,
+                    style = NexioTheme.textStyles.footnote1,
+                    color = fg,
+                    maxLines = 1,
+                )
+            }
+        }
+    } else {
+        val bg = if (selected) scheme.tertiaryContainer else semantics.nestedSurface
+        val border = if (selected) scheme.primary.copy(alpha = 0.35f) else scheme.dividerLine
+        val sinkIndication = remember { SinkFeedback() }
+        Box(
+            modifier = modifier
+                .clip(chipShape)
+                .continuousBackground(bg, cornerRadius)
+                .glazeContinuousBorder(0.8.dp, border, cornerRadius)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = sinkIndication,
+                    role = Role.RadioButton,
+                    onClick = onClick,
+                )
+                .padding(horizontal = 12.dp, vertical = 7.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            NexioText(
+                text = label,
+                style = NexioTheme.textStyles.footnote1,
+                color = fg,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+/** 统一空状态卡片（G2 圆角）。 */
+@Composable
+fun GlazeEmptyCard(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = NexioTheme.colorScheme
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        insideMargin = PaddingValues(horizontal = 24.dp, vertical = 32.dp),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(52.dp)
+                    .continuousBackground(scheme.tertiaryContainer, 18.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = scheme.primary,
+                    modifier = Modifier.size(26.dp),
+                )
+            }
+            Spacer(Modifier.height(2.dp))
+            NexioText(
+                text = title,
+                style = NexioTheme.textStyles.headline2,
+                color = scheme.onSurface,
+            )
+            NexioText(
+                text = subtitle,
+                style = NexioTheme.textStyles.footnote1,
+                color = scheme.onSurfaceVariantSummary,
+            )
+        }
+    }
+}
+
+/**
+ * 悬浮柔光玻璃胶囊容器（严格复用 SoftGlass 公开 API，联动 NexioMaterial 四档材质）。
+ * 用于 GlazeApp 底部后台计时迷你状态条，必须放置在录制层之外。
+ */
+@Composable
+fun GlazeFloatingGlassCapsule(
+    backdrop: GlassBackdrop,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val animationScope = rememberCoroutineScope()
+    val hapticFeedback = LocalHapticFeedback.current
+    val scheme = NexioTheme.colorScheme
+    val isDark = NexioTheme.isDark
+    val materialLevel = NexioMaterial.level
+    val glassEffectsOn = NexioMaterial.glassEffectsEnabled()
+    val interactiveHighlight = remember(animationScope) {
+        InteractiveHighlight(
+            animationScope = animationScope,
+            isDark = { isDark },
+            useGlassLight = { NexioMaterial.glassEffectsEnabled() },
+        )
+    }
+    val interactionSource = remember { MutableInteractionSource() }
+    val capsuleShape: Shape = remember { ContinuousCapsule() }
+    val shapeBlock: () -> Shape = remember { { capsuleShape } }
+    val glassBlur = NexioMaterial.glassBlurDp()
+    val glassStyle = remember(isDark, materialLevel) {
+        NexioMaterial.chromeGlassStyle(
+            isDark = isDark,
+            fill = ThemeFill,
+            tone = BrightTone,
+        )
+    }
+    val fallbackFill = if (!isDark) {
+        Color.White.copy(alpha = NexioMaterial.solidSurfaceAlpha(0.92f))
+    } else {
+        scheme.surfaceContainer.copy(alpha = NexioMaterial.solidSurfaceAlpha(0.94f))
+    }
+    val effects: GlassEffectScope.() -> Unit = remember(glassBlur, glassEffectsOn, glassStyle) {
+        {
+            if (glassEffectsOn) {
+                blur(glassBlur.dp.toPx())
+                runtimeShaderEffect(
+                    key = GLAZE_CAPSULE_SHADER_KEY,
+                    shaderString = SOFT_GLASS_LIVE_SHADER,
+                    uniformShaderName = "content",
+                ) {
+                    applySoftGlass(
+                        style = glassStyle,
+                        width = size.width,
+                        height = size.height,
+                    )
+                }
+            }
+        }
+    }
+    val fallbackSurface: DrawScope.() -> Unit = remember(fallbackFill, interactiveHighlight) {
+        {
+            drawRect(fallbackFill)
+            drawRect(Color.Black.copy(alpha = 0.03f * interactiveHighlight.pressProgress))
+        }
+    }
+
+    ProvideGlassPressLight(interactiveHighlight) {
+        Box(
+            modifier = modifier
+                .glassShadow(
+                    binding = null,
+                    glassShape = shapeBlock,
+                    radius = 10.dp,
+                    color = scheme.onSurface.copy(alpha = 0.12f),
+                    offset = DpOffset(0.dp, 4.dp),
+                    padding = 20.dp,
+                ),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                        role = Role.Button,
+                        onClick = {
+                            hapticFeedback.performHapticFeedback(HapticFeedbackType.Confirm)
+                            onClick()
+                        },
+                    )
+                    .drawBackdrop(
+                        backdrop = backdrop,
+                        shadow = null,
+                        shape = shapeBlock,
+                        effects = effects,
+                        onDrawSurface = if (glassEffectsOn) null else fallbackSurface,
+                        melt = false,
+                        meltBinding = null,
+                    )
+                    .then(interactiveHighlight.modifier)
+                    .then(interactiveHighlight.gestureModifier)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                content = content,
+            )
+        }
+    }
+}
+
+/**
+ * 统一滚轮时间选择器（基于 NexioUI 官方 NumberPicker，取代手搓 +/- 与文本输入）。
+ */
+@Composable
+fun GlazeTimeWheelPicker(
+    hour: Int,
+    minute: Int,
+    onHourChange: (Int) -> Unit,
+    onMinuteChange: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    hourRange: IntRange = 0..23,
+    minuteStep: Int = 1,
+) {
+    val safeStep = minuteStep.coerceAtLeast(1)
+    val minuteCount = 60 / safeStep
+    val minuteIdx = (minute.coerceIn(0, 59) / safeStep).coerceIn(0, minuteCount - 1)
+    val semantics = glazeSemanticColors()
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .continuousBackground(semantics.nestedSurface, 16.dp)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        NumberPicker(
+            value = hour.coerceIn(hourRange),
+            onValueChange = onHourChange,
+            range = hourRange,
+            visibleItemCount = 3,
+            itemHeight = 44.dp,
+            wrapAround = hourRange == 0..23,
+            label = { "%02d 时".format(it) },
+            textStyle = NexioTheme.textStyles.title3,
+            modifier = Modifier.weight(1f),
+        )
+        NexioText(
+            text = ":",
+            style = NexioTheme.textStyles.title3,
+            color = NexioTheme.colorScheme.onSurfaceVariant,
+        )
+        NumberPicker(
+            value = minuteIdx,
+            onValueChange = { idx -> onMinuteChange((idx * safeStep).coerceIn(0, 59)) },
+            range = 0 until minuteCount,
+            visibleItemCount = 3,
+            itemHeight = 44.dp,
+            wrapAround = true,
+            label = { "%02d 分".format(it * safeStep) },
+            textStyle = NexioTheme.textStyles.title3,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}

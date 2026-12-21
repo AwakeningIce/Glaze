@@ -1,0 +1,229 @@
+package com.snuff.glaze.data.prefs
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.snuff.glaze.data.model.AppMaterialLevel
+import com.snuff.glaze.data.model.ClockStyle
+import com.snuff.glaze.data.model.ThemeMode
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.Serializable
+
+private val Context.glazeDataStore: DataStore<Preferences> by preferencesDataStore(name = "glaze_prefs")
+
+@Serializable
+enum class TimerBgMode(val label: String) {
+    DYNAMIC("动态流光"),
+    SOLID("纯色"),
+    PHOTO("相册图片"),
+}
+
+data class GlazeSettings(
+    // 外观与材质
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val materialLevel: AppMaterialLevel = AppMaterialLevel.SOFT,
+    /** 0 = Nexio 默认蓝，1..6 = 柔和预设，-1 = 自定义取色 */
+    val accentPresetId: Int = 0,
+    val customAccentArgb: Long = 0xFF3482FF,
+    val useDynamicBg: Boolean = false,
+    // 待办列表行为
+    val defaultHideNextDay: Boolean = false,
+    val fixedSortOrder: Boolean = false,
+    val hideStrikethrough: Boolean = false,
+    val rememberCollectionExpand: Boolean = true,
+    // M2 计时与沉浸设置
+    val defaultFocusMinutes: Int = 25,
+    val defaultShortBreakMinutes: Int = 5,
+    val defaultLongBreakMinutes: Int = 15,
+    val clockStyle: ClockStyle = ClockStyle.MODERN,
+    val flipClockFreqSeconds: Int = 1,
+    val autoContinueCountUp: Boolean = false,
+    val pauseLimitMinutes: Int = 10, // 0 表示不限制
+    val keepScreenOn: Boolean = true,
+    val autoImmerseEnabled: Boolean = false,
+    val oledShiftEnabled: Boolean = true,
+    val midnightMode: Boolean = false,
+    val showMottoOnTimer: Boolean = true,
+    val timerBgMode: TimerBgMode = TimerBgMode.DYNAMIC,
+    val timerBgPhotoUri: String = "",
+    // M2 白噪音与提示音
+    val selectedBgmKey: String = "none",
+    val customBgmUri: String = "",
+    val bgmVolume: Float = 0.6f,
+    val selectedRingKey: String = "ring_complete",
+    val customRingUri: String = "",
+    val vibrateOnFinish: Boolean = true,
+    // M3 作息分界线（当天分钟数）与统计偏好
+    val wakeUpThresholdMinutes: Int = 8 * 60, // 08:00
+    val sleepThresholdMinutes: Int = 23 * 60 + 30, // 23:30
+    val statsTrendRangeDays: Int = 7, // 7 或 30
+    val statsTrendCurved: Boolean = true,
+    val statsUnitHours: Boolean = false, // false=分钟, true=小时
+    val hasCompletedOnboarding: Boolean = false,
+)
+
+class GlazePreferences(private val context: Context) {
+
+    val settingsFlow: Flow<GlazeSettings> = context.glazeDataStore.data.map { p ->
+        GlazeSettings(
+            themeMode = p[Keys.THEME_MODE]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
+                ?: ThemeMode.SYSTEM,
+            materialLevel = p[Keys.MATERIAL_LEVEL]?.let {
+                runCatching { AppMaterialLevel.valueOf(it) }.getOrNull()
+            } ?: AppMaterialLevel.SOFT,
+            accentPresetId = p[Keys.ACCENT_PRESET_ID] ?: 0,
+            customAccentArgb = p[Keys.CUSTOM_ACCENT_ARGB] ?: 0xFF3482FF,
+            useDynamicBg = p[Keys.USE_DYNAMIC_BG] ?: false,
+            defaultHideNextDay = p[Keys.DEFAULT_HIDE_NEXT_DAY] ?: false,
+            fixedSortOrder = p[Keys.FIXED_SORT_ORDER] ?: false,
+            hideStrikethrough = p[Keys.HIDE_STRIKETHROUGH] ?: false,
+            rememberCollectionExpand = p[Keys.REMEMBER_COLLECTION_EXPAND] ?: true,
+            defaultFocusMinutes = p[Keys.DEFAULT_FOCUS_MIN] ?: 25,
+            defaultShortBreakMinutes = p[Keys.DEFAULT_SHORT_BREAK_MIN] ?: 5,
+            defaultLongBreakMinutes = p[Keys.DEFAULT_LONG_BREAK_MIN] ?: 15,
+            clockStyle = p[Keys.CLOCK_STYLE]?.let { runCatching { ClockStyle.valueOf(it) }.getOrNull() }
+                ?: ClockStyle.MODERN,
+            flipClockFreqSeconds = p[Keys.FLIP_CLOCK_FREQ_SEC] ?: 1,
+            autoContinueCountUp = p[Keys.AUTO_CONTINUE_COUNT_UP] ?: false,
+            pauseLimitMinutes = p[Keys.PAUSE_LIMIT_MIN] ?: 10,
+            keepScreenOn = p[Keys.KEEP_SCREEN_ON] ?: true,
+            autoImmerseEnabled = p[Keys.AUTO_IMMERSE] ?: false,
+            oledShiftEnabled = p[Keys.OLED_SHIFT] ?: true,
+            midnightMode = p[Keys.MIDNIGHT_MODE] ?: false,
+            showMottoOnTimer = p[Keys.SHOW_MOTTO_ON_TIMER] ?: true,
+            timerBgMode = p[Keys.TIMER_BG_MODE]?.let { runCatching { TimerBgMode.valueOf(it) }.getOrNull() }
+                ?: TimerBgMode.DYNAMIC,
+            timerBgPhotoUri = p[Keys.TIMER_BG_PHOTO_URI] ?: "",
+            selectedBgmKey = p[Keys.SELECTED_BGM_KEY] ?: "none",
+            customBgmUri = p[Keys.CUSTOM_BGM_URI] ?: "",
+            bgmVolume = p[Keys.BGM_VOLUME] ?: 0.6f,
+            selectedRingKey = p[Keys.SELECTED_RING_KEY] ?: "ring_complete",
+            customRingUri = p[Keys.CUSTOM_RING_URI] ?: "",
+            vibrateOnFinish = p[Keys.VIBRATE_ON_FINISH] ?: true,
+            wakeUpThresholdMinutes = p[Keys.WAKE_THRESHOLD_MIN] ?: (8 * 60),
+            sleepThresholdMinutes = p[Keys.SLEEP_THRESHOLD_MIN] ?: (23 * 60 + 30),
+            statsTrendRangeDays = (p[Keys.STATS_TREND_RANGE_DAYS] ?: 7).let { if (it == 30) 30 else 7 },
+            statsTrendCurved = p[Keys.STATS_TREND_CURVED] ?: true,
+            statsUnitHours = p[Keys.STATS_UNIT_HOURS] ?: false,
+            hasCompletedOnboarding = p[Keys.ONBOARDING_COMPLETED] ?: false,
+        )
+    }
+
+    suspend fun setThemeMode(mode: ThemeMode) = update { it[Keys.THEME_MODE] = mode.name }
+    suspend fun setMaterialLevel(level: AppMaterialLevel) = update { it[Keys.MATERIAL_LEVEL] = level.name }
+    suspend fun setAccentPreset(id: Int) = update { it[Keys.ACCENT_PRESET_ID] = id }
+    suspend fun setCustomAccent(argb: Long) = update {
+        it[Keys.CUSTOM_ACCENT_ARGB] = argb
+        it[Keys.ACCENT_PRESET_ID] = -1
+    }
+
+    suspend fun setUseDynamicBg(enabled: Boolean) = update { it[Keys.USE_DYNAMIC_BG] = enabled }
+    suspend fun setDefaultHideNextDay(enabled: Boolean) = update { it[Keys.DEFAULT_HIDE_NEXT_DAY] = enabled }
+    suspend fun setFixedSortOrder(enabled: Boolean) = update { it[Keys.FIXED_SORT_ORDER] = enabled }
+    suspend fun setHideStrikethrough(enabled: Boolean) = update { it[Keys.HIDE_STRIKETHROUGH] = enabled }
+    suspend fun setRememberCollectionExpand(enabled: Boolean) =
+        update { it[Keys.REMEMBER_COLLECTION_EXPAND] = enabled }
+
+    suspend fun setDefaultFocusMinutes(minutes: Int) = update { it[Keys.DEFAULT_FOCUS_MIN] = minutes.coerceIn(1, 180) }
+    suspend fun setDefaultShortBreakMinutes(minutes: Int) =
+        update { it[Keys.DEFAULT_SHORT_BREAK_MIN] = minutes.coerceIn(1, 50) }
+    suspend fun setDefaultLongBreakMinutes(minutes: Int) =
+        update { it[Keys.DEFAULT_LONG_BREAK_MIN] = minutes.coerceIn(1, 100) }
+    suspend fun setClockStyle(style: ClockStyle) = update { it[Keys.CLOCK_STYLE] = style.name }
+    suspend fun setFlipClockFreqSeconds(seconds: Int) = update { it[Keys.FLIP_CLOCK_FREQ_SEC] = seconds }
+    suspend fun setAutoContinueCountUp(enabled: Boolean) = update { it[Keys.AUTO_CONTINUE_COUNT_UP] = enabled }
+    suspend fun setPauseLimitMinutes(minutes: Int) = update { it[Keys.PAUSE_LIMIT_MIN] = minutes.coerceIn(0, 120) }
+    suspend fun setKeepScreenOn(enabled: Boolean) = update { it[Keys.KEEP_SCREEN_ON] = enabled }
+    suspend fun setAutoImmerseEnabled(enabled: Boolean) = update { it[Keys.AUTO_IMMERSE] = enabled }
+    suspend fun setOledShiftEnabled(enabled: Boolean) = update { it[Keys.OLED_SHIFT] = enabled }
+    suspend fun setMidnightMode(enabled: Boolean) = update { it[Keys.MIDNIGHT_MODE] = enabled }
+    suspend fun setShowMottoOnTimer(enabled: Boolean) = update { it[Keys.SHOW_MOTTO_ON_TIMER] = enabled }
+    suspend fun setTimerBgMode(mode: TimerBgMode) = update { it[Keys.TIMER_BG_MODE] = mode.name }
+    suspend fun setTimerBgPhotoUri(uri: String) = update {
+        it[Keys.TIMER_BG_PHOTO_URI] = uri
+        it[Keys.TIMER_BG_MODE] = TimerBgMode.PHOTO.name
+    }
+
+    suspend fun setSelectedBgmKey(key: String) = update { it[Keys.SELECTED_BGM_KEY] = key }
+    suspend fun setCustomBgmUri(uri: String) = update {
+        it[Keys.CUSTOM_BGM_URI] = uri
+        it[Keys.SELECTED_BGM_KEY] = "custom"
+    }
+    suspend fun setBgmVolume(volume: Float) = update { it[Keys.BGM_VOLUME] = volume.coerceIn(0f, 1f) }
+    suspend fun setSelectedRingKey(key: String) = update { it[Keys.SELECTED_RING_KEY] = key }
+    suspend fun setCustomRingUri(uri: String) = update {
+        it[Keys.CUSTOM_RING_URI] = uri
+        it[Keys.SELECTED_RING_KEY] = "custom"
+    }
+    suspend fun setVibrateOnFinish(enabled: Boolean) = update { it[Keys.VIBRATE_ON_FINISH] = enabled }
+
+    // M3 作息分界线与统计偏好 setter
+    suspend fun setWakeUpThresholdMinutes(minutes: Int) =
+        update { it[Keys.WAKE_THRESHOLD_MIN] = minutes.coerceIn(4 * 60, 12 * 60) }
+
+    suspend fun setSleepThresholdMinutes(minutes: Int) =
+        update { it[Keys.SLEEP_THRESHOLD_MIN] = minutes.coerceIn(19 * 60, 23 * 60 + 59) }
+
+    suspend fun setStatsTrendRangeDays(days: Int) =
+        update { it[Keys.STATS_TREND_RANGE_DAYS] = if (days == 30) 30 else 7 }
+
+    suspend fun setStatsTrendCurved(curved: Boolean) =
+        update { it[Keys.STATS_TREND_CURVED] = curved }
+
+    suspend fun setStatsUnitHours(useHours: Boolean) =
+        update { it[Keys.STATS_UNIT_HOURS] = useHours }
+
+    suspend fun setOnboardingCompleted(completed: Boolean) =
+        update { it[Keys.ONBOARDING_COMPLETED] = completed }
+
+    private suspend fun update(block: (MutablePreferences) -> Unit) {
+        context.glazeDataStore.edit(block)
+    }
+
+    private object Keys {
+        val THEME_MODE = stringPreferencesKey("theme_mode")
+        val MATERIAL_LEVEL = stringPreferencesKey("material_level")
+        val ACCENT_PRESET_ID = intPreferencesKey("accent_preset_id")
+        val CUSTOM_ACCENT_ARGB = longPreferencesKey("custom_accent_argb")
+        val USE_DYNAMIC_BG = booleanPreferencesKey("use_dynamic_bg")
+        val DEFAULT_HIDE_NEXT_DAY = booleanPreferencesKey("default_hide_next_day")
+        val FIXED_SORT_ORDER = booleanPreferencesKey("fixed_sort_order")
+        val HIDE_STRIKETHROUGH = booleanPreferencesKey("hide_strikethrough")
+        val REMEMBER_COLLECTION_EXPAND = booleanPreferencesKey("remember_collection_expand")
+        val DEFAULT_FOCUS_MIN = intPreferencesKey("default_focus_min")
+        val DEFAULT_SHORT_BREAK_MIN = intPreferencesKey("default_short_break_min")
+        val DEFAULT_LONG_BREAK_MIN = intPreferencesKey("default_long_break_min")
+        val CLOCK_STYLE = stringPreferencesKey("clock_style")
+        val FLIP_CLOCK_FREQ_SEC = intPreferencesKey("flip_clock_freq_sec")
+        val AUTO_CONTINUE_COUNT_UP = booleanPreferencesKey("auto_continue_count_up")
+        val PAUSE_LIMIT_MIN = intPreferencesKey("pause_limit_min")
+        val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
+        val AUTO_IMMERSE = booleanPreferencesKey("auto_immerse")
+        val OLED_SHIFT = booleanPreferencesKey("oled_shift")
+        val MIDNIGHT_MODE = booleanPreferencesKey("midnight_mode")
+        val SHOW_MOTTO_ON_TIMER = booleanPreferencesKey("show_motto_on_timer")
+        val TIMER_BG_MODE = stringPreferencesKey("timer_bg_mode")
+        val TIMER_BG_PHOTO_URI = stringPreferencesKey("timer_bg_photo_uri")
+        val SELECTED_BGM_KEY = stringPreferencesKey("selected_bgm_key")
+        val CUSTOM_BGM_URI = stringPreferencesKey("custom_bgm_uri")
+        val BGM_VOLUME = floatPreferencesKey("bgm_volume")
+        val SELECTED_RING_KEY = stringPreferencesKey("selected_ring_key")
+        val CUSTOM_RING_URI = stringPreferencesKey("custom_ring_uri")
+        val VIBRATE_ON_FINISH = booleanPreferencesKey("vibrate_on_finish")
+        val WAKE_THRESHOLD_MIN = intPreferencesKey("wake_threshold_min")
+        val SLEEP_THRESHOLD_MIN = intPreferencesKey("sleep_threshold_min")
+        val STATS_TREND_RANGE_DAYS = intPreferencesKey("stats_trend_range_days")
+        val STATS_TREND_CURVED = booleanPreferencesKey("stats_trend_curved")
+        val STATS_UNIT_HOURS = booleanPreferencesKey("stats_unit_hours")
+        val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
+    }
+}
