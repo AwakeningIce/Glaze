@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Glaze — 琉璃质感 Android 专注计时与待办应用</title>
+  <meta name="description" content="Glaze 是一款面向个人自用的 Android 专注计时与待办管理应用，基于 NexioUI 与 SoftGlass 打造，支持四档液态玻璃材质、四套时钟风格与纯本地数据备份。">
+  <meta name="theme-color" content="#3482FF">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 108 108'%3E%3Cdefs%3E%3ClinearGradient id='bg' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%2367C3FF'/%3E%3Cstop offset='0.48' stop-color='%233482FF'/%3E%3Cstop offset='1' stop-color='%231E4ED8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='108' height='108' rx='26' fill='url(%23bg)'/%3E%3Ccircle cx='54' cy='54' r='26' fill='rgba(255,255,255,0.22)' stroke='rgba(255,255,255,0.65)' stroke-width='2.5'/%3E%3Cpath d='M54,29 A25,25 0 0,1 71.68,71.68' fill='none' stroke='%23FFF' stroke-width='5' stroke-linecap='round'/%3E%3Cpath d='M54,54 L54,39.5 M54,54 L65.2,60.4' stroke='%23FFF' stroke-width='4.2' stroke-linecap='round'/%3E%3Ccircle cx='54' cy='54' r='3.5' fill='%23FFF'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到正文</a>
+
+  <!-- 顶部导航 -->
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="#top" class="brand" aria-label="Glaze 首页">
+        <svg class="brand-icon" viewBox="0 0 108 108" width="36" height="36" aria-hidden="true">
+          <defs>
+            <linearGradient id="glazeBg" x1="0" y1="0" x2="108" y2="108" gradientUnits="userSpaceOnUse">
+              <stop offset="0" stop-color="#67C3FF"/>
+              <stop offset="0.48" stop-color="#3482FF"/>
+              <stop offset="1" stop-color="#1E4ED8"/>
+            </linearGradient>
+            <linearGradient id="glazeDisc" x1="32" y1="26" x2="76" y2="82" gradientUnits="userSpaceOnUse">
+              <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.38"/>
+              <stop offset="0.48" stop-color="#FFFFFF" stop-opacity="0.18"/>
+              <stop offset="1" stop-color="#FFFFFF" stop-opacity="0.08"/>
+            </linearGradient>
+            <linearGradient id="glazeRim" x1="30" y1="62" x2="68" y2="32" gradientUnits="userSpaceOnUse">
+              <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.14"/>
+              <stop offset="0.45" stop-color="#FFFFFF" stop-opacity="0.93"/>
+              <stop offset="1" stop-color="#FFFFFF" stop-opacity="0.25"/>
+            </linearGradient>
+          </defs>
+          <rect width="108" height="108" rx="26" fill="url(#glazeBg)"/>
+          <circle cx="54" cy="54" r="28" fill="url(#glazeDisc)"/>
+          <circle cx="54" cy="54" r="25" fill="none" stroke="#FFFFFF" stroke-opacity="0.36" stroke-width="1.8"/>
+          <path d="M30.5,63 A25,25 0 0,1 69,33.8" fill="none" stroke="url(#glazeRim)" stroke-width="2.4" stroke-linecap="round"/>
+          <path d="M54,29 A25,25 0 0,1 71.68,71.68" fill="none" stroke="#FFFFFF" stroke-width="4.6" stroke-linecap="round"/>
+          <path d="M54,54 L54,39.5" stroke="#FFFFFF" stroke-width="4.2" stroke-linecap="round"/>
+          <path d="M54,54 L65.2,60.4" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round"/>
+          <circle cx="54" cy="54" r="3.7" fill="#FFFFFF"/>
+          <circle cx="54" cy="54" r="1.7" fill="#3482FF"/>
+        </svg>
+        <span class="brand-name">Glaze</span>
+      </a>
+
+      <nav class="site-nav" aria-label="主导航">
+        <a href="#clock-studio">专注时钟</a>
+        <a href="#capabilities">核心模块</a>
+        <a href="#stats-privacy">统计与数据</a>
+        <a href="#download">发行版本</a>
+      </nav>
+
+      <a class="btn btn-primary btn-sm" href="https://github.com/AwakeningIce/Glaze/releases" target="_blank" rel="noopener noreferrer">
+        下载 re-0.1.0
+      </a>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- Hero 首屏：左侧大标题与说明，右侧实时可交互 Glaze 手机舞台 -->
+    <section id="top" class="hero">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <h1>把专注还给自己。</h1>
+          <p class="hero-lead">
+            Glaze 是一款专为个人日常打造的 Android 专注计时与待办应用。基于 NexioUI 与 SoftGlass 液态玻璃引擎构建，彻底裁剪社区、锁机、广告与会员体系，只留下纯粹的时间秩序。
+          </p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="https://github.com/AwakeningIce/Glaze/releases" target="_blank" rel="noopener noreferrer">
+              前往 GitHub 下载 APK
+            </a>
+            <a class="btn btn-ghost" href="https://github.com/AwakeningIce/Glaze" target="_blank" rel="noopener noreferrer">
+              查看源码仓库
+            </a>
+          </div>
+          <dl class="hero-facts">
+            <div>
+              <dt>当前版本</dt>
+              <dd>re-0.1.0 (v27)</dd>
+            </div>
+            <div>
+              <dt>支持系统</dt>
+              <dd>Android 8.0+ 手机与平板</dd>
+            </div>
+            <div>
+              <dt>数据策略</dt>
+              <dd>纯本地 SQLite · JSON/CSV 导出</dd>
+            </div>
+          </dl>
+        </div>
+
+        <!-- 实时可交互 Glaze 界面片段 -->
+        <div class="hero-stage">
+          <div class="device-frame" data-ui="glaze-phone" data-material="Soft">
+            <div class="device-aurora" aria-hidden="true"></div>
+            <div class="device-status-bar">
+              <span>23:54</span>
+              <span class="device-pill-title">专注计时</span>
+              <span>5G</span>
+            </div>
+
+            <div class="device-screen">
+              <div class="device-task-bar">
+                <span class="device-task-name">深度阅读 · 架构设计</span>
+                <span class="device-task-mode" id="preview-mode-label">倒计时 25:00</span>
+              </div>
+
+              <!-- 时钟渲染舞台（支持 4 种模式切换） -->
+              <div class="clock-stage" id="clock-stage" data-style="modern">
+                <!-- 模式 1: 现代数字 -->
+                <div class="clock-face clock-modern is-active" aria-label="现代数字时钟">
+                  <svg class="clock-ring-svg" viewBox="0 0 220 220" aria-hidden="true">
+                    <circle class="ring-track" cx="110" cy="110" r="94"/>
+                    <circle class="ring-ticks" cx="110" cy="110" r="103"/>
+                    <circle class="ring-progress" id="modern-progress-ring" cx="110" cy="110" r="94"/>
+                  </svg>
+                  <div class="clock-modern-center">
+                    <span class="clock-digits" id="timer-readout-modern">24:48</span>
+                    <span class="clock-sub">进行中 · 1/4 循环</span>
+                  </div>
+                </div>
+
+                <!-- 模式 2: 翻页时钟 -->
+                <div class="clock-face clock-flip" aria-label="翻页时钟">
+                  <div class="flip-group">
+                    <div class="flip-card">
+                      <span id="flip-min">24</span>
+                      <div class="flip-split"></div>
+                    </div>
+                    <span class="flip-colon">:</span>
+                    <div class="flip-card">
+                      <span id="flip-sec">48</span>
+                      <div class="flip-split"></div>
+                    </div>
+                  </div>
+                  <span class="clock-sub">翻页时钟 · 1s 刷新</span>
+                </div>
+
+                <!-- 模式 3: 极简表盘 -->
+                <div class="clock-face clock-dial" aria-label="极简表盘">
+                  <svg class="dial-svg" viewBox="0 0 220 220" aria-hidden="true">
+                    <circle cx="110" cy="110" r="92" class="dial-outer"/>
+                    <circle cx="110" cy="30" r="3" class="dial-dot"/>
+                    <circle cx="190" cy="110" r="2.5" class="dial-dot"/>
+                    <circle cx="110" cy="190" r="2.5" class="dial-dot"/>
+                    <circle cx="30" cy="110" r="2.5" class="dial-dot"/>
+                    <line id="dial-min-hand" x1="110" y1="110" x2="110" y2="48" class="dial-hand-min"/>
+                    <line id="dial-sec-hand" x1="110" y1="110" x2="165" y2="75" class="dial-hand-sec"/>
+                    <circle cx="110" cy="110" r="5" class="dial-center-dot"/>
+                  </svg>
+                  <span class="clock-sub" id="timer-readout-dial">24:48</span>
+                </div>
+
+                <!-- 模式 4: 电子数码管 -->
+                <div class="clock-face clock-segment" aria-label="电子数码管">
+                  <div class="segment-box">
+                    <span class="segment-digits" id="timer-readout-segment">24:48</span>
+                  </div>
+                  <span class="clock-sub">电子数码管 · 高对比</span>
+                </div>
+              </div>
+
+              <!-- 底部玻璃胶囊控制组 -->
+              <div class="device-controls">
+                <button type="button" class="glass-capsule-btn is-primary" id="timer-toggle-btn">
+                  暂停计时
+                </button>
+                <button type="button" class="glass-capsule-btn" id="timer-reset-btn">
+                  重置
+                </button>
+              </div>
+            </div>
+
+            <!-- 底部 4 Tab 液态玻璃导航栏 -->
+            <div class="device-bottom-bar" role="presentation">
+              <span class="tab-item is-active">待办</span>
+              <span class="tab-item">时间轴</span>
+              <span class="tab-item">统计</span>
+              <span class="tab-item">我的</span>
+            </div>
+          </div>
+
+          <!-- 右侧即时交互控制台（The One Live Thing） -->
+          <div class="live-controls" aria-label="实时外观与时钟预览控制">
+            <div class="control-block">
+              <span class="control-label">时钟风格（4 套纯 Compose 绘制）</span>
+              <div class="chip-row" role="group" aria-label="切换时钟风格">
+                <button type="button" class="chip-btn is-active" data-clock="modern">现代数字</button>
+                <button type="button" class="chip-btn" data-clock="flip">翻页时钟</button>
+                <button type="button" class="chip-btn" data-clock="dial">极简表盘</button>
+                <button type="button" class="chip-btn" data-clock="segment">电子数码管</button>
+              </div>
+            </div>
+
+            <div class="control-block">
+              <span class="control-label">SoftGlass 材质档位（实时切换）</span>
+              <div class="chip-row" role="group" aria-label="切换玻璃材质">
+                <button type="button" class="chip-btn is-active" data-material="Soft">Soft 柔光</button>
+                <button type="button" class="chip-btn" data-material="Liquid">Liquid 液态</button>
+                <button type="button" class="chip-btn" data-material="Frosted">Frosted 磨砂</button>
+                <button type="button" class="chip-btn" data-material="None">None 实色</button>
+              </div>
+            </div>
+
+            <div class="control-block">
+              <span class="control-label">主题预设色（7 套柔和色板 + 自定义）</span>
+              <div class="swatch-row" role="group" aria-label="切换主题色">
+                <button type="button" class="swatch-btn is-active" data-accent="#3482FF" style="--swatch:#3482FF" aria-label="默认蓝"></button>
+                <button type="button" class="swatch-btn" data-accent="#0EA5E9" style="--swatch:#0EA5E9" aria-label="天空蓝"></button>
+                <button type="button" class="swatch-btn" data-accent="#EC4899" style="--swatch:#EC4899" aria-label="清新粉"></button>
+                <button type="button" class="swatch-btn" data-accent="#10B981" style="--swatch:#10B981" aria-label="养眼绿"></button>
+                <button type="button" class="swatch-btn" data-accent="#8B5CF6" style="--swatch:#8B5CF6" aria-label="浪漫紫"></button>
+                <button type="button" class="swatch-btn" data-accent="#F97316" style="--swatch:#F97316" aria-label="活力橙"></button>
+                <button type="button" class="swatch-btn" data-accent="#A16207" style="--swatch:#A16207" aria-label="悠然棕"></button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 深色沉浸专注带：展示全黑防烧屏、花瓣呼吸、白噪音与桌面悬浮窗 -->
+    <section id="clock-studio" class="immersion-band">
+      <div class="container immersion-grid">
+        <div class="immersion-header">
+          <h2>为长时专注而写的计时引擎。</h2>
+          <p>
+            支持 1–180 分钟倒计时、自动转续正计时与不计时模式；工作与短休/长休自动循环。静止 3 秒后可自动进入全黑 AMOLED 沉浸模式，并每 35 秒微移像素防止烧屏。
+          </p>
+        </div>
+
+        <div class="immersion-showcase">
+          <div class="immersion-item reveal-item">
+            <h3>1 分钟花瓣呼吸引导</h3>
+            <p>内置小憩呼吸练习（BreatheScreen），跟随花瓣舒张与收缩节奏快速平复心率，随时切换下一轮专注。</p>
+            <div class="petal-demo" aria-hidden="true">
+              <span class="petal p1"></span>
+              <span class="petal p2"></span>
+              <span class="petal p3"></span>
+              <span class="petal p4"></span>
+              <span class="petal p5"></span>
+              <span class="petal p6"></span>
+            </div>
+          </div>
+
+          <div class="immersion-item reveal-item">
+            <h3>6 组离线白噪音与提示音</h3>
+            <p>离线内置篝火、木鱼、钢琴、滴答、轻滴答与风叶环境音，搭配 6 组提示音，并支持从本地导入自定义音频。</p>
+            <div class="sound-list">
+              <span>篝火</span>
+              <span>木鱼</span>
+              <span>钢琴</span>
+              <span>机械滴答</span>
+              <span>轻滴答</span>
+              <span>风吹树叶</span>
+            </div>
+          </div>
+
+          <div class="immersion-item reveal-item">
+            <h3>桌面悬浮窗与实况通知</h3>
+            <p>按需开启系统迷你玻璃悬浮胶囊，配合 Android 标准实况通知（Live Updates），切出应用也能一眼掌握剩余进度。</p>
+            <div class="floating-pill-preview" data-ui="floating-capsule">
+              <span class="pill-dot"></span>
+              <span>深度阅读</span>
+              <strong>24:48</strong>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 核心功能架构：左右非对称编辑排版，告别千篇一律的图标卡片网格 -->
+    <section id="capabilities" class="capabilities-section">
+      <div class="container capabilities-grid">
+        <div class="capabilities-sticky">
+          <h2>六个核心模块，零多余干扰。</h2>
+          <p>
+            从最初的 `beta-0.01` 到正式发行版 `re-0.1.0`，Glaze 在 26 个迭代中持续打磨流畅度与交互细节：移除冷启动冗余加载、全站采用 G2 连续圆角、统一本地 SQLite 架构。
+          </p>
+          <div class="mini-ui-habit" data-ui="habit-preview">
+            <div class="mini-ui-head">
+              <strong>习惯打卡 · 本月连续 14 天</strong>
+              <span>每日 1 次</span>
+            </div>
+            <div class="habit-dots" aria-hidden="true">
+              <span class="is-done"></span><span class="is-done"></span><span class="is-done"></span><span class="is-done"></span><span class="is-done"></span><span class="is-done"></span><span class="is-done"></span>
+              <span class="is-done"></span><span class="is-done"></span><span class="is-done"></span><span class="is-done"></span><span class="is-done"></span><span class="is-done"></span><span class="is-done"></span>
+              <span></span><span></span><span class="is-done"></span><span class="is-done"></span><span class="is-done"></span><span></span><span></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="capabilities-list">
+          <article class="cap-row reveal-item">
+            <h3>待办、目标、习惯与待办集</h3>
+            <p>支持普通待办、量化目标（截止日与总量累加）及日/周/月周期习惯；可将关联任务编排进待办集，开启「顺序执行」后按序自动推进计时，支持置顶、合并、排序与搜索。</p>
+          </article>
+
+          <article class="cap-row reveal-item">
+            <h3>未来倒数日</h3>
+            <p>记录重要考试、节点或纪念日，支持勾选展示在专注计时页底部，让每一次计时都与长期目标产生关联。</p>
+          </article>
+
+          <article class="cap-row reveal-item">
+            <h3>折叠月历时间轴</h3>
+            <p>按日回溯每一条专注记录，支持近 30 天手动补录、编辑起止时间、记录专注心得、转移归属待办，并配备「午夜模式（0–4 点归属前一天）」与跨天自动拆分。</p>
+          </article>
+
+          <article class="cap-row reveal-item">
+            <h3>起床与睡眠作息打卡</h3>
+            <p>在参考窗（02:00–14:00 起床 / 18:00–08:00 睡眠）内一键打卡，支持自定义早起与早睡分界线（默认 08:00 / 23:30）及补录修正。</p>
+          </article>
+
+          <article class="cap-row reveal-item">
+            <h3>轻量定时提醒</h3>
+            <p>基于系统 `AlarmManager` 调度多时段、按星期循环的待办提醒，点击通知即可直达对应待办的专注计时页面。</p>
+          </article>
+
+          <article class="cap-row reveal-item">
+            <h3>手机与平板自适应布局</h3>
+            <p>手机端采用 4 Tab 液态玻璃底栏，平板宽屏自动切换为 `TabletNavigation` 侧栏与平板专属弹层，充分利用大屏空间。</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- 统计图表与数据主权 -->
+    <section id="stats-privacy" class="stats-section">
+      <div class="container stats-grid">
+        <div class="stats-visual" data-ui="week-overview">
+          <div class="stats-card-head">
+            <div>
+              <strong>一周纵览 · 7 × 24 专注热力块</strong>
+              <span>纯 Compose Canvas 绘制 · 7 项核心统计图表之一</span>
+            </div>
+            <span class="stats-total">本周 28.5 小时</span>
+          </div>
+          <div class="week-grid" id="week-grid" aria-label="一周 7 天 24 小时专注分布示例"></div>
+          <div class="chart-legend">
+            <span><i style="background:#3482FF"></i>深度开发</span>
+            <span><i style="background:#10B981"></i>系统阅读</span>
+            <span><i style="background:#F59E0B"></i>复盘整理</span>
+            <span><i style="background:#8B5CF6"></i>英语听力</span>
+          </div>
+        </div>
+
+        <div class="stats-copy">
+          <h2>你的时间记录，只属于你。</h2>
+          <p>
+            Glaze 不设账号体系，不收集任何行为埋点。所有专注会话、习惯打卡、作息记录与自定义格言全部存储在本地 SQLite 数据库中。
+          </p>
+          <ul class="plain-checks">
+            <li><strong>7 项纯手绘统计图表：</strong>累计与当日概览、分布环图、月度趋势折线、月度热力图、打断原因分布、作息趋势图与一周纵览。</li>
+            <li><strong>全量 JSON 备份与恢复：</strong>一键导出完整本地数据库快照，换机或重装后可无损还原。</li>
+            <li><strong>UTF-8 BOM CSV 导出：</strong>直接用 Excel 或脚本打开专注流水，方便个人二次分析。</li>
+            <li><strong>同步友好表结构：</strong>全实体预留 UUID v4、时间戳与软删除字段，为后续 V2 WebDAV 自动云同步打好地基。</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 下载与技术栈 -->
+    <section id="download" class="download-section">
+      <div class="container download-inner">
+        <div class="download-main">
+          <h2>获取 Glaze re-0.1.0</h2>
+          <p>
+            第一版正式发行版已发布至 GitHub Releases，内置版本更新检测，后续版本可直接在「关于应用」中检查更新。
+          </p>
+          <div class="download-actions">
+            <a class="btn btn-primary" href="https://github.com/AwakeningIce/Glaze/releases" target="_blank" rel="noopener noreferrer">
+              前往 GitHub Releases 下载
+            </a>
+            <a class="btn btn-secondary" href="https://github.com/AwakeningIce/Glaze" target="_blank" rel="noopener noreferrer">
+              访问 GitHub 仓库
+            </a>
+          </div>
+        </div>
+
+        <dl class="tech-specs">
+          <div>
+            <dt>应用包名</dt>
+            <dd>com.snuff.glaze</dd>
+          </div>
+          <div>
+            <dt>UI 框架</dt>
+            <dd>Jetpack Compose + NexioUI + SoftGlass</dd>
+          </div>
+          <div>
+            <dt>最低系统</dt>
+            <dd>Android 8.0 (API 26) · Target API 36</dd>
+          </div>
+          <div>
+            <dt>开发作者</dt>
+            <dd>Awakening_Ice</dd>
+          </div>
+        </dl>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-wordmark">Glaze</div>
+      <div class="footer-meta">
+        <span>面向个人自用的专注计时与待办应用 · re-0.1.0</span>
+        <div class="footer-links">
+          <a href="https://github.com/AwakeningIce/Glaze" target="_blank" rel="noopener noreferrer">GitHub</a>
+          <a href="https://github.com/AwakeningIce/Glaze/releases" target="_blank" rel="noopener noreferrer">Releases</a>
+          <a href="https://github.com/AwakeningIce" target="_blank" rel="noopener noreferrer">Awakening_Ice</a>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
