@@ -146,7 +146,6 @@ import com.snuff.glaze.ui.settings.AboutScreen
 import com.snuff.glaze.ui.settings.AppearanceSettingsScreen
 import com.snuff.glaze.ui.settings.AudioSettingsScreen
 import com.snuff.glaze.ui.settings.BackupAndDataScreen
-import com.snuff.glaze.ui.settings.DiagLogDialog
 import com.snuff.glaze.ui.settings.MeMainTab
 import com.snuff.glaze.ui.settings.MeSettingCategoryRow
 import com.snuff.glaze.ui.settings.MottoScreen
@@ -344,7 +343,6 @@ fun GlazeApp(
             var searchQuery by remember { mutableStateOf("") }
             var meSearchExpanded by remember { mutableStateOf(false) }
             var meSearchQuery by remember { mutableStateOf("") }
-            var showDiagDialog by remember { mutableStateOf(false) }
 
             val todoListState = rememberLazyListState()
             val collectionListState = rememberLazyListState()
@@ -404,7 +402,6 @@ fun GlazeApp(
                 onOpenMottos = { pushRoute(GlazeRoute.Mottos) },
                 onOpenClockOnThresholds = { showClockOnDialog = true },
                 onOpenBackupAndData = { pushRoute(GlazeRoute.BackupAndData) },
-                onOpenDiagnostics = { showDiagDialog = true },
                 onOpenAbout = { pushRoute(GlazeRoute.About) },
             )
 
@@ -1633,12 +1630,6 @@ fun GlazeApp(
                         },
                         onDismiss = { showClockOnBackfillDialog = false },
                         onDismissFinished = { editingClockOnRecord = null },
-                    )
-
-                    DiagLogDialog(
-                        show = showDiagDialog,
-                        pageBackdrop = pageBackdrop,
-                        onDismiss = { showDiagDialog = false },
                     )
                 }
             }

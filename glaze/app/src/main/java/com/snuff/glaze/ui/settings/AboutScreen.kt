@@ -175,7 +175,6 @@ fun AboutScreen(
     val dynamicOn = LocalPageVisible.current && !LocalContentFrozen.current
 
     var showInfoDialog by remember { mutableStateOf(false) }
-    var showDiagDialog by remember { mutableStateOf(false) }
     var infoTitle by remember { mutableStateOf("") }
     var infoBody by remember { mutableStateOf("") }
     var infoActionUrl by remember { mutableStateOf<String?>(null) }
@@ -383,20 +382,6 @@ fun AboutScreen(
                         }
                     }
 
-                    // 诊断与日志卡片
-                    item {
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            insideMargin = PaddingValues(0.dp),
-                            colors = aboutCardColors,
-                        ) {
-                            ArrowPreference(
-                                title = "运行诊断日志",
-                                onClick = { showDiagDialog = true },
-                            )
-                        }
-                    }
-
                     // 更新说明卡片
                     item {
                         Card(
@@ -482,12 +467,6 @@ fun AboutScreen(
                     )
                 }
             }
-
-            DiagLogDialog(
-                show = showDiagDialog,
-                pageBackdrop = pageBackdrop,
-                onDismiss = { showDiagDialog = false },
-            )
         }
     }
 }

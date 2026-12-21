@@ -90,7 +90,6 @@ fun rememberMeSettingEntries(
     onOpenMottos: () -> Unit,
     onOpenClockOnThresholds: () -> Unit,
     onOpenBackupAndData: () -> Unit,
-    onOpenDiagnostics: () -> Unit,
     onOpenAbout: () -> Unit,
 ): List<MeSettingEntry> {
     val scheme = NexioTheme.colorScheme
@@ -115,7 +114,6 @@ fun rememberMeSettingEntries(
         onOpenMottos,
         onOpenClockOnThresholds,
         onOpenBackupAndData,
-        onOpenDiagnostics,
         onOpenAbout,
     ) {
         listOf(
@@ -195,16 +193,6 @@ fun rememberMeSettingEntries(
                 iconTint = semantics.onAccentSurface,
                 group = 2,
                 onClick = onOpenBackupAndData,
-            ),
-            MeSettingEntry(
-                title = "运行诊断日志",
-                summary = "查看实时运行日志，支持复制或导出",
-                keywords = "诊断 日志 崩溃 闪退 报错 排查 材质 调试 log",
-                icon = NexioIcons.Report,
-                containerColor = palette[4],
-                iconTint = semantics.onAccentSurface,
-                group = 2,
-                onClick = onOpenDiagnostics,
             ),
             MeSettingEntry(
                 title = "关于应用",

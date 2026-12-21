@@ -57,8 +57,9 @@ object GlazeDiagnostics {
         }
 
         installCrashHandler()
+        if (!BuildConfig.DEBUG) return
 
-        // 冷启动主线程零 I/O 与零跨进程 IPC：外部存储探测、会话头落盘与历史退出采集全部转入后台线程
+        // Debug 版后台采集初始化与历史退出，Release 版保持零调试日志开销
         logExecutor.execute {
             runCatching {
                 externalFile = appCtx.getExternalFilesDir(null)?.let { dir ->
@@ -170,8 +171,9 @@ object GlazeDiagnostics {
         else -> "OTHER_$reason"
     }
 
-    /** 常规日志走后台单线程队列异步落盘，保证主线程零磁盘 I/O 阻塞。 */
+    /** 常规日志仅在 Debug 版异步落盘，Release 版完全静默。 */
     fun log(tag: String, message: String) {
+        if (!BuildConfig.DEBUG) return
         val threadName = Thread.currentThread().name
         val line = synchronized(lock) {
             val ts = dateFmt.format(Date())
