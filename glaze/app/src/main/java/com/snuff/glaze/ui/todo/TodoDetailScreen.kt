@@ -83,6 +83,9 @@ import com.snuff.glaze.data.model.TodoCollection
 import com.snuff.glaze.data.model.TodoItem
 import com.snuff.glaze.data.model.TodoReminder
 import com.snuff.glaze.data.model.TodoType
+import com.snuff.glaze.ui.components.GlazeCalendarDayCell
+import com.snuff.glaze.ui.components.GlazeCalendarHeader
+import com.snuff.glaze.ui.components.GlazeCalendarWeekRow
 import com.snuff.glaze.ui.components.GlazeChoiceChip
 import com.snuff.glaze.ui.components.GlazeTag
 import com.snuff.glaze.ui.components.GlazeTimeWheelPicker
@@ -660,70 +663,53 @@ private fun HabitMonthCalendarGrid(
 ) {
     val scheme = NexioTheme.colorScheme
     val semantics = glazeSemanticColors()
-    val firstDay = yearMonth.atDay(1)
+    var displayMonth by remember(yearMonth) { mutableStateOf(yearMonth) }
+    val currentYm = remember(today) { YearMonth.from(today) }
+    val firstDay = displayMonth.atDay(1)
     val leadingBlanks = (firstDay.dayOfWeek.value - 1).coerceIn(0, 6)
-    val totalDays = yearMonth.lengthOfMonth()
-    val weekdays = listOf("一", "二", "三", "四", "五", "六", "日")
+    val totalDays = displayMonth.lengthOfMonth()
 
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        NexioText(
-            text = "${yearMonth.year}年${yearMonth.monthValue}月（点击日期可补打卡）",
-            style = NexioTheme.textStyles.footnote1,
-            color = scheme.onSurfaceVariantSummary,
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        GlazeCalendarHeader(
+            title = "${displayMonth.year}年${displayMonth.monthValue}月",
+            onPrev = { displayMonth = displayMonth.minusMonths(1) },
+            onNext = {
+                val next = displayMonth.plusMonths(1)
+                if (!next.isAfter(currentYm)) displayMonth = next
+            },
+            nextEnabled = displayMonth.isBefore(currentYm),
+            trailing = {
+                NexioText(
+                    text = "点击补卡",
+                    style = NexioTheme.textStyles.footnote2,
+                    color = scheme.onSurfaceVariantActions,
+                )
+            },
         )
-        Row(modifier = Modifier.fillMaxWidth()) {
-            weekdays.forEach { w ->
-                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    NexioText(w, style = NexioTheme.textStyles.footnote2, color = scheme.onSurfaceVariant)
-                }
-            }
-        }
+        GlazeCalendarWeekRow()
         val cellCount = leadingBlanks + totalDays
         val rows = (cellCount + 6) / 7
-        for (r in 0 until rows) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                for (c in 0 until 7) {
-                    val idx = r * 7 + c
-                    val dayNum = idx - leadingBlanks + 1
-                    if (dayNum < 1 || dayNum > totalDays) {
-                        Spacer(modifier = Modifier.weight(1f).aspectRatio(1f))
-                    } else {
-                        val date = yearMonth.atDay(dayNum)
-                        val checked = checkedDates.contains(date)
-                        val isToday = date == today
-                        val bg = when {
-                            checked -> scheme.primary
-                            isToday -> scheme.tertiaryContainer
-                            else -> semantics.nestedSurface
-                        }
-                        val fg = when {
-                            checked -> scheme.onPrimary
-                            isToday -> scheme.primary
-                            else -> scheme.onSurface
-                        }
-                        val cellShape = remember { ContinuousRoundedRectangle(10.dp) }
-                        val interactionSource = remember { MutableInteractionSource() }
-                        val sink = remember { SinkFeedback() }
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .aspectRatio(1f)
-                                .clip(cellShape)
-                                .continuousBackground(bg, 10.dp)
-                                .clickable(
-                                    interactionSource = interactionSource,
-                                    indication = sink,
-                                    enabled = !date.isAfter(today),
-                                ) { onToggleDate(date) },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            NexioText(
-                                text = dayNum.toString(),
-                                style = NexioTheme.textStyles.footnote2,
-                                color = if (date.isAfter(today)) scheme.onSurfaceVariant.copy(alpha = 0.4f) else fg,
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            for (r in 0 until rows) {
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    for (c in 0..6) {
+                        val idx = r * 7 + c
+                        val dayNum = idx - leadingBlanks + 1
+                        if (dayNum < 1 || dayNum > totalDays) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        } else {
+                            val date = displayMonth.atDay(dayNum)
+                            val checked = checkedDates.contains(date)
+                            val isToday = date == today
+                            GlazeCalendarDayCell(
+                                dayNumber = dayNum,
+                                isSelected = checked,
+                                isToday = isToday,
+                                hasIndicator = checked,
+                                enabled = !date.isAfter(today),
+                                accentColor = semantics.positive,
+                                onClick = { onToggleDate(date) },
+                                modifier = Modifier.weight(1f),
                             )
                         }
                     }

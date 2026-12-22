@@ -1,22 +1,28 @@
 package com.snuff.glaze.ui.stats
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -25,7 +31,9 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.material3.Icon
 import com.haooz.nexioui.button.FlatIconButton
 import com.haooz.nexioui.button.FlatTextButton
@@ -36,8 +44,12 @@ import com.haooz.nexioui.icon.extended.ChevronBackward
 import com.haooz.nexioui.icon.extended.ChevronForward
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.haooz.softglass.shape.continuousBackground
+import com.snuff.glaze.ui.components.GlazeCalendarHeader
+import com.snuff.glaze.ui.components.GlazeCalendarWeekRow
 import com.snuff.glaze.ui.components.GlazeChoiceChip
+import com.snuff.glaze.ui.components.glazeContinuousBorder
 import com.snuff.glaze.ui.theme.glazeSemanticColors
 import com.snuff.glaze.ui.timeline.formatDurationShort
 import java.time.LocalDate
@@ -337,7 +349,7 @@ fun FocusTrendChart(
     }
 }
 
-/** ④ 5 阶主题色月度热力图 + 切月 + 图例。 */
+/** ④ 紧凑精致 5 阶主题色月度热力图（与全站日历统一头部 + 24.dp 紧凑方阵 + 点击看当日明细）。 */
 @Composable
 fun MonthHeatmapGrid(
     month: YearMonth,
@@ -348,23 +360,37 @@ fun MonthHeatmapGrid(
 ) {
     val scheme = NexioTheme.colorScheme
     val semantics = glazeSemanticColors()
-    val maxDaySeconds = secondsByDate.entries
-        .filter { it.key.startsWith(month.toString()) }
-        .maxOfOrNull { it.value }
-        ?.coerceAtLeast(1) ?: 1
+    val today = LocalDate.now()
+    val currentYm = remember(today) { YearMonth.from(today) }
+    var inspectedDate by remember(month) { mutableStateOf<LocalDate?>(null) }
+
+    val monthPrefix = month.toString()
+    val maxDaySeconds = remember(secondsByDate, monthPrefix) {
+        secondsByDate.entries
+            .filter { it.key.startsWith(monthPrefix) }
+            .maxOfOrNull { it.value }
+            ?.coerceAtLeast(1) ?: 1
+    }
+    val monthTotalSeconds = remember(secondsByDate, monthPrefix) {
+        secondsByDate.entries
+            .filter { it.key.startsWith(monthPrefix) }
+            .sumOf { it.value }
+    }
 
     val firstDay = month.atDay(1)
     val leading = firstDay.dayOfWeek.value - 1
     val daysCount = month.lengthOfMonth()
     val rows = (leading + daysCount + 6) / 7
-    val activeDays = (1..daysCount).count { (secondsByDate[month.atDay(it).toString()] ?: 0) > 0 }
+    val activeDays = remember(secondsByDate, month) {
+        (1..daysCount).count { (secondsByDate[month.atDay(it).toString()] ?: 0) > 0 }
+    }
 
     fun cellColor(sec: Int): Color {
         if (sec <= 0) return semantics.nestedSurface
         val r = sec.toFloat() / maxDaySeconds.toFloat()
         return when {
-            r < 0.25f -> scheme.primary.copy(alpha = 0.25f)
-            r < 0.50f -> scheme.primary.copy(alpha = 0.48f)
+            r < 0.25f -> scheme.primary.copy(alpha = 0.24f)
+            r < 0.50f -> scheme.primary.copy(alpha = 0.46f)
             r < 0.75f -> scheme.primary.copy(alpha = 0.72f)
             else -> scheme.primary
         }
@@ -372,92 +398,78 @@ fun MonthHeatmapGrid(
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                FlatIconButton(
-                    onClick = onPrevMonth,
-                    backgroundColor = glazeSemanticColors().nestedSurface,
-                ) {
-                    Icon(
-                        imageVector = NexioIcons.ChevronBackward,
-                        contentDescription = "上个月",
-                        tint = scheme.onSurface,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
+        GlazeCalendarHeader(
+            title = month.format(DateTimeFormatter.ofPattern("yyyy年M月")),
+            onPrev = onPrevMonth,
+            onNext = onNextMonth,
+            nextEnabled = month.isBefore(currentYm),
+            trailing = {
                 NexioText(
-                    text = month.format(DateTimeFormatter.ofPattern("yyyy年M月")),
-                    style = NexioTheme.textStyles.headline2,
-                    color = scheme.onSurface,
+                    text = "活跃 $activeDays 天 · ${formatDurationShort(monthTotalSeconds)}",
+                    style = NexioTheme.textStyles.footnote2.copy(fontFeatureSettings = "tnum"),
+                    color = scheme.onSurfaceVariantActions,
                 )
-                FlatIconButton(
-                    onClick = onNextMonth,
-                    backgroundColor = glazeSemanticColors().nestedSurface,
-                ) {
-                    Icon(
-                        imageVector = NexioIcons.ChevronForward,
-                        contentDescription = "下个月",
-                        tint = scheme.onSurface,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
-            NexioText(
-                text = "活跃 $activeDays 天",
-                style = NexioTheme.textStyles.footnote1,
-                color = scheme.onSurfaceVariantActions,
-            )
-        }
+            },
+        )
 
-        Row(modifier = Modifier.fillMaxWidth()) {
-            listOf("一", "二", "三", "四", "五", "六", "日").forEach { wd ->
-                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    NexioText(wd, style = NexioTheme.textStyles.footnote2, color = scheme.onSurfaceVariant)
-                }
-            }
-        }
+        // 限制矩阵最大宽度并居中，保持 24.dp 高密度精致方块比例
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 260.dp)
+                .align(Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            GlazeCalendarWeekRow()
 
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             for (r in 0 until rows) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
                     for (c in 0..6) {
                         val dayNum = r * 7 + c - leading + 1
                         if (dayNum in 1..daysCount) {
-                            val dateStr = month.atDay(dayNum).toString()
-                            val sec = secondsByDate[dateStr] ?: 0
+                            val date = month.atDay(dayNum)
+                            val sec = secondsByDate[date.toString()] ?: 0
                             val bg = cellColor(sec)
-                            val fg = if (sec > 0 && sec.toFloat() / maxDaySeconds >= 0.5f) {
-                                semantics.onAccentSurface
-                            } else {
-                                scheme.onSurfaceSecondary
+                            val isSelected = inspectedDate == date
+                            val isToday = date == today
+                            val fg = when {
+                                sec > 0 && sec.toFloat() / maxDaySeconds >= 0.5f -> semantics.onAccentSurface
+                                isToday -> scheme.primary
+                                else -> scheme.onSurfaceSecondary.copy(alpha = 0.75f)
+                            }
+                            val cellShape = remember { ContinuousRoundedRectangle(6.dp) }
+                            val borderMod = when {
+                                isSelected -> Modifier.glazeContinuousBorder(1.5.dp, scheme.primary, 6.dp)
+                                isToday -> Modifier.glazeContinuousBorder(1.dp, scheme.primary.copy(alpha = 0.55f), 6.dp)
+                                else -> Modifier
                             }
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .aspectRatio(1.15f)
-                                    .continuousBackground(bg, 8.dp),
+                                    .height(24.dp)
+                                    .clip(cellShape)
+                                    .then(borderMod)
+                                    .continuousBackground(bg, 6.dp)
+                                    .clickable {
+                                        inspectedDate = if (isSelected) null else date
+                                    },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 NexioText(
                                     text = dayNum.toString(),
-                                    style = NexioTheme.textStyles.footnote2,
+                                    fontSize = 10.sp,
+                                    fontWeight = if (isSelected || isToday) FontWeight.SemiBold else FontWeight.Normal,
                                     color = fg,
+                                    style = NexioTheme.textStyles.footnote2.copy(fontFeatureSettings = "tnum"),
                                 )
                             }
                         } else {
-                            Spacer(Modifier.weight(1f))
+                            Spacer(Modifier.weight(1f).height(24.dp))
                         }
                     }
                 }
@@ -465,28 +477,45 @@ fun MonthHeatmapGrid(
         }
 
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 2.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            NexioText("少", style = NexioTheme.textStyles.footnote2, color = scheme.onSurfaceVariant)
-            Spacer(Modifier.width(6.dp))
-            listOf(
-                semantics.nestedSurface,
-                scheme.primary.copy(alpha = 0.25f),
-                scheme.primary.copy(alpha = 0.48f),
-                scheme.primary.copy(alpha = 0.72f),
-                scheme.primary,
-            ).forEach { col ->
-                Box(
-                    modifier = Modifier
-                        .size(12.dp)
-                        .continuousBackground(col, 3.dp),
-                )
-                Spacer(Modifier.width(3.dp))
+            val selected = inspectedDate
+            NexioText(
+                text = if (selected != null) {
+                    val sec = secondsByDate[selected.toString()] ?: 0
+                    if (sec > 0) "${selected.monthValue}月${selected.dayOfMonth}日 · ${formatDurationShort(sec)}"
+                    else "${selected.monthValue}月${selected.dayOfMonth}日 · 无专注"
+                } else {
+                    "点击方格查看当日专注"
+                },
+                style = NexioTheme.textStyles.footnote2.copy(fontFeatureSettings = "tnum"),
+                color = if (selected != null) scheme.primary else scheme.onSurfaceVariantActions,
+            )
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                NexioText("少", style = NexioTheme.textStyles.footnote2, color = scheme.onSurfaceVariant)
+                Spacer(Modifier.width(5.dp))
+                listOf(
+                    semantics.nestedSurface,
+                    scheme.primary.copy(alpha = 0.24f),
+                    scheme.primary.copy(alpha = 0.46f),
+                    scheme.primary.copy(alpha = 0.72f),
+                    scheme.primary,
+                ).forEach { col ->
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .continuousBackground(col, 3.dp),
+                    )
+                    Spacer(Modifier.width(3.dp))
+                }
+                Spacer(Modifier.width(2.dp))
+                NexioText("多", style = NexioTheme.textStyles.footnote2, color = scheme.onSurfaceVariant)
             }
-            Spacer(Modifier.width(3.dp))
-            NexioText("多", style = NexioTheme.textStyles.footnote2, color = scheme.onSurfaceVariant)
         }
     }
 }

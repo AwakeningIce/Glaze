@@ -1,5 +1,6 @@
 ﻿package com.snuff.glaze.ui.timeline
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -64,6 +65,9 @@ import com.snuff.glaze.data.model.FocusSession
 import com.snuff.glaze.data.model.FocusStatus
 import com.snuff.glaze.data.model.TodoCollection
 import com.snuff.glaze.data.model.TodoItem
+import com.snuff.glaze.ui.components.GlazeCalendarDayCell
+import com.snuff.glaze.ui.components.GlazeCalendarHeader
+import com.snuff.glaze.ui.components.GlazeCalendarWeekRow
 import com.snuff.glaze.ui.components.GlazeChoiceChip
 import com.snuff.glaze.ui.components.GlazeEmptyCard
 import com.snuff.glaze.ui.components.GlazeTag
@@ -191,84 +195,41 @@ fun TimelineMainTab(
         ),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // 可折叠月历 / 周历卡片
+        // 统一现代日历卡（可折叠周历 / 月历 + 平滑展开）
         item {
             Card(
-                modifier = Modifier.fillMaxWidth(),
-                insideMargin = PaddingValues(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .animateContentSize(),
+                insideMargin = PaddingValues(16.dp),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        FlatIconButton(
-                            onClick = {
-                                if (monthExpanded) {
-                                    displayMonth = displayMonth.minusMonths(1)
-                                } else {
-                                    onSelectDate(selectedDate.minusWeeks(1))
-                                }
-                            },
-                            backgroundColor = glazeSemanticColors().nestedSurface,
-                        ) {
-                            Icon(
-                                imageVector = NexioIcons.ChevronBackward,
-                                contentDescription = "上一月或上一周",
-                                tint = scheme.onSurface,
-                                modifier = Modifier.size(18.dp),
-                            )
+                GlazeCalendarHeader(
+                    title = displayMonth.format(MONTH_TITLE_FMT),
+                    onPrev = {
+                        if (monthExpanded) {
+                            displayMonth = displayMonth.minusMonths(1)
+                        } else {
+                            onSelectDate(selectedDate.minusWeeks(1))
                         }
-                        NexioText(
-                            text = displayMonth.format(MONTH_TITLE_FMT),
-                            style = NexioTheme.textStyles.headline2,
-                            color = scheme.onSurface,
+                    },
+                    onNext = {
+                        if (monthExpanded) {
+                            displayMonth = displayMonth.plusMonths(1)
+                        } else {
+                            onSelectDate(selectedDate.plusWeeks(1))
+                        }
+                    },
+                    trailing = {
+                        GlazeChoiceChip(
+                            label = if (monthExpanded) "本周" else "全月",
+                            selected = monthExpanded,
+                            onClick = { monthExpanded = !monthExpanded },
                         )
-                        FlatIconButton(
-                            onClick = {
-                                if (monthExpanded) {
-                                    displayMonth = displayMonth.plusMonths(1)
-                                } else {
-                                    onSelectDate(selectedDate.plusWeeks(1))
-                                }
-                            },
-                            backgroundColor = glazeSemanticColors().nestedSurface,
-                        ) {
-                            Icon(
-                                imageVector = NexioIcons.ChevronForward,
-                                contentDescription = "下一月或下一周",
-                                tint = scheme.onSurface,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    }
-                    FlatTextButton(
-                        text = if (monthExpanded) "仅看本周" else "展开全月",
-                        onClick = { monthExpanded = !monthExpanded },
-                        textColor = if (monthExpanded) scheme.primary else scheme.onSurfaceSecondary,
-                    )
-                }
+                    },
+                )
 
                 Spacer(Modifier.height(10.dp))
-
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    CAL_WEEKDAYS.forEach { wd ->
-                        Box(
-                            modifier = Modifier.weight(1f),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            NexioText(
-                                text = wd,
-                                style = NexioTheme.textStyles.footnote2,
-                                color = scheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
+                GlazeCalendarWeekRow()
                 Spacer(Modifier.height(4.dp))
 
                 if (monthExpanded) {
@@ -276,22 +237,24 @@ fun TimelineMainTab(
                     val leadingEmpty = firstDay.dayOfWeek.value - 1
                     val daysInMonth = displayMonth.lengthOfMonth()
                     val rows = (leadingEmpty + daysInMonth + 6) / 7
-                    for (r in 0 until rows) {
-                        Row(modifier = Modifier.fillMaxWidth()) {
-                            for (c in 0..6) {
-                                val index = r * 7 + c - leadingEmpty + 1
-                                if (index in 1..daysInMonth) {
-                                    val date = displayMonth.atDay(index)
-                                    CalendarDayCell(
-                                        date = date,
-                                        isSelected = date == selectedDate,
-                                        isToday = date == today,
-                                        hasRecord = date in datesWithRecords,
-                                        onClick = { onSelectDate(date) },
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                } else {
-                                    Spacer(Modifier.weight(1f))
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        for (r in 0 until rows) {
+                            Row(modifier = Modifier.fillMaxWidth()) {
+                                for (c in 0..6) {
+                                    val index = r * 7 + c - leadingEmpty + 1
+                                    if (index in 1..daysInMonth) {
+                                        val date = displayMonth.atDay(index)
+                                        GlazeCalendarDayCell(
+                                            dayNumber = date.dayOfMonth,
+                                            isSelected = date == selectedDate,
+                                            isToday = date == today,
+                                            hasIndicator = date in datesWithRecords,
+                                            onClick = { onSelectDate(date) },
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    } else {
+                                        Spacer(Modifier.weight(1f))
+                                    }
                                 }
                             }
                         }
@@ -301,11 +264,11 @@ fun TimelineMainTab(
                     Row(modifier = Modifier.fillMaxWidth()) {
                         for (d in 0..6) {
                             val date = weekStart.plusDays(d.toLong())
-                            CalendarDayCell(
-                                date = date,
+                            GlazeCalendarDayCell(
+                                dayNumber = date.dayOfMonth,
                                 isSelected = date == selectedDate,
                                 isToday = date == today,
-                                hasRecord = date in datesWithRecords,
+                                hasIndicator = date in datesWithRecords,
                                 onClick = {
                                     onSelectDate(date)
                                     displayMonth = YearMonth.from(date)
@@ -418,64 +381,6 @@ fun TimelineMainTab(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun CalendarDayCell(
-    date: LocalDate,
-    isSelected: Boolean,
-    isToday: Boolean,
-    hasRecord: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val scheme = NexioTheme.colorScheme
-    val bg = when {
-        isSelected -> scheme.primary
-        isToday -> scheme.tertiaryContainer
-        else -> Color.Transparent
-    }
-    val fg = when {
-        isSelected -> scheme.onPrimary
-        isToday -> scheme.primary
-        else -> scheme.onSurface
-    }
-    val cellShape = remember { ContinuousRoundedRectangle(12.dp) }
-    val interactionSource = remember { MutableInteractionSource() }
-    val sink = remember { SinkFeedback() }
-    Column(
-        modifier = modifier
-            .aspectRatio(1f)
-            .padding(2.dp)
-            .clip(cellShape)
-            .continuousBackground(bg, 12.dp)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = sink,
-                onClick = onClick,
-            ),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        NexioText(
-            text = date.dayOfMonth.toString(),
-            style = NexioTheme.textStyles.footnote1,
-            color = fg,
-        )
-        Spacer(Modifier.height(2.dp))
-        Box(
-            modifier = Modifier
-                .size(4.dp)
-                .continuousBackground(
-                    when {
-                        hasRecord && isSelected -> scheme.onPrimary
-                        hasRecord -> scheme.primary
-                        else -> Color.Transparent
-                    },
-                    2.dp,
-                ),
-        )
     }
 }
 

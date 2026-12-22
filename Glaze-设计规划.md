@@ -97,3 +97,4 @@
 - **V1 发行版（`re-0.1.0`，`versionCode = 27`）**：正式定版发行，生成本机 Release 签名并配置「关于应用」GitHub Releases 更新检测（`AwakeningIce/Glaze`），推送至 GitHub 仓库并发布首版 Release。
 - **V1.01 发行版（`re-0.1.01`，`versionCode = 28`）**：开启 Release R8 代码混淆压缩与资源收缩（`isMinifyEnabled = true`、`isShrinkResources = true`），移除所有测试期诊断日志 UI 入口并在 Release 版静默调试日志，发布至 GitHub Releases 供端内更新检测验证。
 - **V1.02 发行版（`re-0.1.02`，`versionCode = 29`）**：新增端内应用内更新（`AppUpdater` 直链下载 GitHub Release `.apk` + `FileProvider` 自动调起系统安装器覆盖升级），并按 NexioUI 组件库重构更新弹窗排版（版本胶囊对比、滚动日志卡片、锥光 `ProgressBar` 进度条与等宽主次按钮）。
+- **个性化更新（`beta-1.00`，`versionCode = 30`）**：① 全站日历统一重构（`CommonComponents.kt` 抽出 `GlazeCalendarHeader` / `GlazeCalendarWeekRow` / `GlazeCalendarDayCell`，统一时间轴周/月历与习惯详情打卡日历审美）；② 重设计紧凑精致月度热力图（24.dp 高密度方阵 + 点击日期查看当日专注时长）；③ 「我的」页设置图标与底块配色严格对照 HyperOS 设置参考图复用 `NexioIcons` 选配；发布至 GitHub Releases 供端内更新下载。

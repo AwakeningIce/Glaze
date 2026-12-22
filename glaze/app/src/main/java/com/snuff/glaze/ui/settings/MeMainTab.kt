@@ -42,15 +42,14 @@ import com.haooz.nexioui.icon.basic.Close
 import com.haooz.nexioui.searchbar.InputField
 import com.haooz.nexioui.searchbar.SearchBar
 import com.haooz.nexioui.icon.extended.Alarm
-import com.haooz.nexioui.icon.extended.Backup
 import com.haooz.nexioui.icon.extended.ChevronForward
 import com.haooz.nexioui.icon.extended.Info
-import com.haooz.nexioui.icon.extended.Music
-import com.haooz.nexioui.icon.extended.Notes
-import com.haooz.nexioui.icon.extended.Report
+import com.haooz.nexioui.icon.extended.NotesFill
 import com.haooz.nexioui.icon.extended.Tasks
 import com.haooz.nexioui.icon.extended.Theme
 import com.haooz.nexioui.icon.extended.Timer
+import com.haooz.nexioui.icon.extended.UploadCloud
+import com.haooz.nexioui.icon.extended.VolumeUp
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.scrollhaptic.scrollEndHaptic
 import com.haooz.nexioui.text.NexioText
@@ -117,14 +116,14 @@ fun rememberMeSettingEntries(
         onOpenAbout,
     ) {
         listOf(
-            // 分组 0：核心体验
+            // 分组 0：核心体验（图标与圆角底块配色严格对照参考图：系统个性化紫刷/健康绿色/声音触感红喇叭）
             MeSettingEntry(
                 title = "外观与玻璃材质",
                 summary = "四档材质、深浅色与主题配色",
                 keywords = "外观 材质 玻璃 柔光 液态 磨砂 纯色 深色 浅色 主题 颜色 背景",
                 icon = NexioIcons.Theme,
-                containerColor = palette[0],
-                iconTint = semantics.onAccentSurface,
+                containerColor = Color(0xFF7C5CFF),
+                iconTint = Color.White,
                 trailingText = settings.materialLevel.label,
                 group = 0,
                 onClick = onOpenAppearance,
@@ -134,8 +133,8 @@ fun rememberMeSettingEntries(
                 summary = "4 套时钟风格、背景模式、沉浸防烧屏与午夜模式",
                 keywords = "专注 计时 时钟 翻页 表盘 数码管 现代 午夜 常亮 防烧屏 暂停 休息",
                 icon = NexioIcons.Timer,
-                containerColor = palette[5],
-                iconTint = semantics.onAccentSurface,
+                containerColor = Color(0xFF28C76F),
+                iconTint = Color.White,
                 trailingText = settings.clockStyle.label,
                 group = 0,
                 onClick = onOpenTimerSettings,
@@ -144,20 +143,20 @@ fun rememberMeSettingEntries(
                 title = "白噪音与提示音",
                 summary = "6 套离线白噪音、结束铃声与本地导入",
                 keywords = "白噪音 音频 声音 提示音 铃声 音量 震动 导入 音乐",
-                icon = NexioIcons.Music,
-                containerColor = palette[3],
-                iconTint = semantics.onAccentSurface,
+                icon = NexioIcons.VolumeUp,
+                containerColor = Color(0xFFFF3B30),
+                iconTint = Color.White,
                 group = 0,
                 onClick = onOpenAudioSettings,
             ),
-            // 分组 1：待办与日程
+            // 分组 1：待办与日程（对照参考图：通知橙红/桌面蓝/亮度明橙）
             MeSettingEntry(
                 title = "待办列表偏好",
                 summary = "次日隐藏、固定排序、划线与待办集折叠记忆",
                 keywords = "待办 列表 偏好 排序 固定排序 划横线 次日不显示 待办集 展开",
                 icon = NexioIcons.Tasks,
-                containerColor = palette[6],
-                iconTint = semantics.onAccentSurface,
+                containerColor = Color(0xFFFF5E3A),
+                iconTint = Color.White,
                 group = 1,
                 onClick = onOpenTodoPreferences,
             ),
@@ -165,9 +164,9 @@ fun rememberMeSettingEntries(
                 title = "专注格言库",
                 summary = "管理内置与自定义格言",
                 keywords = "格言 语录 文案 励志 计时页",
-                icon = NexioIcons.Notes,
-                containerColor = palette[1],
-                iconTint = semantics.onAccentSurface,
+                icon = NexioIcons.NotesFill,
+                containerColor = Color(0xFF1D8FE1),
+                iconTint = Color.White,
                 trailingText = "$mottoCount 条",
                 group = 1,
                 onClick = onOpenMottos,
@@ -177,20 +176,20 @@ fun rememberMeSettingEntries(
                 summary = "调整早起与早睡的达标目标时间",
                 keywords = "作息 打卡 起床 睡眠 早起 早睡 分界线 时间",
                 icon = NexioIcons.Alarm,
-                containerColor = palette[2],
-                iconTint = semantics.onAccentSurface,
+                containerColor = Color(0xFFFF9F0A),
+                iconTint = Color.White,
                 trailingText = "$wakeStr / $sleepStr",
                 group = 1,
                 onClick = onOpenClockOnThresholds,
             ),
-            // 分组 2：数据与关于
+            // 分组 2：数据与关于（对照参考图：互联云蓝/问题反馈天蓝）
             MeSettingEntry(
                 title = "数据备份与导出",
                 summary = "JSON 全量备份恢复、CSV 专注记录导出",
                 keywords = "数据 备份 恢复 导出 导入 json csv 同步",
-                icon = NexioIcons.Backup,
-                containerColor = scheme.primary,
-                iconTint = semantics.onAccentSurface,
+                icon = NexioIcons.UploadCloud,
+                containerColor = Color(0xFF2979FF),
+                iconTint = Color.White,
                 group = 2,
                 onClick = onOpenBackupAndData,
             ),
@@ -199,8 +198,8 @@ fun rememberMeSettingEntries(
                 summary = "版本信息、欢迎引导与本地隐私说明",
                 keywords = "关于 版本 更新 引导 欢迎 隐私 开源 许可 glaze",
                 icon = NexioIcons.Info,
-                containerColor = palette[7],
-                iconTint = semantics.onAccentSurface,
+                containerColor = Color(0xFF389BFF),
+                iconTint = Color.White,
                 trailingText = BuildConfig.VERSION_NAME,
                 group = 2,
                 onClick = onOpenAbout,

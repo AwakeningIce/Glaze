@@ -59,6 +59,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import com.haooz.nexioui.icon.NexioIcons
+import com.haooz.nexioui.icon.extended.ChevronBackward
+import com.haooz.nexioui.icon.extended.ChevronForward
+import com.haooz.softglass.shape.continuousBackground
+import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.background.BgEffectBackground
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.interaction.InteractiveHighlight
@@ -716,5 +723,184 @@ fun GlazeTimeWheelPicker(
             textStyle = NexioTheme.textStyles.title3,
             modifier = Modifier.weight(1f),
         )
+    }
+}
+
+private val GLAZE_CALENDAR_WEEKDAYS = listOf("一", "二", "三", "四", "五", "六", "日")
+
+/** 全站统一日历头部：清晰年月标题 + 轻盈连续圆角翻页按钮 + 右侧操作槽。 */
+@Composable
+fun GlazeCalendarHeader(
+    title: String,
+    onPrev: () -> Unit,
+    onNext: () -> Unit,
+    modifier: Modifier = Modifier,
+    nextEnabled: Boolean = true,
+    trailing: @Composable (RowScope.() -> Unit)? = null,
+) {
+    val scheme = NexioTheme.colorScheme
+    val semantics = glazeSemanticColors()
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            NexioText(
+                text = title,
+                style = NexioTheme.textStyles.headline1.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    fontFeatureSettings = "tnum",
+                ),
+                color = scheme.onSurface,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(ContinuousRoundedRectangle(9.dp))
+                        .continuousBackground(semantics.nestedSurface, 9.dp)
+                        .clickable(onClick = onPrev),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = NexioIcons.ChevronBackward,
+                        contentDescription = "上一周期",
+                        tint = scheme.onSurface,
+                        modifier = Modifier.size(15.dp),
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(ContinuousRoundedRectangle(9.dp))
+                        .continuousBackground(semantics.nestedSurface, 9.dp)
+                        .clickable(enabled = nextEnabled, onClick = onNext),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = NexioIcons.ChevronForward,
+                        contentDescription = "下一周期",
+                        tint = if (nextEnabled) scheme.onSurface else scheme.onSurfaceVariant.copy(alpha = 0.32f),
+                        modifier = Modifier.size(15.dp),
+                    )
+                }
+            }
+        }
+        if (trailing != null) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                content = trailing,
+            )
+        }
+    }
+}
+
+/** 全站统一星期栏：周一至周五清晰可读，周末以柔和灰阶轻度区分。 */
+@Composable
+fun GlazeCalendarWeekRow(modifier: Modifier = Modifier) {
+    val scheme = NexioTheme.colorScheme
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp),
+    ) {
+        GLAZE_CALENDAR_WEEKDAYS.forEachIndexed { idx, wd ->
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.Center,
+            ) {
+                NexioText(
+                    text = wd,
+                    style = NexioTheme.textStyles.footnote2.copy(fontWeight = FontWeight.Medium),
+                    color = if (idx >= 5) scheme.onSurfaceVariant.copy(alpha = 0.65f) else scheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 全站统一日历单元格：居中 36.dp 连续圆角徽章 + 柔底细描边今日态 + 底部状态圆点。
+ *
+ * 供时间轴周/月历、习惯详情打卡月历等全站日历复用。
+ */
+@Composable
+fun GlazeCalendarDayCell(
+    dayNumber: Int,
+    isSelected: Boolean,
+    isToday: Boolean,
+    hasIndicator: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    accentColor: Color = NexioTheme.colorScheme.primary,
+) {
+    val scheme = NexioTheme.colorScheme
+    val interactionSource = remember { MutableInteractionSource() }
+    val sink = remember { SinkFeedback() }
+    val badgeShape = remember { ContinuousRoundedRectangle(11.dp) }
+
+    val bg = when {
+        isSelected -> accentColor
+        isToday -> accentColor.copy(alpha = 0.12f)
+        else -> Color.Transparent
+    }
+    val fg = when {
+        !enabled -> scheme.onSurfaceVariant.copy(alpha = 0.35f)
+        isSelected -> scheme.onPrimary
+        isToday -> accentColor
+        else -> scheme.onSurface
+    }
+    val borderMod = if (isToday && !isSelected) {
+        Modifier.glazeContinuousBorder(1.dp, accentColor.copy(alpha = 0.55f), 11.dp)
+    } else {
+        Modifier
+    }
+
+    Box(
+        modifier = modifier
+            .height(42.dp)
+            .clip(badgeShape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = sink,
+                enabled = enabled,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            modifier = Modifier
+                .size(36.dp)
+                .then(borderMod)
+                .continuousBackground(bg, 11.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            NexioText(
+                text = dayNumber.toString(),
+                style = NexioTheme.textStyles.footnote1.copy(
+                    fontWeight = if (isSelected || isToday) FontWeight.SemiBold else FontWeight.Normal,
+                    fontFeatureSettings = "tnum",
+                ),
+                color = fg,
+            )
+            if (hasIndicator) {
+                Spacer(Modifier.height(1.dp))
+                Box(
+                    modifier = Modifier
+                        .size(4.dp)
+                        .continuousBackground(
+                            if (isSelected) scheme.onPrimary else accentColor,
+                            2.dp,
+                        ),
+                )
+            }
+        }
     }
 }
