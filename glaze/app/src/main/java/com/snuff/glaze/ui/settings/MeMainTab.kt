@@ -1,5 +1,6 @@
 ﻿package com.snuff.glaze.ui.settings
 
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -70,9 +71,7 @@ data class MeSettingEntry(
     val title: String,
     val summary: String,
     val keywords: String,
-    val icon: ImageVector,
-    val containerColor: Color,
-    val iconTint: Color,
+    @DrawableRes val iconRes: Int,
     val trailingText: String? = null,
     val group: Int = 0, // 0=核心体验, 1=待办与日程, 2=数据与关于
     val onClick: () -> Unit,
@@ -116,14 +115,12 @@ fun rememberMeSettingEntries(
         onOpenAbout,
     ) {
         listOf(
-            // 分组 0：核心体验（图标与圆角底块配色严格对照参考图：系统个性化紫刷/健康绿色/声音触感红喇叭）
+            // 分组 0：核心体验（直接选用参考图片中的对应类别图标）
             MeSettingEntry(
                 title = "外观与玻璃材质",
                 summary = "四档材质、深浅色与主题配色",
                 keywords = "外观 材质 玻璃 柔光 液态 磨砂 纯色 深色 浅色 主题 颜色 背景",
-                icon = NexioIcons.Theme,
-                containerColor = Color(0xFF7C5CFF),
-                iconTint = Color.White,
+                iconRes = R.drawable.ic_me_appearance,
                 trailingText = settings.materialLevel.label,
                 group = 0,
                 onClick = onOpenAppearance,
@@ -132,9 +129,7 @@ fun rememberMeSettingEntries(
                 title = "专注计时与时钟",
                 summary = "4 套时钟风格、背景模式、沉浸防烧屏与午夜模式",
                 keywords = "专注 计时 时钟 翻页 表盘 数码管 现代 午夜 常亮 防烧屏 暂停 休息",
-                icon = NexioIcons.Timer,
-                containerColor = Color(0xFF28C76F),
-                iconTint = Color.White,
+                iconRes = R.drawable.ic_me_timer,
                 trailingText = settings.clockStyle.label,
                 group = 0,
                 onClick = onOpenTimerSettings,
@@ -143,20 +138,16 @@ fun rememberMeSettingEntries(
                 title = "白噪音与提示音",
                 summary = "6 套离线白噪音、结束铃声与本地导入",
                 keywords = "白噪音 音频 声音 提示音 铃声 音量 震动 导入 音乐",
-                icon = NexioIcons.VolumeUp,
-                containerColor = Color(0xFFFF3B30),
-                iconTint = Color.White,
+                iconRes = R.drawable.ic_me_audio,
                 group = 0,
                 onClick = onOpenAudioSettings,
             ),
-            // 分组 1：待办与日程（对照参考图：通知橙红/桌面蓝/亮度明橙）
+            // 分组 1：待办与日程
             MeSettingEntry(
                 title = "待办列表偏好",
                 summary = "次日隐藏、固定排序、划线与待办集折叠记忆",
                 keywords = "待办 列表 偏好 排序 固定排序 划横线 次日不显示 待办集 展开",
-                icon = NexioIcons.Tasks,
-                containerColor = Color(0xFFFF5E3A),
-                iconTint = Color.White,
+                iconRes = R.drawable.ic_me_todo,
                 group = 1,
                 onClick = onOpenTodoPreferences,
             ),
@@ -164,9 +155,7 @@ fun rememberMeSettingEntries(
                 title = "专注格言库",
                 summary = "管理内置与自定义格言",
                 keywords = "格言 语录 文案 励志 计时页",
-                icon = NexioIcons.NotesFill,
-                containerColor = Color(0xFF1D8FE1),
-                iconTint = Color.White,
+                iconRes = R.drawable.ic_me_motto,
                 trailingText = "$mottoCount 条",
                 group = 1,
                 onClick = onOpenMottos,
@@ -175,21 +164,17 @@ fun rememberMeSettingEntries(
                 title = "作息打卡分界线",
                 summary = "调整早起与早睡的达标目标时间",
                 keywords = "作息 打卡 起床 睡眠 早起 早睡 分界线 时间",
-                icon = NexioIcons.Alarm,
-                containerColor = Color(0xFFFF9F0A),
-                iconTint = Color.White,
+                iconRes = R.drawable.ic_me_clockon,
                 trailingText = "$wakeStr / $sleepStr",
                 group = 1,
                 onClick = onOpenClockOnThresholds,
             ),
-            // 分组 2：数据与关于（对照参考图：互联云蓝/问题反馈天蓝）
+            // 分组 2：数据与关于
             MeSettingEntry(
                 title = "数据备份与导出",
                 summary = "JSON 全量备份恢复、CSV 专注记录导出",
                 keywords = "数据 备份 恢复 导出 导入 json csv 同步",
-                icon = NexioIcons.UploadCloud,
-                containerColor = Color(0xFF2979FF),
-                iconTint = Color.White,
+                iconRes = R.drawable.ic_me_backup,
                 group = 2,
                 onClick = onOpenBackupAndData,
             ),
@@ -197,9 +182,7 @@ fun rememberMeSettingEntries(
                 title = "关于应用",
                 summary = "版本信息、欢迎引导与本地隐私说明",
                 keywords = "关于 版本 更新 引导 欢迎 隐私 开源 许可 glaze",
-                icon = NexioIcons.Info,
-                containerColor = Color(0xFF389BFF),
-                iconTint = Color.White,
+                iconRes = R.drawable.ic_me_about,
                 trailingText = BuildConfig.VERSION_NAME,
                 group = 2,
                 onClick = onOpenAbout,
@@ -426,7 +409,7 @@ fun MeMainTab(
     }
 }
 
-/** 分类设置行（单行清爽布局：32.dp G2 彩色圆角图标块 + 标题 + 轻尾值与箭头）。 */
+/** 分类设置行（单行清爽布局：30.dp 连续圆角图片图标 + 标题 + 轻尾值与箭头）。 */
 @Composable
 fun MeSettingCategoryRow(
     entry: MeSettingEntry,
@@ -437,19 +420,14 @@ fun MeSettingCategoryRow(
         title = entry.title,
         summary = null,
         startAction = {
-            Box(
+            Image(
+                painter = painterResource(id = entry.iconRes),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
                 modifier = Modifier
-                    .size(32.dp)
-                    .continuousBackground(entry.containerColor, 9.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = entry.icon,
-                    contentDescription = null,
-                    tint = entry.iconTint,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
+                    .size(30.dp)
+                    .clip(ContinuousRoundedRectangle(8.dp)),
+            )
         },
         endActions = {
             if (entry.trailingText != null) {
