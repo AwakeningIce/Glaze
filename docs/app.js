@@ -6,7 +6,7 @@
   let isRunning = true;
   let timerInterval = null;
 
-  const deviceFrame = document.querySelector('.device-frame');
+  const phoneShell = document.querySelector('.phone-shell');
   const modernRing = document.getElementById('modern-progress-ring');
   const modernDigits = document.getElementById('timer-readout-modern');
   const flipMin = document.getElementById('flip-min');
@@ -18,7 +18,7 @@
   const toggleBtn = document.getElementById('timer-toggle-btn');
   const resetBtn = document.getElementById('timer-reset-btn');
 
-  const RING_CIRCUMFERENCE = 2 * Math.PI * 94;
+  const RING_CIRCUMFERENCE = 2 * Math.PI * 92;
 
   function formatTime(totalSec) {
     const mins = Math.floor(totalSec / 60);
@@ -59,11 +59,7 @@
     if (timerInterval) clearInterval(timerInterval);
     timerInterval = setInterval(function () {
       if (!isRunning) return;
-      if (remainingSeconds > 0) {
-        remainingSeconds -= 1;
-      } else {
-        remainingSeconds = TOTAL_SECONDS;
-      }
+      remainingSeconds = remainingSeconds > 0 ? remainingSeconds - 1 : TOTAL_SECONDS;
       renderClock();
     }, 1000);
   }
@@ -96,7 +92,6 @@
       const target = btn.getAttribute('data-clock');
       clockButtons.forEach(function (b) { b.classList.remove('is-active'); });
       btn.classList.add('is-active');
-
       Object.keys(clockFaces).forEach(function (key) {
         if (clockFaces[key]) {
           clockFaces[key].classList.toggle('is-active', key === target);
@@ -110,28 +105,38 @@
   materialButtons.forEach(function (btn) {
     btn.addEventListener('click', function () {
       const level = btn.getAttribute('data-material');
-      if (btn.classList.contains('chip-btn')) {
-        materialButtons.forEach(function (b) {
-          if (b.classList.contains('chip-btn')) b.classList.remove('is-active');
-        });
-        btn.classList.add('is-active');
-        if (deviceFrame) deviceFrame.setAttribute('data-material', level);
-      }
+      if (!btn.classList.contains('pill-btn')) return;
+      materialButtons.forEach(function (b) {
+        if (b.classList.contains('pill-btn')) b.classList.remove('is-active');
+      });
+      btn.classList.add('is-active');
+      if (phoneShell) phoneShell.setAttribute('data-material', level);
     });
   });
 
-  // 7 套主题色切换
+  // 7 套主题色联动全站极光与强调色
   const swatchButtons = document.querySelectorAll('[data-accent]');
   swatchButtons.forEach(function (btn) {
     btn.addEventListener('click', function () {
       const color = btn.getAttribute('data-accent');
+      const color2 = btn.getAttribute('data-accent-2') || color;
       swatchButtons.forEach(function (b) { b.classList.remove('is-active'); });
       btn.classList.add('is-active');
       document.documentElement.style.setProperty('--accent', color);
+      document.documentElement.style.setProperty('--accent-2', color2);
     });
   });
 
-  // 生成 7×24 一周纵览热力块示例
+  // 白噪音芯片切换交互
+  const soundChips = document.querySelectorAll('.sound-chip');
+  soundChips.forEach(function (chip) {
+    chip.addEventListener('click', function () {
+      soundChips.forEach(function (c) { c.classList.remove('is-active'); });
+      chip.classList.add('is-active');
+    });
+  });
+
+  // 生成 7×24 一周纵览热力块
   const weekGrid = document.getElementById('week-grid');
   if (weekGrid) {
     const days = ['一', '二', '三', '四', '五', '六', '日'];
@@ -179,7 +184,7 @@
           observer.unobserve(entry.target);
         }
       });
-    }, { threshold: 0.14 });
+    }, { threshold: 0.12 });
 
     revealItems.forEach(function (el) {
       observer.observe(el);
