@@ -6,8 +6,8 @@
 
 ## 一、版本号规范
 
-- **测试/开发迭代版**：统一使用 **`beta-0.0x`**（例如 `beta-0.01`、`beta-0.02`、`beta-0.03`…，对应 `versionCode` 递增：`1, 2, 3…`）
-- **第一版正式发行版**：统一使用 **`re-0.1.0`**
+- **测试/开发迭代版**：统一使用 **`beta-0.0x`**（例如 `beta-0.01`、`beta-0.02`…`beta-0.27`…，对应 `versionCode` 递增：`1, 2, 3…`）
+- **第一版正式发行版**：统一使用 **`re-0.1.0x`**（首版 `re-0.1.0`，后续迭代 `re-0.1.01`、`re-0.1.02`、`re-0.1.03`…）
 
 ---
 
@@ -97,10 +97,9 @@
 - **V1 发行版（`re-0.1.0`，`versionCode = 27`）**：正式定版发行，生成本机 Release 签名并配置「关于应用」GitHub Releases 更新检测（`AwakeningIce/Glaze`），推送至 GitHub 仓库并发布首版 Release。
 - **V1.01 发行版（`re-0.1.01`，`versionCode = 28`）**：开启 Release R8 代码混淆压缩与资源收缩（`isMinifyEnabled = true`、`isShrinkResources = true`），移除所有测试期诊断日志 UI 入口并在 Release 版静默调试日志，发布至 GitHub Releases 供端内更新检测验证。
 - **V1.02 发行版（`re-0.1.02`，`versionCode = 29`）**：新增端内应用内更新（`AppUpdater` 直链下载 GitHub Release `.apk` + `FileProvider` 自动调起系统安装器覆盖升级），并按 NexioUI 组件库重构更新弹窗排版（版本胶囊对比、滚动日志卡片、锥光 `ProgressBar` 进度条与等宽主次按钮）。
-- **个性化更新（`beta-1.00`，`versionCode = 30`）**：① 全站日历统一重构（`CommonComponents.kt` 抽出 `GlazeCalendarHeader` / `GlazeCalendarWeekRow` / `GlazeCalendarDayCell`，统一时间轴周/月历与习惯详情打卡日历审美）；② 重设计紧凑精致月度热力图（24.dp 高密度方阵 + 点击日期查看当日专注时长）；③ 「我的」页设置图标与底块配色严格对照 HyperOS 设置参考图复用 `NexioIcons` 选配；发布至 GitHub Releases 供端内更新下载。
-- **质感升级（`beta-1.01`，`versionCode = 31`）**：① 「我的」页 8 个类别图标全部重制为 48dp/96vb 超清 `VectorDrawable` 矢量图（零白边、任意 DPI 锐利）；② 重绘原有 4 套时钟并新增 `星轨日晷`、`大字极简`、`胶囊流体` 共 7 套高审美时钟样式；③ 通透极光背景随 6 套预设色与自定义取色自动生成浅/深色 `BgEffectConfig.Config` 并以 420ms 交叉淡入平滑切换；④ 全站 17 个文件清零所有卡片与列表间 `HorizontalDivider`。
-- **玻璃时钟重构与 DIY 工坊（`beta-1.02`，`versionCode = 32`）**：① 深度结合 SoftGlass 新增统一玻璃底座 `GlazeClockGlassSurface`（接入真实 `drawBackdrop` + `blur` + `applySoftGlass` + `glassShadow`）；② 扩充至 10 套高定玻璃预设（新增`双行堆叠`、`点阵像素`、`分体晶块`）+ 6 维自由 DIY 积木工坊（底层容器×数字排版×进度指示×字体气质×色彩光泽×字号比例/百分比/冒号呼吸，支持基于预设拆解进入 DIY 与随机灵感）；③ 全站轻提示切换为 Android 系统原生 Toast。
-- **体验与交互精修（`beta-1.03`，`versionCode = 33`）**：① 时钟设置页拆分为独立兄弟 `pageBgBackdrop`（跟随全局极光开关）与 `stageBgBackdrop`（仅服务预览舞台内玻璃时钟），彻底修复按钮在无背景时透出彩色；② 主页 4 Tab 重构为 Compose `HorizontalPager` + 首屏后错峰预热 + 单向 `settledPage` 同步 + `Crossfade` 顶栏柔和切换 + 滑动期 `mainMustRecord` 玻璃折射实时同步；③ 专注页升级 8 点平滑 OLED 防烧屏偏移（全面覆盖标题、时钟、标签与退出提示）并记忆化放弃按钮交互实例；④ 重构专注页横屏黄金左右双栏布局（`safeDrawing` 避让挖孔/状态栏，左栏大时钟 + 右栏信息与控制按钮）。
-- **细节打磨（`beta-1.04`，`versionCode = 34`）**：① DIY 面板「随机灵感 / 重置」缩小为卡片内右上角紧凑 G2 胶囊小按钮，释放一屏空间；② 专注沉浸模式通过 `WindowInsetsControllerCompat` 真正隐藏系统状态栏与导航条（退出/销毁自动恢复）并平滑过渡内边距；③ 移除主页顶栏 `Crossfade`，按 4 个 Tab 彻底拆分顶栏分支并平滑过渡渐进模糊高度，根治统计页切回时间轴时分段栏上下跳动闪现。
-- **正式版发布（`re-1.05`，`versionCode = 35`）**：清理全部冗余编译警告，汇总 `beta-1.01`–`beta-1.04` 全部能力发布 GitHub 正式版 Release（`prerelease = false`）：10 套 SoftGlass 玻璃时钟预设与 6 维自由 DIY 工坊、主题极光平滑自动切换、全站清零分割线、超清矢量图标、原生系统 Toast、主页 `HorizontalPager` 左右滑页与预热提速、专注横屏黄金双栏、沉浸模式隐藏状态栏与 8 点防烧屏。
-- **正式版发布（`re-1.06`，`versionCode = 36`）**：新增原生 Compose `GlazeMarkdownText` 渲染组件，修复应用内更新弹窗原始 Markdown 字符裸露问题，完整支持标题、无序/任务/有序列表、引用块、代码块、分割线及粗体/斜体/粗斜体/删除线/行内代码/可点击链接的递归嵌套渲染，并在「已是最新版本」弹窗中同步展示当前版本更新日志。
+- **个性化更新（`beta-0.27`，`versionCode = 30`）**：① 全站日历统一重构（`CommonComponents.kt` 抽出 `GlazeCalendarHeader` / `GlazeCalendarWeekRow` / `GlazeCalendarDayCell`，统一时间轴周/月历与习惯详情打卡日历审美）；② 重设计紧凑精致月度热力图（24.dp 高密度方阵 + 点击日期查看当日专注时长）；③ 「我的」页设置图标与底块配色严格对照 HyperOS 设置参考图复用 `NexioIcons` 选配；发布至 GitHub Releases（预发布 `prerelease = true`）供测试验证。（原错号 `beta-1.00` 已归位）
+- **质感升级（`beta-0.28`，`versionCode = 31`）**：① 「我的」页 8 个类别图标全部重制为 48dp/96vb 超清 `VectorDrawable` 矢量图（零白边、任意 DPI 锐利）；② 重绘原有 4 套时钟并新增 `星轨日晷`、`大字极简`、`胶囊流体` 共 7 套高审美时钟样式；③ 通透极光背景随 6 套预设色与自定义取色自动生成浅/深色 `BgEffectConfig.Config` 并以 420ms 交叉淡入平滑切换；④ 全站 17 个文件清零所有卡片与列表间 `HorizontalDivider`。（原错号 `beta-1.01` 已归位）
+- **玻璃时钟重构与 DIY 工坊（`beta-0.29`，`versionCode = 32`）**：① 深度结合 SoftGlass 新增统一玻璃底座 `GlazeClockGlassSurface`（接入真实 `drawBackdrop` + `blur` + `applySoftGlass` + `glassShadow`）；② 扩充至 10 套高定玻璃预设（新增`双行堆叠`、`点阵像素`、`分体晶块`）+ 6 维自由 DIY 积木工坊（底层容器×数字排版×进度指示×字体气质×色彩光泽×字号比例/百分比/冒号呼吸，支持基于预设拆解进入 DIY 与随机灵感）；③ 全站轻提示切换为 Android 系统原生 Toast。（原错号 `beta-1.02` 已归位）
+- **体验与交互精修（`beta-0.30`，`versionCode = 33`）**：① 时钟设置页拆分为独立兄弟 `pageBgBackdrop`（跟随全局极光开关）与 `stageBgBackdrop`（仅服务预览舞台内玻璃时钟），彻底修复按钮在无背景时透出彩色；② 主页 4 Tab 重构为 Compose `HorizontalPager` + 首屏后错峰预热 + 单向 `settledPage` 同步 + `Crossfade` 顶栏柔和切换 + 滑动期 `mainMustRecord` 玻璃折射实时同步；③ 专注页升级 8 点平滑 OLED 防烧屏偏移（全面覆盖标题、时钟、标签与退出提示）并记忆化放弃按钮交互实例；④ 重构专注页横屏黄金左右双栏布局（`safeDrawing` 避让挖孔/状态栏，左栏大时钟 + 右栏信息与控制按钮）。（原错号 `beta-1.03` 已归位）
+- **细节打磨（`beta-0.31`，`versionCode = 34`）**：① DIY 面板「随机灵感 / 重置」缩小为卡片内右上角紧凑 G2 胶囊小按钮，释放一屏空间；② 专注沉浸模式通过 `WindowInsetsControllerCompat` 真正隐藏系统状态栏与导航条（退出/销毁自动恢复）并平滑过渡内边距；③ 移除主页顶栏 `Crossfade`，按 4 个 Tab 彻底拆分顶栏分支并平滑过渡渐进模糊高度，根治统计页切回时间轴时分段栏上下跳动闪现。（原错号 `beta-1.04` 已归位）
+- **V1.03 发行版（`re-0.1.03`，`versionCode = 37`）**：统一版本号规范并清理错号 `re-1.05` / `re-1.06`，修复 `AppUpdater` 中 `beta-0.xx` 与 `re-0.1.0x` 的版本比较规则；汇总 `beta-0.27`–`beta-0.31` 全部能力及更新弹窗原生 Compose `GlazeMarkdownText` 渲染（标题、列表、引用块、代码块、粗/斜/删除线/行内代码/可点击链接及「已是最新版本」日志展示）发布 GitHub 正式版 Release（`prerelease = false`）。

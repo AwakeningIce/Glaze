@@ -181,7 +181,14 @@ object AppUpdater {
         fun parseParts(v: String): Pair<Boolean, List<Int>> {
             val lower = v.lowercase().removePrefix("v")
             val isRelease = !lower.contains("beta")
-            val nums = Regex("\\d+").findAll(lower).map { it.value.toIntOrNull() ?: 0 }.toList()
+            val rawNums = Regex("\\d+").findAll(lower).map { it.value.toIntOrNull() ?: 0 }.toList()
+            // 规范化两段 beta 版本号（如 beta-0.01 / beta-0.27 / beta-0.31 → [0, 0, x]），
+            // 避免被误判为高于 re-0.1.0x（[0, 1, x]）。
+            val nums = if (!isRelease && rawNums.size == 2 && rawNums[0] == 0) {
+                listOf(0, 0, rawNums[1])
+            } else {
+                rawNums
+            }
             return isRelease to nums
         }
         if (remote.isBlank()) return false
