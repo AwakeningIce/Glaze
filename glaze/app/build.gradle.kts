@@ -45,7 +45,7 @@ android {
         applicationId = "com.snuff.glaze"
         minSdk = 26
         targetSdk = 36
-        versionCode = 39
+        versionCode = 40
         versionName = "beta-0.32"
 
         // 公开包默认不包含任何私有同步令牌

@@ -78,8 +78,8 @@ data class GlazeSettings(
     val statsTrendCurved: Boolean = true,
     val statsUnitHours: Boolean = false, // false=分钟, true=小时
     val hasCompletedOnboarding: Boolean = false,
-    // 应用内更新渠道（GitHub / Gitee）
-    val updateChannel: UpdateChannel = UpdateChannel.GITHUB,
+    // 应用内更新渠道（默认 Gitee，国内直连稳定）
+    val updateChannel: UpdateChannel = UpdateChannel.GITEE,
     val giteeReleaseRepo: String = AppUpdater.DEFAULT_GITEE_REPO,
 )
 
@@ -144,7 +144,7 @@ class GlazePreferences(private val context: Context) {
             hasCompletedOnboarding = p[Keys.ONBOARDING_COMPLETED] ?: false,
             updateChannel = p[Keys.UPDATE_CHANNEL]?.let {
                 runCatching { UpdateChannel.valueOf(it) }.getOrNull()
-            } ?: UpdateChannel.GITHUB,
+            } ?: UpdateChannel.GITEE,
             giteeReleaseRepo = p[Keys.GITEE_RELEASE_REPO]?.ifBlank { AppUpdater.DEFAULT_GITEE_REPO }
                 ?: AppUpdater.DEFAULT_GITEE_REPO,
         )

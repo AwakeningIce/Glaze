@@ -5,8 +5,8 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 enum class SyncBackendType(val label: String) {
-    GITHUB("GitHub"),
     GITEE("Gitee"),
+    GITHUB("GitHub"),
     WEBDAV("WebDAV"),
 }
 
@@ -45,7 +45,7 @@ data class TransferAuthPayload(
 data class CloudSyncUiState(
     val loaded: Boolean = false,
     val loggedIn: Boolean = false,
-    val backend: SyncBackendType = SyncBackendType.GITHUB,
+    val backend: SyncBackendType = SyncBackendType.GITEE,
     val username: String = "",
     val nickname: String = "",
     val avatarBase64: String = "",

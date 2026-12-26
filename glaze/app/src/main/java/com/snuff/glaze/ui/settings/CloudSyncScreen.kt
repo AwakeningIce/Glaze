@@ -48,8 +48,8 @@ import com.haooz.nexioui.arrowpreference.ArrowPreference
 import com.haooz.nexioui.basiccomponent.BasicComponent
 import com.haooz.nexioui.button.Button
 import com.haooz.nexioui.button.ButtonDefaults
-import com.haooz.nexioui.button.FlatIconButton
 import com.haooz.nexioui.button.FlatTextButton
+import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.card.CardDefaults
 import com.haooz.nexioui.icon.NexioIcons
@@ -874,14 +874,15 @@ fun CloudSyncScreen(
                 largeTitle = "账号与云同步",
                 titleStartAligned = isTabletWidth(),
                 scrollBehavior = scrollBehavior,
-                startAction = { _, _ ->
-                    FlatIconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = NexioIcons.ChevronBackward,
-                            contentDescription = "返回",
-                            tint = scheme.onSurface,
-                        )
-                    }
+                startAction = { backdropAlpha, shadowAlpha ->
+                    IconButton(
+                        onClick = onBack,
+                        backdrop = pageBackdrop,
+                        icon = NexioIcons.ChevronBackward,
+                        contentDescription = "返回",
+                        backdropAlpha = backdropAlpha,
+                        shadowAlpha = shadowAlpha,
+                    )
                 },
             )
 

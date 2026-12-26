@@ -119,7 +119,7 @@ class CloudSyncManager(
 
     private fun Preferences.toUiState(): CloudSyncUiState {
         val backend = this[Keys.BACKEND]?.let { runCatching { SyncBackendType.valueOf(it) }.getOrNull() }
-            ?: SyncBackendType.GITHUB
+            ?: SyncBackendType.GITEE
         return CloudSyncUiState(
             loaded = true,
             loggedIn = this[Keys.LOGGED_IN] ?: false,
@@ -220,7 +220,7 @@ class CloudSyncManager(
     private suspend fun buildCurrentAdapter(): CloudStorageAdapter {
         val prefs = context.glazeSyncDataStore.data.first()
         val backend = prefs[Keys.BACKEND]?.let { runCatching { SyncBackendType.valueOf(it) }.getOrNull() }
-            ?: SyncBackendType.GITHUB
+            ?: SyncBackendType.GITEE
         return buildAdapter(
             backend = backend,
             githubRepo = prefs[Keys.GITHUB_REPO] ?: CloudSyncUiState.DEFAULT_GITHUB_REPO,
@@ -453,7 +453,7 @@ class CloudSyncManager(
                 throw IllegalStateException("账号密码验证失败")
             }
             val backend = prefs[Keys.BACKEND]?.let { runCatching { SyncBackendType.valueOf(it) }.getOrNull() }
-                ?: SyncBackendType.GITHUB
+                ?: SyncBackendType.GITEE
             val payload = TransferAuthPayload(
                 backend = backend,
                 username = prefs[Keys.USERNAME].orEmpty(),

@@ -23,8 +23,8 @@ import kotlin.coroutines.coroutineContext
 
 @Serializable
 enum class UpdateChannel(val label: String) {
-    GITHUB("GitHub"),
     GITEE("Gitee"),
+    GITHUB("GitHub"),
 }
 
 /** GitHub / Gitee 双渠道 Releases 应用内更新器。 */
@@ -53,11 +53,11 @@ object AppUpdater {
         val apkDownloadUrl: String?,
         val apkSizeBytes: Long,
         val hasNewVersion: Boolean,
-        val channel: UpdateChannel = UpdateChannel.GITHUB,
+        val channel: UpdateChannel = UpdateChannel.GITEE,
     )
 
     suspend fun fetchLatestRelease(
-        channel: UpdateChannel = UpdateChannel.GITHUB,
+        channel: UpdateChannel = UpdateChannel.GITEE,
         giteeRepo: String = DEFAULT_GITEE_REPO,
     ): ReleaseInfo = withContext(Dispatchers.IO) {
         val cleanGiteeRepo = giteeRepo.trim().trim('/').ifEmpty { DEFAULT_GITEE_REPO }

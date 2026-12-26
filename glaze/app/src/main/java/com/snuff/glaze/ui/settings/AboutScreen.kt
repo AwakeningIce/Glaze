@@ -101,7 +101,7 @@ fun AboutScreen(
     @Suppress("UNUSED_PARAMETER") useDynamicBg: Boolean,
     onReplayOnboarding: () -> Unit,
     onBack: () -> Unit,
-    updateChannel: UpdateChannel = UpdateChannel.GITHUB,
+    updateChannel: UpdateChannel = UpdateChannel.GITEE,
     giteeReleaseRepo: String = AppUpdater.DEFAULT_GITEE_REPO,
     onUpdateChannelChange: (UpdateChannel, String) -> Unit = { _, _ -> },
 ) {
