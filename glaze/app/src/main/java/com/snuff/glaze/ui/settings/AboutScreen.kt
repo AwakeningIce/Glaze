@@ -73,6 +73,7 @@ import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.snuff.glaze.BuildConfig
 import com.snuff.glaze.R
+import com.snuff.glaze.ui.components.GlazeMarkdownText
 import com.snuff.glaze.ui.components.GlazeTag
 import com.snuff.glaze.ui.components.rememberGlazeSampleBackdrop
 import com.snuff.glaze.ui.components.rememberScrollSettleTick
@@ -352,7 +353,7 @@ fun AboutScreen(
                                     color = scheme.onSurface,
                                 )
                                 NexioText(
-                                    text = "${BuildConfig.VERSION_NAME}：首个正式发行版。基于 NexioUI 与 SoftGlass 构建，包含待办与习惯管理、四套专注时钟与离线白噪音、时间轴与周/多维统计、液态玻璃四档材质及 GitHub Releases 更新检测。",
+                                    text = "${BuildConfig.VERSION_NAME}：应用内更新弹窗支持完整 Markdown 排版渲染，整合 10 套 SoftGlass 液态玻璃时钟与 6 维自由 DIY 工坊、主题极光平滑切换、主页左右滑页与横屏专注沉浸体验。",
                                     style = NexioTheme.textStyles.footnote1,
                                     color = scheme.onSurfaceVariantSummary,
                                 )
@@ -488,13 +489,11 @@ fun AboutScreen(
                                             color = scheme.surfaceContainerHigh.copy(alpha = 0.65f),
                                         ),
                                     ) {
-                                        NexioText(
-                                            text = rel.notes,
-                                            style = NexioTheme.textStyles.footnote1,
-                                            color = scheme.onSurfaceVariantSummary,
+                                        GlazeMarkdownText(
+                                            markdown = rel.notes,
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .heightIn(max = 160.dp)
+                                                .heightIn(max = 240.dp)
                                                 .verticalScroll(rememberScrollState()),
                                         )
                                     }
@@ -565,6 +564,23 @@ fun AboutScreen(
                                     style = NexioTheme.textStyles.footnote1,
                                     color = scheme.onSurfaceVariantSummary,
                                 )
+                            }
+                            if (rel != null && rel.notes.isNotBlank()) {
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    insideMargin = PaddingValues(14.dp),
+                                    colors = CardDefaults.defaultColors(
+                                        color = scheme.surfaceContainerHigh.copy(alpha = 0.65f),
+                                    ),
+                                ) {
+                                    GlazeMarkdownText(
+                                        markdown = rel.notes,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(max = 180.dp)
+                                            .verticalScroll(rememberScrollState()),
+                                    )
+                                }
                             }
                         }
 
