@@ -3,31 +3,27 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Glaze — 琉璃质感 Android 专注计时与待办空间</title>
-  <meta name="description" content="Glaze 是一款面向个人自用的 Android 专注计时与待办管理应用，基于 NexioUI 与 SoftGlass 液态玻璃引擎构建，零广告、纯本地、开箱即用。">
+  <title>Glaze — 琉璃质感 Android 专注计时与待办应用</title>
+  <meta name="description" content="Glaze 是一款面向个人自用的 Android 专注计时与待办管理应用，基于 NexioUI 与 SoftGlass 构建，支持 4 档玻璃材质、10 套高定时钟与纯本地数据备份。">
   <meta name="theme-color" content="#3482FF">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 108 108'%3E%3Cdefs%3E%3ClinearGradient id='bg' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%2367C3FF'/%3E%3Cstop offset='0.48' stop-color='%233482FF'/%3E%3Cstop offset='1' stop-color='%231E4ED8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='108' height='108' rx='26' fill='url(%23bg)'/%3E%3Ccircle cx='54' cy='54' r='26' fill='rgba(255,255,255,0.22)' stroke='rgba(255,255,255,0.65)' stroke-width='2.5'/%3E%3Cpath d='M54,29 A25,25 0 0,1 71.68,71.68' fill='none' stroke='%23FFF' stroke-width='5' stroke-linecap='round'/%3E%3Cpath d='M54,54 L54,39.5 M54,54 L65.2,60.4' stroke='%23FFF' stroke-width='4.2' stroke-linecap='round'/%3E%3Ccircle cx='54' cy='54' r='3.5' fill='%23FFF'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <a class="skip-link" href="#main">跳到正文</a>
 
-  <!-- 全局动态极光背景层（呼应 Glaze BgEffectBackground） -->
-  <div class="aurora-canvas" aria-hidden="true">
-    <div class="aurora-orb orb-1"></div>
-    <div class="aurora-orb orb-2"></div>
-    <div class="aurora-orb orb-3"></div>
-  </div>
+  <!-- 页面柔光氛围层 -->
+  <div class="page-backdrop" aria-hidden="true"></div>
 
-  <!-- 悬浮液态玻璃导航栏 -->
+  <!-- 顶部导航（呼应 NexioUI 悬浮胶囊栏） -->
   <header class="site-header">
     <div class="container">
-      <div class="nav-glass">
+      <div class="nav-pill">
         <a href="#top" class="brand" aria-label="Glaze 首页">
-          <svg class="brand-icon" viewBox="0 0 108 108" width="34" height="34" aria-hidden="true">
+          <svg class="brand-icon" viewBox="0 0 108 108" width="32" height="32" aria-hidden="true">
             <defs>
               <linearGradient id="glazeBg" x1="0" y1="0" x2="108" y2="108" gradientUnits="userSpaceOnUse">
                 <stop offset="0" stop-color="#67C3FF"/>
@@ -39,16 +35,10 @@
                 <stop offset="0.48" stop-color="#FFFFFF" stop-opacity="0.18"/>
                 <stop offset="1" stop-color="#FFFFFF" stop-opacity="0.08"/>
               </linearGradient>
-              <linearGradient id="glazeRim" x1="30" y1="62" x2="68" y2="32" gradientUnits="userSpaceOnUse">
-                <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.18"/>
-                <stop offset="0.45" stop-color="#FFFFFF" stop-opacity="0.95"/>
-                <stop offset="1" stop-color="#FFFFFF" stop-opacity="0.28"/>
-              </linearGradient>
             </defs>
             <rect width="108" height="108" rx="28" fill="url(#glazeBg)"/>
             <circle cx="54" cy="54" r="28" fill="url(#glazeDisc)"/>
-            <circle cx="54" cy="54" r="25" fill="none" stroke="#FFFFFF" stroke-opacity="0.4" stroke-width="1.8"/>
-            <path d="M30.5,63 A25,25 0 0,1 69,33.8" fill="none" stroke="url(#glazeRim)" stroke-width="2.4" stroke-linecap="round"/>
+            <circle cx="54" cy="54" r="25" fill="none" stroke="#FFFFFF" stroke-opacity="0.45" stroke-width="1.8"/>
             <path d="M54,29 A25,25 0 0,1 71.68,71.68" fill="none" stroke="#FFFFFF" stroke-width="4.6" stroke-linecap="round"/>
             <path d="M54,54 L54,39.5" stroke="#FFFFFF" stroke-width="4.2" stroke-linecap="round"/>
             <path d="M54,54 L65.2,60.4" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round"/>
@@ -59,10 +49,10 @@
         </a>
 
         <nav class="site-nav" aria-label="主导航">
-          <a href="#studio">琉璃交互</a>
-          <a href="#bento">核心体验</a>
-          <a href="#immersion">全黑沉浸</a>
-          <a href="#download">获取应用</a>
+          <a href="#studio">真机交互</a>
+          <a href="#screens">真实页面</a>
+          <a href="#immersion">专注体验</a>
+          <a href="#download">发行版本</a>
         </nav>
 
         <a class="btn btn-primary btn-sm" href="https://github.com/AwakeningIce/Glaze/releases" target="_blank" rel="noopener noreferrer" data-glaze-download>
@@ -73,170 +63,684 @@
   </header>
 
   <main id="main">
-    <!-- Hero 首屏：琉璃质感主视觉 + 交互式手机舞台 -->
+    <!-- Hero 首屏：左侧产品介绍 + 右侧高还原度 Glaze 真机交互模型 -->
     <section id="top" class="hero">
       <div class="container hero-layout">
         <div class="hero-copy">
-          <div class="hero-badge glass-pill">
-            <span class="badge-dot"></span>
-            <span>NexioUI + SoftGlass · Android 个人时间空间</span>
+          <div class="status-pill">
+            <span class="status-dot"></span>
+            <span>NexioUI + SoftGlass · 面向个人自用</span>
           </div>
           <h1>通透、专注、<br>克制的个人时间空间。</h1>
           <p class="hero-lead">
-            Glaze 将 SoftGlass 液态玻璃折射与 G2 连续圆角带入日常时间管理。彻底裁剪锁机、社交、排行与广告，用纯粹本地架构陪你完成每一次深度专注。
+            严格基于 NexioUI 与 SoftGlass（G2 连续圆角 + 4 档实时材质）打造的 Android 专注计时与待办应用。零广告、无社区锁机、纯本地 SQLite 存储。
           </p>
           <div class="hero-actions">
             <a class="btn btn-primary" href="https://github.com/AwakeningIce/Glaze/releases" target="_blank" rel="noopener noreferrer" data-glaze-download>
               下载 APK (<span data-glaze-version>re-0.1.0</span>)
             </a>
-            <a class="btn btn-glass" href="https://github.com/AwakeningIce/Glaze" target="_blank" rel="noopener noreferrer">
-              GitHub 开源仓库
+            <a class="btn btn-surface" href="https://github.com/AwakeningIce/Glaze" target="_blank" rel="noopener noreferrer">
+              GitHub 仓库
             </a>
           </div>
-          <div class="hero-meta-strip">
-            <div class="meta-item">
-              <span class="meta-k">当前发行版</span>
-              <strong class="meta-v" data-glaze-version-fact>re-0.1.0 (v27)</strong>
+          <div class="hero-facts-card">
+            <div class="fact-col">
+              <span>当前发行版</span>
+              <strong data-glaze-version-fact>re-0.1.0 (v27)</strong>
             </div>
-            <div class="meta-divider" aria-hidden="true"></div>
-            <div class="meta-item">
-              <span class="meta-k">运行环境</span>
-              <strong class="meta-v">Android 8.0+ 手机 &amp; 平板</strong>
+            <div class="fact-col">
+              <span>时钟预设</span>
+              <strong>10 套高定 + 自由 DIY</strong>
             </div>
-            <div class="meta-divider" aria-hidden="true"></div>
-            <div class="meta-item">
-              <span class="meta-k">数据存储</span>
-              <strong class="meta-v">纯本地 SQLite · JSON / CSV</strong>
+            <div class="fact-col">
+              <span>数据主权</span>
+              <strong>SQLite · JSON / CSV</strong>
             </div>
           </div>
         </div>
 
-        <!-- 右侧：真实 Glaze 液态玻璃手机与实时调参台 -->
-        <div id="studio" class="hero-studio">
-          <div class="phone-shell" data-ui="glaze-phone" data-material="Soft">
-            <div class="phone-aurora" aria-hidden="true"></div>
+        <!-- 右侧：真实还原的 Glaze Android 客户端（支持 4 Tab 切换 + 专注计时全屏 + 小憩呼吸 + 实时材质/主题/时钟调节） -->
+        <div id="studio" class="studio-wrap">
+          <div class="app-phone" id="app-phone" data-theme="light" data-material="Soft" data-aurora="off">
+            <!-- GlazeStaticAuroraBackground（默认关闭极光使用 #F4F4F4，可手动开启） -->
+            <div class="app-aurora-layer" aria-hidden="true"></div>
 
-            <div class="phone-statusbar">
+            <!-- Android 系统状态栏 -->
+            <div class="app-statusbar">
               <span>23:54</span>
-              <span class="phone-dynamic-island">专注中</span>
-              <span>100%</span>
+              <span class="app-cam-hole" aria-hidden="true"></span>
+              <span>5G · 96%</span>
             </div>
 
-            <div class="phone-content">
-              <div class="phone-top-chip glass-surface">
-                <span class="chip-indicator"></span>
-                <span>深度阅读 · 架构设计</span>
+            <!-- 主体 4-Tab 页面容器 -->
+            <div class="app-main-viewport" id="app-main-viewport">
+
+              <!-- ==================== TAB 0：待办（Glaze 顶栏 + 3 分段 + 筛选 + 真实 Card） ==================== -->
+              <div class="app-tab-page is-active" data-tab="0">
+                <div class="app-topbar-fixed">
+                  <h2 class="app-fixed-title">Glaze</h2>
+                  <div class="app-topbar-actions">
+                    <button type="button" class="nexio-icon-btn" id="btn-toggle-search" aria-label="搜索待办" title="搜索待办">
+                      <svg viewBox="0 0 24 24" width="16" height="16"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.2 4.2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                    </button>
+                    <button type="button" class="nexio-icon-btn" id="btn-open-breathe" aria-label="小憩呼吸" title="1分钟小憩呼吸">
+                      <svg viewBox="0 0 24 24" width="16" height="16"><circle cx="12" cy="13" r="7" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M12 10v3.5l2.2 1.4M9.5 4h5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+                    </button>
+                    <button type="button" class="nexio-icon-btn" id="btn-open-clockon" aria-label="作息打卡" title="快捷作息打卡">
+                      <svg viewBox="0 0 24 24" width="16" height="16"><circle cx="12" cy="13" r="7" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M12 9.5v3.5h2.5M5.5 5.5l2-1.5M18.5 5.5l-2-1.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+                    </button>
+                    <button type="button" class="nexio-icon-btn" aria-label="新建待办" title="点击待办播放按钮可开始计时">
+                      <svg viewBox="0 0 24 24" width="16" height="16"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- SegmentedControl：待办 | 待办集 | 倒数日 -->
+                <div class="nexio-segmented" data-seg-group="todo">
+                  <button type="button" class="seg-item is-active" data-seg="0">待办</button>
+                  <button type="button" class="seg-item" data-seg="1">待办集</button>
+                  <button type="button" class="seg-item" data-seg="2">倒数日</button>
+                </div>
+
+                <!-- 子分段 0：待办列表 -->
+                <div class="app-scroll-area todo-subpage is-active" data-sub="0">
+                  <div class="todo-search-inline is-hidden" id="todo-search-inline">
+                    <input type="text" id="todo-search-input" placeholder="搜索待办名称或备注" aria-label="搜索待办名称或备注">
+                  </div>
+
+                  <div class="filter-bar">
+                    <div class="filter-chips" role="group" aria-label="筛选待办类型">
+                      <button type="button" class="glaze-chip is-active" data-filter="all">全部</button>
+                      <button type="button" class="glaze-chip" data-filter="normal">普通</button>
+                      <button type="button" class="glaze-chip" data-filter="goal">目标</button>
+                      <button type="button" class="glaze-chip" data-filter="habit">习惯</button>
+                    </div>
+                    <button type="button" class="nexio-flat-icon" aria-label="编辑排序">
+                      <svg viewBox="0 0 24 24" width="15" height="15"><path d="M4 7h16M7 12h10M10 17h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                    </button>
+                  </div>
+
+                  <div class="nexio-card-stack">
+                    <div class="nexio-card todo-card" data-type="normal" data-title="深度阅读 · 架构设计">
+                      <div class="todo-card-main">
+                        <div class="todo-title-row">
+                          <svg class="pin-ico" viewBox="0 0 24 24" width="13" height="13"><path d="M14 4l6 6-2 2-2-1-4 4v4l-2-2-4-4-2-2h4l4-4-1-2z" fill="currentColor"/></svg>
+                          <strong>深度阅读 · 架构设计</strong>
+                        </div>
+                        <div class="todo-tags">
+                          <span class="glaze-tag">25 分钟</span>
+                          <span class="glaze-tag is-subtle">系统研究</span>
+                        </div>
+                      </div>
+                      <button type="button" class="nexio-play-btn" data-launch-timer="深度阅读 · 架构设计" aria-label="开始专注深度阅读">
+                        <svg viewBox="0 0 24 24" width="15" height="15"><path d="M8 5.5v13l10-6.5z" fill="currentColor"/></svg>
+                      </button>
+                    </div>
+
+                    <div class="nexio-card todo-card" data-type="goal" data-title="每日英语精读">
+                      <div class="todo-card-main">
+                        <div class="todo-title-row">
+                          <strong>每日英语精读</strong>
+                        </div>
+                        <div class="todo-tags">
+                          <span class="glaze-tag is-primary">目标 · 820/1200分钟</span>
+                        </div>
+                        <div class="nexio-progressbar"><i style="width:68%"></i></div>
+                      </div>
+                      <button type="button" class="nexio-play-btn" data-launch-timer="每日英语精读" aria-label="开始专注每日英语精读">
+                        <svg viewBox="0 0 24 24" width="15" height="15"><path d="M8 5.5v13l10-6.5z" fill="currentColor"/></svg>
+                      </button>
+                    </div>
+
+                    <div class="nexio-card todo-card" data-type="habit" data-title="早起静心冥想">
+                      <button type="button" class="nexio-checkbox is-checked" aria-label="切换习惯打卡" aria-pressed="true">
+                        <svg viewBox="0 0 24 24" width="12" height="12"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                      </button>
+                      <div class="todo-card-main">
+                        <div class="todo-title-row">
+                          <strong class="is-done-text">早起静心冥想</strong>
+                        </div>
+                        <div class="todo-tags">
+                          <span class="glaze-tag is-primary">每天 · 1/1次</span>
+                        </div>
+                      </div>
+                      <div class="todo-mini-actions">
+                        <span class="nexio-flat-icon is-mini">
+                          <svg viewBox="0 0 24 24" width="13" height="13"><path d="M14 4l6 6-2 2-2-1-4 4v4l-2-2-4-4-2-2h4l4-4-1-2z" fill="currentColor"/></svg>
+                        </span>
+                      </div>
+                    </div>
+
+                    <div class="nexio-card todo-card" data-type="normal" data-title="整理本周实验复盘">
+                      <div class="todo-card-main">
+                        <div class="todo-title-row">
+                          <strong>整理本周实验复盘</strong>
+                        </div>
+                        <div class="todo-tags">
+                          <span class="glaze-tag">45 分钟</span>
+                        </div>
+                      </div>
+                      <button type="button" class="nexio-play-btn" data-launch-timer="整理本周实验复盘" aria-label="开始专注整理本周实验复盘">
+                        <svg viewBox="0 0 24 24" width="15" height="15"><path d="M8 5.5v13l10-6.5z" fill="currentColor"/></svg>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- 子分段 1：待办集 -->
+                <div class="app-scroll-area todo-subpage" data-sub="1">
+                  <div class="nexio-card-stack">
+                    <div class="nexio-card collection-card">
+                      <div class="collection-head">
+                        <div>
+                          <strong>上午深度工作流</strong>
+                          <span class="sub-caption">3 项待办 · 顺序执行已开启</span>
+                        </div>
+                        <button type="button" class="nexio-play-btn" data-launch-timer="上午深度工作流 (1/3)" aria-label="按顺序执行待办集">
+                          <svg viewBox="0 0 24 24" width="15" height="15"><path d="M8 5.5v13l10-6.5z" fill="currentColor"/></svg>
+                        </button>
+                      </div>
+                      <div class="collection-children">
+                        <div class="child-row"><span>1. 论文精读与批注</span><small>25 分钟</small></div>
+                        <div class="child-row"><span>2. 核心代码重构</span><small>45 分钟</small></div>
+                        <div class="child-row"><span>3. 输出当日小结</span><small>15 分钟</small></div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- 子分段 2：倒数日 -->
+                <div class="app-scroll-area todo-subpage" data-sub="2">
+                  <div class="nexio-card-stack">
+                    <div class="nexio-card countdown-card">
+                      <div class="cd-left">
+                        <strong>研究生课程期末汇报</strong>
+                        <span>2027-01-15 · 已置顶于计时页</span>
+                      </div>
+                      <div class="cd-days"><strong>20</strong><small>天</small></div>
+                    </div>
+                    <div class="nexio-card countdown-card">
+                      <div class="cd-left">
+                        <strong>Glaze V2 WebDAV 里程碑</strong>
+                        <span>2027-02-01</span>
+                      </div>
+                      <div class="cd-days"><strong>37</strong><small>天</small></div>
+                    </div>
+                  </div>
+                </div>
               </div>
 
-              <!-- 4 套纯 Compose 时钟预览区 -->
-              <div class="clock-stage" id="clock-stage">
-                <!-- 1. 现代数字 -->
-                <div class="clock-face clock-modern is-active" aria-label="现代数字时钟">
-                  <div class="modern-dial-glass">
-                    <svg class="clock-ring-svg" viewBox="0 0 220 220" aria-hidden="true">
-                      <circle class="ring-track" cx="110" cy="110" r="92"/>
-                      <circle class="ring-ticks" cx="110" cy="110" r="102"/>
-                      <circle class="ring-progress" id="modern-progress-ring" cx="110" cy="110" r="92"/>
+              <!-- ==================== TAB 1：时间轴 ==================== -->
+              <div class="app-tab-page" data-tab="1">
+                <div class="app-topbar-fixed">
+                  <h2 class="app-fixed-title">时间轴</h2>
+                  <div class="app-topbar-actions">
+                    <span class="nexio-icon-btn" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" width="15" height="15"><path d="M4 12a8 8 0 1 0 2.3-5.6L4 8.7M4 4v4.7h4.7" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </span>
+                    <span class="nexio-icon-btn" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" width="15" height="15"><path d="M4 7h16M7 12h10M10 17h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                    </span>
+                    <span class="nexio-icon-btn" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" width="15" height="15"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                    </span>
+                  </div>
+                </div>
+
+                <div class="nexio-segmented" data-seg-group="timeline">
+                  <button type="button" class="seg-item is-active" data-tseg="0">时间轴</button>
+                  <button type="button" class="seg-item" data-tseg="1">周纵览</button>
+                </div>
+
+                <div class="app-scroll-area tl-subpage is-active" data-tsub="0">
+                  <div class="nexio-card cal-card">
+                    <div class="cal-head">
+                      <strong>2026年12月</strong>
+                      <span class="glaze-chip is-small">全月</span>
+                    </div>
+                    <div class="cal-weekdays"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>
+                    <div class="cal-days">
+                      <span>21<i></i></span><span>22<i></i></span><span>23</span><span>24<i></i></span><span>25<i></i></span><span class="is-selected">26<i></i></span><span>27</span>
+                    </div>
+                  </div>
+
+                  <div class="nexio-card summary-card">
+                    <div class="sum-head">
+                      <strong>12月26日 星期六</strong>
+                      <span class="glaze-tag is-primary">今天</span>
+                    </div>
+                    <div class="sum-metrics">
+                      <div class="sum-tile"><small>有效专注</small><strong>2h 15m</strong></div>
+                      <div class="sum-tile"><small>完成/中断</small><strong>3 / 0</strong></div>
+                      <div class="sum-tile"><small>作息打卡</small><strong>起/—</strong></div>
+                    </div>
+                    <div class="sum-btns">
+                      <span>修改起床</span>
+                      <span>补录睡眠</span>
+                      <span class="is-blue">补录专注</span>
+                    </div>
+                  </div>
+
+                  <div class="small-section-title">时间轴（最新在前）</div>
+                  <div class="nexio-card tl-entry-card">
+                    <div class="tl-entry-left">
+                      <strong>深度阅读 · 架构设计</strong>
+                      <span class="glaze-tag is-positive">已完成</span>
+                    </div>
+                    <div class="tl-entry-right">
+                      <strong>45 分钟</strong>
+                      <span>09:30–10:15</span>
+                    </div>
+                  </div>
+                  <div class="nexio-card tl-entry-card">
+                    <div class="tl-entry-left">
+                      <strong>早起打卡 · 达标</strong>
+                      <span class="glaze-tag is-primary">早于 08:00</span>
+                    </div>
+                    <div class="tl-entry-right">
+                      <strong>07:24</strong>
+                      <span>作息记录</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="app-scroll-area tl-subpage" data-tsub="1">
+                  <div class="nexio-card">
+                    <div class="cal-head">
+                      <strong>一周纵览 · 7 × 24 缩放块</strong>
+                      <span class="glaze-tag is-primary">28.5 小时</span>
+                    </div>
+                    <div class="week-grid" id="phone-week-grid"></div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- ==================== TAB 2：统计 ==================== -->
+              <div class="app-tab-page" data-tab="2">
+                <div class="app-large-header">
+                  <h2>统计</h2>
+                </div>
+                <div class="app-scroll-area">
+                  <div class="small-section-title">专注总览</div>
+                  <div class="nexio-card">
+                    <div class="stat-2x2">
+                      <div class="stat-tile"><small>今日专注</small><strong style="color:var(--glaze-primary)">2h 15m</strong><span>3 次</span></div>
+                      <div class="stat-tile"><small>累计专注</small><strong style="color:#10B981">68h 40m</strong><span>142 次</span></div>
+                      <div class="stat-tile"><small>活跃天数</small><strong style="color:#6366F1">24天</strong><span>坚持记录</span></div>
+                      <div class="stat-tile"><small>日均专注</small><strong style="color:#F59E0B">2h 51m</strong><span>活跃日均值</span></div>
+                    </div>
+                  </div>
+
+                  <div class="small-section-title">时间分布</div>
+                  <div class="nexio-card donut-card">
+                    <div class="donut-row">
+                      <svg class="donut-svg" viewBox="0 0 100 100" width="84" height="84" aria-hidden="true">
+                        <circle cx="50" cy="50" r="36" fill="none" stroke="rgba(0,0,0,0.06)" stroke-width="14"/>
+                        <circle cx="50" cy="50" r="36" fill="none" stroke="var(--glaze-primary)" stroke-width="14" stroke-dasharray="105 226" stroke-dashoffset="0" transform="rotate(-90 50 50)"/>
+                        <circle cx="50" cy="50" r="36" fill="none" stroke="#10B981" stroke-width="14" stroke-dasharray="68 226" stroke-dashoffset="-105" transform="rotate(-90 50 50)"/>
+                        <circle cx="50" cy="50" r="36" fill="none" stroke="#F59E0B" stroke-width="14" stroke-dasharray="53 226" stroke-dashoffset="-173" transform="rotate(-90 50 50)"/>
+                      </svg>
+                      <div class="donut-legend">
+                        <div><i style="background:var(--glaze-primary)"></i><span>深度阅读</span><strong>46%</strong></div>
+                        <div><i style="background:#10B981"></i><span>英语精读</span><strong>30%</strong></div>
+                        <div><i style="background:#F59E0B"></i><span>实验复盘</span><strong>24%</strong></div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="small-section-title">专注趋势 (7天)</div>
+                  <div class="nexio-card">
+                    <svg viewBox="0 0 260 72" class="trend-svg" aria-hidden="true">
+                      <path d="M12,56 C40,42 55,22 86,28 C116,34 134,14 166,18 C196,22 214,38 248,12" fill="none" stroke="var(--glaze-primary)" stroke-width="3" stroke-linecap="round"/>
+                      <circle cx="248" cy="12" r="4" fill="var(--glaze-primary)"/>
                     </svg>
-                    <div class="clock-modern-center">
-                      <span class="clock-digits" id="timer-readout-modern">24:48</span>
-                      <span class="clock-sub">循环 1 / 4 · 倒计时</span>
-                    </div>
                   </div>
-                </div>
-
-                <!-- 2. 翻页时钟 -->
-                <div class="clock-face clock-flip" aria-label="翻页时钟">
-                  <div class="flip-group">
-                    <div class="flip-card glass-surface">
-                      <span id="flip-min">24</span>
-                      <div class="flip-split"></div>
-                    </div>
-                    <span class="flip-colon">:</span>
-                    <div class="flip-card glass-surface">
-                      <span id="flip-sec">48</span>
-                      <div class="flip-split"></div>
-                    </div>
-                  </div>
-                  <span class="clock-sub">翻页时钟 · 1s / 5s / 30s / 1m</span>
-                </div>
-
-                <!-- 3. 极简表盘 -->
-                <div class="clock-face clock-dial" aria-label="极简表盘">
-                  <svg class="dial-svg" viewBox="0 0 220 220" aria-hidden="true">
-                    <circle cx="110" cy="110" r="92" class="dial-outer"/>
-                    <circle cx="110" cy="28" r="3" class="dial-dot"/>
-                    <circle cx="192" cy="110" r="2.5" class="dial-dot"/>
-                    <circle cx="110" cy="192" r="2.5" class="dial-dot"/>
-                    <circle cx="28" cy="110" r="2.5" class="dial-dot"/>
-                    <line id="dial-min-hand" x1="110" y1="110" x2="110" y2="46" class="dial-hand-min"/>
-                    <line id="dial-sec-hand" x1="110" y1="110" x2="165" y2="74" class="dial-hand-sec"/>
-                    <circle cx="110" cy="110" r="5" class="dial-center-dot"/>
-                  </svg>
-                  <span class="clock-sub" id="timer-readout-dial">24:48</span>
-                </div>
-
-                <!-- 4. 电子数码管 -->
-                <div class="clock-face clock-segment" aria-label="电子数码管">
-                  <div class="segment-box">
-                    <span class="segment-digits" id="timer-readout-segment">24:48</span>
-                  </div>
-                  <span class="clock-sub">电子数码管 · 高对比</span>
                 </div>
               </div>
 
-              <!-- 底部玻璃双胶囊控制 -->
-              <div class="phone-actions">
-                <button type="button" class="glass-capsule-btn is-primary" id="timer-toggle-btn">
-                  暂停计时
-                </button>
-                <button type="button" class="glass-capsule-btn glass-surface" id="timer-reset-btn">
-                  重置
-                </button>
+              <!-- ==================== TAB 3：我的 ==================== -->
+              <div class="app-tab-page" data-tab="3">
+                <div class="app-large-header">
+                  <h2>我的</h2>
+                </div>
+                <div class="app-scroll-area">
+                  <div class="me-search-pill">
+                    <svg viewBox="0 0 24 24" width="15" height="15"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4 4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                    <span>搜索设置项</span>
+                  </div>
+
+                  <!-- 品牌概览卡片 -->
+                  <div class="nexio-card me-brand-card">
+                    <svg viewBox="0 0 108 108" width="40" height="40" class="me-brand-icon" aria-hidden="true">
+                      <rect width="108" height="108" rx="28" fill="url(#glazeBg)"/>
+                      <circle cx="54" cy="54" r="28" fill="url(#glazeDisc)"/>
+                      <path d="M54,29 A25,25 0 0,1 71.68,71.68" fill="none" stroke="#FFF" stroke-width="4.6" stroke-linecap="round"/>
+                      <path d="M54,54 L54,39.5 M54,54 L65.2,60.4" stroke="#FFF" stroke-width="4.2" stroke-linecap="round"/>
+                      <circle cx="54" cy="54" r="3.5" fill="#FFF"/>
+                    </svg>
+                    <div class="me-brand-info">
+                      <div class="me-brand-title">
+                        <strong>Glaze</strong>
+                        <span class="glaze-tag is-primary" data-glaze-version>re-0.1.0</span>
+                      </div>
+                      <span>通透本地专注空间</span>
+                    </div>
+                    <span class="me-chevron">›</span>
+                  </div>
+
+                  <!-- 分组 0：核心体验（真实 ic_me_* 图标配色） -->
+                  <div class="nexio-card me-group-card">
+                    <div class="me-row">
+                      <span class="me-squircle" style="background:#7B61FF"><svg viewBox="0 0 96 96" width="22" height="22"><path fill="#fff" d="M29,22C25.13,22 22,25.13 22,29V42C22,47.52 26.48,52 32,52H41V67C41,70.87 44.13,74 48,74C51.87,74 55,70.87 55,67V52H64C69.52,52 74,47.52 74,42V29C74,25.13 70.87,22 67,22H29Z"/></svg></span>
+                      <span class="me-row-title">外观与玻璃材质</span>
+                      <span class="me-row-tail" id="me-material-label">柔光 ›</span>
+                    </div>
+                    <div class="me-row">
+                      <span class="me-squircle" style="background:#28C759"><svg viewBox="0 0 96 96" width="22" height="22"><path fill="#fff" d="M31,20H55C59.42,20 63,23.58 63,28V64C63,68.42 59.42,72 55,72H31C26.58,72 23,68.42 23,64V28C23,23.58 26.58,20 31,20Z"/></svg></span>
+                      <span class="me-row-title">专注计时与时钟</span>
+                      <span class="me-row-tail" id="me-clock-label">柔光光环 ›</span>
+                    </div>
+                    <div class="me-row">
+                      <span class="me-squircle" style="background:#FF4338"><svg viewBox="0 0 96 96" width="22" height="22"><path fill="#fff" d="M24,38H34.5L51.2,24.8C53.5,23 57,24.6 57,27.6V68.4C57,71.4 53.5,73 51.2,71.2L34.5,58H24C21.24,58 19,55.76 19,53V43C19,40.24 21.24,38 24,38Z"/></svg></span>
+                      <span class="me-row-title">白噪音与提示音</span>
+                      <span class="me-row-tail">›</span>
+                    </div>
+                  </div>
+
+                  <!-- 分组 1：待办与日程 -->
+                  <div class="nexio-card me-group-card">
+                    <div class="me-row">
+                      <span class="me-squircle" style="background:#FF463B"><svg viewBox="0 0 96 96" width="22" height="22"><path fill="#fff" d="M34,25H62C67.52,25 72,29.48 72,35V62C72,67.52 67.52,72 62,72H34C28.48,72 24,67.52 24,62V35C24,29.48 28.48,25 34,25Z"/></svg></span>
+                      <span class="me-row-title">待办列表偏好</span>
+                      <span class="me-row-tail">›</span>
+                    </div>
+                    <div class="me-row">
+                      <span class="me-squircle" style="background:#8A95A5"><svg viewBox="0 0 96 96" width="22" height="22"><circle cx="48" cy="48" r="24" fill="#fff"/><circle cx="38" cy="48" r="3" fill="#8A95A5"/><circle cx="48" cy="48" r="3" fill="#8A95A5"/><circle cx="58" cy="48" r="3" fill="#8A95A5"/></svg></span>
+                      <span class="me-row-title">专注格言库</span>
+                      <span class="me-row-tail">30 条 ›</span>
+                    </div>
+                    <div class="me-row">
+                      <span class="me-squircle" style="background:#FFB300"><svg viewBox="0 0 96 96" width="22" height="22"><circle cx="48" cy="48" r="14" fill="#fff"/></svg></span>
+                      <span class="me-row-title">作息打卡分界线</span>
+                      <span class="me-row-tail">08:00 / 23:30 ›</span>
+                    </div>
+                  </div>
+
+                  <!-- 分组 2：数据与关于 -->
+                  <div class="nexio-card me-group-card">
+                    <div class="me-row">
+                      <span class="me-squircle" style="background:#2E80FF"><svg viewBox="0 0 96 96" width="22" height="22"><circle cx="40" cy="56" r="10" fill="none" stroke="#fff" stroke-width="6"/><circle cx="56" cy="40" r="10" fill="none" stroke="#fff" stroke-width="6"/></svg></span>
+                      <span class="me-row-title">数据备份与导出</span>
+                      <span class="me-row-tail">›</span>
+                    </div>
+                    <div class="me-row">
+                      <span class="me-squircle" style="background:#3388FF"><svg viewBox="0 0 96 96" width="22" height="22"><rect x="24" y="26" width="48" height="36" rx="10" fill="#fff"/></svg></span>
+                      <span class="me-row-title">关于应用</span>
+                      <span class="me-row-tail"><span data-glaze-version>re-0.1.0</span> ›</span>
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
 
-            <!-- 底部 4 Tab 液态玻璃底栏 -->
-            <div class="phone-bottom-bar glass-surface" role="presentation">
-              <span class="tab-item is-active">待办</span>
-              <span class="tab-item">时间轴</span>
-              <span class="tab-item">统计</span>
-              <span class="tab-item">我的</span>
+            <!-- 后台运行悬浮计时胶囊（点击回到全屏计时） -->
+            <button type="button" class="mini-floating-bar is-hidden" id="mini-floating-bar" aria-label="展开全屏专注计时">
+              <span class="mini-dot"></span>
+              <span class="mini-title" id="mini-bar-title">深度阅读 · 架构设计</span>
+              <strong class="mini-time" id="mini-bar-time">24:48</strong>
+            </button>
+
+            <!-- 真实 NexioUI BottomBar（62dp 悬浮玻璃胶囊底栏） -->
+            <nav class="nexio-bottombar" aria-label="手机预览底部导航">
+              <button type="button" class="bbar-item is-active" data-bbar="0">
+                <svg viewBox="0 0 24 24" width="20" height="20"><path d="M4 10.5L12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19z" fill="currentColor"/></svg>
+                <span>待办</span>
+              </button>
+              <button type="button" class="bbar-item" data-bbar="1">
+                <svg viewBox="0 0 24 24" width="20" height="20"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                <span>时间轴</span>
+              </button>
+              <button type="button" class="bbar-item" data-bbar="2">
+                <svg viewBox="0 0 24 24" width="20" height="20"><rect x="4" y="4" width="7" height="7" rx="2" fill="currentColor"/><rect x="13" y="4" width="7" height="7" rx="2" fill="currentColor"/><rect x="4" y="13" width="7" height="7" rx="2" fill="currentColor"/><rect x="13" y="13" width="7" height="7" rx="2" fill="currentColor"/></svg>
+                <span>统计</span>
+              </button>
+              <button type="button" class="bbar-item" data-bbar="3">
+                <svg viewBox="0 0 24 24" width="20" height="20"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                <span>我的</span>
+              </button>
+            </nav>
+
+            <!-- ==================== 全屏专注计时层 FocusTimerScreen ==================== -->
+            <div class="focus-overlay is-hidden" id="focus-overlay" data-immersed="off">
+              <div class="focus-aurora-bg" aria-hidden="true"></div>
+
+              <!-- 顶部 1+4 玻璃圆形工具栏（100% 对应 FocusTimerScreen.kt） -->
+              <div class="focus-topbar">
+                <button type="button" class="nexio-icon-btn" id="btn-minimize-timer" aria-label="后台运行">
+                  <svg viewBox="0 0 24 24" width="16" height="16"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+                <div class="focus-topbar-right">
+                  <button type="button" class="nexio-icon-btn" id="btn-cycle-clock" aria-label="切换时钟风格" title="切换时钟风格">
+                    <svg viewBox="0 0 24 24" width="15" height="15"><circle cx="12" cy="12" r="7.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M12 8v4l2.5 2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+                  </button>
+                  <button type="button" class="nexio-icon-btn" id="btn-toggle-mute" aria-label="静音白噪音" title="白噪音开关">
+                    <svg viewBox="0 0 24 24" width="15" height="15"><path d="M4 9.5h3.5L13 5v14l-5.5-4.5H4z" fill="currentColor"/><path d="M16.5 8.5a5 5 0 0 1 0 7" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+                  </button>
+                  <button type="button" class="nexio-icon-btn" id="btn-toggle-immerse" aria-label="全黑沉浸预览" title="体验 3s 全黑防烧屏模式">
+                    <svg viewBox="0 0 24 24" width="15" height="15"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" fill="currentColor"/></svg>
+                  </button>
+                </div>
+              </div>
+
+              <!-- 顶部任务标签 + 格言 + 倒数日 -->
+              <div class="focus-header-info">
+                <div class="focus-tags-row">
+                  <span class="glaze-tag is-primary" id="focus-phase-tag">专注中</span>
+                  <span class="glaze-tag">第 1/4 轮</span>
+                </div>
+                <strong class="focus-todo-title" id="focus-todo-title">深度阅读 · 架构设计</strong>
+                <span class="focus-motto">流水不争先，争的是滔滔不绝。</span>
+              </div>
+
+              <!-- 居中时钟展示舞台（支持 10 套高定预设） -->
+              <div class="focus-clock-stage" id="focus-clock-stage">
+                <!-- 1. 柔光光环 MODERN -->
+                <div class="cface cface-modern is-active">
+                  <div class="cface-glass-disc">
+                    <svg class="halo-svg" viewBox="0 0 220 220" aria-hidden="true">
+                      <circle class="halo-track" cx="110" cy="110" r="94"/>
+                      <circle class="halo-arc" id="halo-arc" cx="110" cy="110" r="94"/>
+                    </svg>
+                    <div class="cface-modern-inner">
+                      <span class="t-mono-big" data-time-text>24:48</span>
+                      <span class="percent-pill" data-pct-text>82%</span>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- 2. 液态翻页 FLIP -->
+                <div class="cface cface-flip">
+                  <div class="flip-row">
+                    <div class="flip-tile"><span data-mm>24</span><div class="flip-line"></div><i class="notch-l"></i><i class="notch-r"></i></div>
+                    <span class="colon-dots">:</span>
+                    <div class="flip-tile"><span data-ss>48</span><div class="flip-line"></div><i class="notch-l"></i><i class="notch-r"></i></div>
+                  </div>
+                  <div class="slim-bar"><i data-bar></i></div>
+                </div>
+
+                <!-- 3. 琉璃表盘 DIAL -->
+                <div class="cface cface-dial">
+                  <div class="cface-glass-disc is-dial">
+                    <svg viewBox="0 0 220 220" class="dial-face-svg" aria-hidden="true">
+                      <circle cx="110" cy="110" r="96" class="dial-ticks-ring"/>
+                      <line id="real-dial-min" x1="110" y1="110" x2="110" y2="54" class="hand-min"/>
+                      <line id="real-dial-sec" x1="110" y1="110" x2="162" y2="76" class="hand-sec"/>
+                      <circle cx="110" cy="110" r="5" class="hand-hub"/>
+                    </svg>
+                  </div>
+                  <span class="dial-time-pill" data-time-text>24:48</span>
+                </div>
+
+                <!-- 4. 烟熏辉光 DIGITAL -->
+                <div class="cface cface-digital">
+                  <div class="smoked-panel">
+                    <span class="led-digits" data-time-text>24:48</span>
+                  </div>
+                  <div class="slim-bar"><i data-bar></i></div>
+                </div>
+
+                <!-- 5. 星轨日晷 ORBIT -->
+                <div class="cface cface-orbit">
+                  <div class="orbit-wrap">
+                    <svg class="orbit-svg" viewBox="0 0 220 220" aria-hidden="true">
+                      <circle cx="110" cy="110" r="98" class="orbit-ring-outer"/>
+                      <circle cx="110" cy="110" r="84" class="orbit-ring-inner"/>
+                      <circle cx="110" cy="12" r="5" class="orbit-star" id="orbit-star"/>
+                    </svg>
+                    <div class="orbit-core">
+                      <span class="t-light-big" data-time-text>24:48</span>
+                      <span class="percent-pill" data-pct-text>82%</span>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- 6. 海报大字 TYPO -->
+                <div class="cface cface-typo">
+                  <div class="typo-row">
+                    <span class="typo-min" data-mm>24</span>
+                    <div class="typo-sec-card">
+                      <strong data-ss>48</strong>
+                      <small data-pct-text>82%</small>
+                    </div>
+                  </div>
+                  <div class="slim-bar"><i data-bar></i></div>
+                </div>
+
+                <!-- 7. 液态胶囊 CAPSULE -->
+                <div class="cface cface-capsule">
+                  <div class="liquid-capsule-face">
+                    <div class="liquid-fill" data-liquid-fill></div>
+                    <span class="t-mono-med" data-time-text>24:48</span>
+                  </div>
+                  <span class="percent-pill" data-pct-prefix>已完成 82%</span>
+                </div>
+
+                <!-- 8. 双行堆叠 STACKED -->
+                <div class="cface cface-stacked">
+                  <div class="stacked-card">
+                    <span class="st-min" data-mm>24</span>
+                    <span class="st-sec" data-ss>48</span>
+                    <div class="slim-bar is-short"><i data-bar></i></div>
+                  </div>
+                </div>
+
+                <!-- 9. 点阵像素 DOT_MATRIX -->
+                <div class="cface cface-dot">
+                  <div class="smoked-panel is-dot">
+                    <span class="dot-digits" data-time-text>24:48</span>
+                    <div class="dot-progress-strip" id="dot-progress-strip"></div>
+                  </div>
+                </div>
+
+                <!-- 10. 分体晶块 GLASS_PILL -->
+                <div class="cface cface-tiles">
+                  <div class="tiles-row">
+                    <div class="digit-tile" data-d="0">2</div>
+                    <div class="digit-tile" data-d="1">4</div>
+                    <span class="colon-dots">:</span>
+                    <div class="digit-tile" data-d="2">4</div>
+                    <div class="digit-tile" data-d="3">8</div>
+                  </div>
+                  <div class="slim-bar"><i data-bar></i></div>
+                </div>
+              </div>
+
+              <!-- 底部双玻璃胶囊 + 纯净红色文字放弃按钮（100% 对齐 M14/M16） -->
+              <div class="focus-bottom-controls">
+                <div class="focus-btn-row">
+                  <button type="button" class="nexio-capsule-btn is-accent" id="btn-focus-pause">暂停</button>
+                  <button type="button" class="nexio-capsule-btn" id="btn-focus-finish">提前完成</button>
+                </div>
+                <button type="button" class="abandon-text-btn" id="btn-focus-abandon">放弃本次计时</button>
+              </div>
+
+              <button type="button" class="immerse-wake-hint" id="btn-exit-immerse">轻触屏幕退出全黑沉浸</button>
+            </div>
+
+            <!-- ==================== 小憩呼吸页 BreatheScreen ==================== -->
+            <div class="breathe-overlay is-hidden" id="breathe-overlay">
+              <div class="app-aurora-layer is-forced-on" aria-hidden="true"></div>
+              <div class="focus-topbar">
+                <button type="button" class="nexio-icon-btn" id="btn-close-breathe" aria-label="返回">
+                  <svg viewBox="0 0 24 24" width="16" height="16"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+                <span class="breathe-title">小憩呼吸</span>
+                <span style="width:32px"></span>
+              </div>
+              <div class="breathe-center">
+                <div class="petal-bloom" aria-hidden="true">
+                  <span class="p p1"></span><span class="p p2"></span><span class="p p3"></span>
+                  <span class="p p4"></span><span class="p p5"></span><span class="p p6"></span>
+                </div>
+                <strong class="breathe-guide">放下手机，跟着花瓣深呼吸</strong>
+                <span class="breathe-sub">12 秒循环 · 4 秒吸气 / 2 秒屏息 / 6 秒呼气</span>
+              </div>
+              <div class="focus-bottom-controls">
+                <button type="button" class="nexio-capsule-btn is-accent" id="btn-close-breathe-2">结束小憩</button>
+              </div>
             </div>
           </div>
 
-          <!-- 右侧实时玻璃调参面板 -->
-          <div class="studio-panel glass-card">
-            <div class="panel-group">
-              <span class="panel-label">时钟风格</span>
-              <div class="pill-group" role="group" aria-label="切换时钟风格">
-                <button type="button" class="pill-btn is-active" data-clock="modern">现代数字</button>
-                <button type="button" class="pill-btn" data-clock="flip">翻页时钟</button>
-                <button type="button" class="pill-btn" data-clock="dial">极简表盘</button>
-                <button type="button" class="pill-btn" data-clock="segment">数码管</button>
+          <!-- 右侧真机控制台：与「外观与玻璃材质」「专注计时」设置完全一致 -->
+          <div class="studio-controls">
+            <div class="control-card">
+              <span class="control-title">快捷切换真实页面</span>
+              <div class="chip-grid" role="group" aria-label="切换真机页面">
+                <button type="button" class="ctl-chip is-active" data-view="tab-0">待办首页</button>
+                <button type="button" class="ctl-chip" data-view="timer">全屏专注计时</button>
+                <button type="button" class="ctl-chip" data-view="tab-1">时间轴</button>
+                <button type="button" class="ctl-chip" data-view="tab-2">统计图表</button>
+                <button type="button" class="ctl-chip" data-view="tab-3">我的设置</button>
+                <button type="button" class="ctl-chip" data-view="breathe">小憩呼吸</button>
               </div>
             </div>
 
-            <div class="panel-group">
-              <span class="panel-label">SoftGlass 材质</span>
-              <div class="pill-group" role="group" aria-label="切换玻璃材质">
-                <button type="button" class="pill-btn is-active" data-material="Soft">Soft</button>
-                <button type="button" class="pill-btn" data-material="Liquid">Liquid</button>
-                <button type="button" class="pill-btn" data-material="Frosted">Frosted</button>
-                <button type="button" class="pill-btn" data-material="None">None</button>
+            <div class="control-card">
+              <span class="control-title">10 套高定 SoftGlass 时钟</span>
+              <div class="chip-grid" role="group" aria-label="切换时钟风格">
+                <button type="button" class="ctl-chip is-active" data-clock="modern">柔光光环</button>
+                <button type="button" class="ctl-chip" data-clock="flip">液态翻页</button>
+                <button type="button" class="ctl-chip" data-clock="dial">琉璃表盘</button>
+                <button type="button" class="ctl-chip" data-clock="digital">烟熏辉光</button>
+                <button type="button" class="ctl-chip" data-clock="orbit">星轨日晷</button>
+                <button type="button" class="ctl-chip" data-clock="typo">海报大字</button>
+                <button type="button" class="ctl-chip" data-clock="capsule">液态胶囊</button>
+                <button type="button" class="ctl-chip" data-clock="stacked">双行堆叠</button>
+                <button type="button" class="ctl-chip" data-clock="dot">点阵像素</button>
+                <button type="button" class="ctl-chip" data-clock="tiles">分体晶块</button>
               </div>
             </div>
 
-            <div class="panel-group">
-              <span class="panel-label">7 套柔和主题色</span>
-              <div class="swatch-row" role="group" aria-label="切换主题色">
-                <button type="button" class="swatch-btn is-active" data-accent="#3482FF" data-accent-2="#67C3FF" style="--swatch:#3482FF" aria-label="默认蓝"></button>
-                <button type="button" class="swatch-btn" data-accent="#0EA5E9" data-accent-2="#7DD3FC" style="--swatch:#0EA5E9" aria-label="天空蓝"></button>
-                <button type="button" class="swatch-btn" data-accent="#EC4899" data-accent-2="#F9A8D4" style="--swatch:#EC4899" aria-label="清新粉"></button>
-                <button type="button" class="swatch-btn" data-accent="#10B981" data-accent-2="#6EE7B7" style="--swatch:#10B981" aria-label="养眼绿"></button>
-                <button type="button" class="swatch-btn" data-accent="#8B5CF6" data-accent-2="#C4B5FD" style="--swatch:#8B5CF6" aria-label="浪漫紫"></button>
-                <button type="button" class="swatch-btn" data-accent="#F97316" data-accent-2="#FDBA74" style="--swatch:#F97316" aria-label="活力橙"></button>
-                <button type="button" class="swatch-btn" data-accent="#A16207" data-accent-2="#FCD34D" style="--swatch:#A16207" aria-label="悠然棕"></button>
+            <div class="control-card">
+              <span class="control-title">外观与玻璃材质</span>
+              <div class="chip-grid" role="group" aria-label="切换玻璃材质">
+                <button type="button" class="ctl-chip is-active" data-material="Soft">柔光</button>
+                <button type="button" class="ctl-chip" data-material="Liquid">液态</button>
+                <button type="button" class="ctl-chip" data-material="Frosted">磨砂</button>
+                <button type="button" class="ctl-chip" data-material="None">纯色</button>
+              </div>
+              <div class="toggle-row">
+                <button type="button" class="ctl-chip" id="btn-toggle-dark">浅色 / 深色模式</button>
+                <button type="button" class="ctl-chip" id="btn-toggle-aurora">静态极光背景：关</button>
+              </div>
+              <div class="swatch-row" role="group" aria-label="7 套柔和主题色">
+                <button type="button" class="swatch-btn is-active" data-accent="#3482FF" data-accent-soft="#EAF2FF" style="--swatch:#3482FF" aria-label="默认蓝"></button>
+                <button type="button" class="swatch-btn" data-accent="#0EA5E9" data-accent-soft="#E0F2FE" style="--swatch:#0EA5E9" aria-label="天空蓝"></button>
+                <button type="button" class="swatch-btn" data-accent="#EC4899" data-accent-soft="#FCE7F3" style="--swatch:#EC4899" aria-label="清新粉"></button>
+                <button type="button" class="swatch-btn" data-accent="#10B981" data-accent-soft="#D1FAE5" style="--swatch:#10B981" aria-label="养眼绿"></button>
+                <button type="button" class="swatch-btn" data-accent="#8B5CF6" data-accent-soft="#EDE9FE" style="--swatch:#8B5CF6" aria-label="浪漫紫"></button>
+                <button type="button" class="swatch-btn" data-accent="#F97316" data-accent-soft="#FFEDD5" style="--swatch:#F97316" aria-label="活力橙"></button>
+                <button type="button" class="swatch-btn" data-accent="#A16207" data-accent-soft="#FEF3C7" style="--swatch:#A16207" aria-label="悠然棕"></button>
               </div>
             </div>
           </div>
@@ -244,189 +748,120 @@
       </div>
     </section>
 
-    <!-- Bento 琉璃能力矩阵：真实界面微缩卡片 -->
-    <section id="bento" class="bento-section">
+    <!-- 真实页面与功能亮点说明 -->
+    <section id="screens" class="screens-section">
       <div class="container">
         <div class="section-head">
-          <h2>六个模块，恰好够用。</h2>
-          <p>每一个界面都严格遵循 G2 连续圆角与单层丝滑回弹，在手机与平板宽屏上自然舒展。</p>
+          <h2>与真机一致的四个主页面。</h2>
+          <p>上方原型已完整复刻客户端的 4 个主 Tab 与全屏计时页面。点击右侧「快捷切换真实页面」或手机底部栏，即可逐页查看真实排布。</p>
         </div>
 
-        <div class="bento-grid">
-          <!-- 大卡 1：待办 / 待办集 / 倒数日 -->
-          <article class="bento-card bento-wide glass-card reveal-item">
-            <div class="bento-copy">
-              <h3>待办、目标、习惯与待办集</h3>
-              <p>统一管理普通待办、截止日量化目标与日/周/月周期习惯。把任务编入待办集开启「顺序执行」，自动串联下一项计时，还可将重要未来倒数日置顶至计时页。</p>
-            </div>
-            <div class="bento-ui-mock">
-              <div class="mock-todo-row">
-                <span class="mock-check is-done"></span>
-                <div class="mock-todo-info">
-                  <strong>完成 Glaze 官网改版</strong>
-                  <span>待办集 · 顺序执行 2/3</span>
-                </div>
-                <span class="mock-tag">25m</span>
-              </div>
-              <div class="mock-todo-row">
-                <span class="mock-check"></span>
-                <div class="mock-todo-info">
-                  <strong>每日英语精读 · 目标 1200 分钟</strong>
-                  <div class="mock-progress-bar"><i style="width: 68%"></i></div>
-                </div>
-                <span class="mock-tag">68%</span>
-              </div>
-              <div class="mock-habit-strip">
-                <span>习惯连续 14 天</span>
-                <div class="habit-dots" aria-hidden="true">
-                  <i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i>
-                </div>
-              </div>
-            </div>
+        <div class="feature-grid">
+          <article class="feature-card">
+            <h3>待办 · 待办集 · 倒数日</h3>
+            <p>顶部 `Glaze` 固定大标题与 4 枚玻璃圆钮对齐，下方 3 分段胶囊控制条切换待办、顺序执行待办集与未来倒数日。</p>
           </article>
-
-          <!-- 卡片 2：折叠月历时间轴 & 作息打卡 -->
-          <article class="bento-card glass-card reveal-item">
-            <div class="bento-copy">
-              <h3>折叠时间轴与作息打卡</h3>
-              <p>支持近 30 天补录、心得记录与午夜模式（0–4 点归前一天）；内置起床（02:00–14:00）与睡眠（18:00–08:00）参考窗打卡。</p>
-            </div>
-            <div class="bento-ui-mock mock-timeline">
-              <div class="timeline-entry">
-                <span class="tl-time">09:30–10:15</span>
-                <strong>架构设计与文档整理</strong>
-                <span class="tl-dur">45m</span>
-              </div>
-              <div class="timeline-entry">
-                <span class="tl-time">07:25</span>
-                <strong>早起打卡 · 达标</strong>
-                <span class="tl-dur is-good">早于 08:00</span>
-              </div>
-            </div>
+          <article class="feature-card">
+            <h3>时间轴与一周纵览</h3>
+            <p>可折叠周/月日历卡搭配当日汇总卡片，支持近 30 天补录、专注心得、起床/睡眠打卡修改，以及 7×24 一周纵览。</p>
           </article>
-
-          <!-- 卡片 3：7 项 Canvas 统计图表 -->
-          <article class="bento-card bento-wide glass-card reveal-item">
-            <div class="bento-copy">
-              <h3>7 项纯 Compose Canvas 统计</h3>
-              <p>包含累计概览、分布环图、月度趋势、月度热力图、打断原因分布、作息趋势与 7×24 一周纵览缩放块。所有记录存储在本地 SQLite，随时一键导出 JSON 全量备份与 UTF-8 CSV。</p>
-            </div>
-            <div class="bento-ui-mock mock-stats">
-              <div class="mock-stats-top">
-                <strong>一周纵览 · 本周 28.5h</strong>
-                <div class="chart-legend">
-                  <span><i style="background:#3482FF"></i>开发</span>
-                  <span><i style="background:#10B981"></i>阅读</span>
-                  <span><i style="background:#F59E0B"></i>复盘</span>
-                  <span><i style="background:#8B5CF6"></i>听力</span>
-                </div>
-              </div>
-              <div class="week-grid" id="week-grid" aria-label="一周 7 天专注分布示例"></div>
-            </div>
+          <article class="feature-card">
+            <h3>7 项 Canvas 统计图表</h3>
+            <p>纯手绘专注总览、分布环图、7/30 天折线/曲线趋势、月度热力图、打断原因与作息趋势，零第三方图表依赖。</p>
           </article>
-
-          <!-- 卡片 4：系统级联动与数据主权 -->
-          <article class="bento-card glass-card reveal-item">
-            <div class="bento-copy">
-              <h3>实况通知、悬浮窗与零广告</h3>
-              <p>支持 Android 标准实况通知（Live Updates）、桌面迷你玻璃悬浮窗与 AlarmManager 定时提醒；无账号、无埋点，预留 UUID 与软删除字段面向 V2 WebDAV 同步。</p>
-            </div>
-            <div class="bento-ui-mock mock-capsule-stack">
-              <div class="floating-pill-preview">
-                <span class="pill-dot"></span>
-                <span>深度阅读</span>
-                <strong>24:48</strong>
-              </div>
-              <div class="mock-backup-badges">
-                <span>JSON 全量备份</span>
-                <span>CSV 导出</span>
-                <span>平板自适应</span>
-              </div>
-            </div>
+          <article class="feature-card">
+            <h3>自由 DIY 时钟积木</h3>
+            <p>除 10 套精选 SoftGlass 预设外，还能从底托、数字排版、进度环、字体气质与色彩光泽 5 个维度自由拼装时钟。</p>
+          </article>
+          <article class="feature-card">
+            <h3>轻量高效底层治理</h3>
+            <p>静态极光光栅化共享缓存、0.35x 降分辨率玻璃采样、整秒对齐计时与零主线程 I/O 冷启动，保证静止零重绘。</p>
+          </article>
+          <article class="feature-card">
+            <h3>纯本地数据与备份</h3>
+            <p>8 张同步友好 SQLite 数据表，全实体预留 UUID v4 与软删除时间戳，支持全量 JSON 备份恢复与 UTF-8 CSV 导出。</p>
           </article>
         </div>
       </div>
     </section>
 
-    <!-- 深邃 AMOLED 沉浸专注区 -->
-    <section id="immersion" class="immersion-band">
+    <!-- 沉浸专注与系统联动 -->
+    <section id="immersion" class="immersion-section">
       <div class="container">
-        <div class="immersion-head">
-          <h2>为长时专注而写的沉浸模式。</h2>
-          <p>支持 1–180 分钟倒计时、自动转续正计时与短/长休循环；静止 3 秒后切入全黑防烧屏界面，每 35 秒微移像素保护屏幕。</p>
+        <div class="section-head is-dark">
+          <h2>为长时专注设计的细节。</h2>
+          <p>支持 1–180 分钟倒计时、自动转续正计时与短/长休循环；静止 3 秒切入全黑防烧屏，25–35 秒平滑微移保护屏幕。</p>
         </div>
 
         <div class="immersion-grid">
-          <div class="dark-glass-card reveal-item">
-            <div class="petal-demo" aria-hidden="true">
-              <span class="petal p1"></span>
-              <span class="petal p2"></span>
-              <span class="petal p3"></span>
-              <span class="petal p4"></span>
-              <span class="petal p5"></span>
-              <span class="petal p6"></span>
-            </div>
-            <h3>1 分钟花瓣呼吸引导</h3>
-            <p>小憩片刻时进入 BreatheScreen，跟随花瓣舒张与收缩节奏平复注意力，快速进入下一轮专注。</p>
-          </div>
-
-          <div class="dark-glass-card reveal-item">
-            <div class="sound-pills" id="sound-pills">
+          <div class="dark-card">
+            <h3>6 组离线白噪音 &amp; 提示音</h3>
+            <p>内置篝火、木鱼、钢琴、滴答、轻滴答与风叶环境音，搭配 6 组结束铃声，支持从本地导入音频。</p>
+            <div class="sound-row" id="sound-pills">
               <button type="button" class="sound-chip is-active">篝火</button>
               <button type="button" class="sound-chip">木鱼</button>
               <button type="button" class="sound-chip">钢琴</button>
-              <button type="button" class="sound-chip">机械滴答</button>
+              <button type="button" class="sound-chip">滴答</button>
               <button type="button" class="sound-chip">轻滴答</button>
               <button type="button" class="sound-chip">风叶</button>
             </div>
-            <h3>6 组离线白噪音与提示音</h3>
-            <p>内置 6 组白噪音与 6 组完成提示音，纯离线播放不消耗流量，也支持导入本地自定义音频。</p>
           </div>
 
-          <div class="dark-glass-card reveal-item">
-            <div class="amoled-clock-sample">
-              <span>24:48</span>
-              <small>35s 防烧屏微移 · 常亮护眼</small>
+          <div class="dark-card">
+            <h3>实况通知 &amp; 迷你悬浮窗</h3>
+            <p>支持 Android 标准实况通知（Live Updates）与桌面迷你玻璃悬浮胶囊，配合 AlarmManager 定时提醒直达任务。</p>
+            <div class="dark-pill-preview">
+              <span class="mini-dot"></span>
+              <span>深度阅读 · 架构设计</span>
+              <strong data-time-text>24:48</strong>
             </div>
-            <h3>极简暗黑息屏美学</h3>
-            <p>可切换动态极光、纯色背景或本地相册图作为计时底色，在夜间或长时自习时保持克制与低功耗。</p>
+          </div>
+
+          <div class="dark-card">
+            <h3>手机与平板宽屏自适应</h3>
+            <p>手机采用 62dp 液态玻璃底栏；840dp 以上宽屏自动切换为 TabletNavigation 侧栏与平板专属弹层。</p>
+            <div class="dark-spec-tags">
+              <span>API 26–36</span>
+              <span>G2 连续圆角</span>
+              <span>零广告零锁机</span>
+            </div>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- 下载与版本信息 -->
+    <!-- 下载区 -->
     <section id="download" class="download-section">
       <div class="container">
-        <div class="download-card glass-card">
-          <div class="download-main">
+        <div class="download-card">
+          <div class="download-copy">
             <h2>获取 Glaze <span data-glaze-version>re-0.1.0</span></h2>
-            <p>正式发行版已托管至 GitHub Releases，后续更新可直接在应用「关于」页面内一键检测新版本。</p>
+            <p>正式版已托管至 GitHub Releases，安装后可在「我的 → 关于应用」中直接检查后续版本更新。</p>
             <div class="download-actions">
               <a class="btn btn-primary" href="https://github.com/AwakeningIce/Glaze/releases" target="_blank" rel="noopener noreferrer" data-glaze-download>
                 前往 GitHub Releases 下载
               </a>
-              <a class="btn btn-glass" href="https://github.com/AwakeningIce/Glaze" target="_blank" rel="noopener noreferrer">
-                浏览源码仓库
+              <a class="btn btn-surface" href="https://github.com/AwakeningIce/Glaze" target="_blank" rel="noopener noreferrer">
+                访问源码仓库
               </a>
             </div>
           </div>
 
           <dl class="spec-grid">
-            <div class="spec-item">
+            <div>
               <dt>应用包名</dt>
               <dd>com.snuff.glaze</dd>
             </div>
-            <div class="spec-item">
-              <dt>界面引擎</dt>
-              <dd>Compose · NexioUI · SoftGlass</dd>
+            <div>
+              <dt>界面组件库</dt>
+              <dd>NexioUI + SoftGlass</dd>
             </div>
-            <div class="spec-item">
-              <dt>系统兼容</dt>
-              <dd>Android 8.0+ (API 26–36)</dd>
+            <div>
+              <dt>兼容系统</dt>
+              <dd>Android 8.0+ (minSdk 26)</dd>
             </div>
-            <div class="spec-item">
-              <dt>作者</dt>
+            <div>
+              <dt>开发作者</dt>
               <dd>Awakening_Ice</dd>
             </div>
           </dl>

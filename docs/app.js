@@ -1,144 +1,405 @@
 (function () {
-  document.documentElement.classList.add('js-ready');
-
   const TOTAL_SECONDS = 25 * 60;
   let remainingSeconds = 24 * 60 + 48;
   let isRunning = true;
-  let timerInterval = null;
+  let timerStarted = false;
 
-  const phoneShell = document.querySelector('.phone-shell');
-  const modernRing = document.getElementById('modern-progress-ring');
-  const modernDigits = document.getElementById('timer-readout-modern');
-  const flipMin = document.getElementById('flip-min');
-  const flipSec = document.getElementById('flip-sec');
-  const dialDigits = document.getElementById('timer-readout-dial');
-  const dialMinHand = document.getElementById('dial-min-hand');
-  const dialSecHand = document.getElementById('dial-sec-hand');
-  const segmentDigits = document.getElementById('timer-readout-segment');
-  const toggleBtn = document.getElementById('timer-toggle-btn');
-  const resetBtn = document.getElementById('timer-reset-btn');
+  const phone = document.getElementById('app-phone');
+  const focusOverlay = document.getElementById('focus-overlay');
+  const breatheOverlay = document.getElementById('breathe-overlay');
+  const miniFloatingBar = document.getElementById('mini-floating-bar');
+  const focusTodoTitle = document.getElementById('focus-todo-title');
+  const miniBarTitle = document.getElementById('mini-bar-title');
+  const miniBarTime = document.getElementById('mini-bar-time');
+  const focusPhaseTag = document.getElementById('focus-phase-tag');
 
-  const RING_CIRCUMFERENCE = 2 * Math.PI * 92;
+  const btnPause = document.getElementById('btn-focus-pause');
+  const btnFinish = document.getElementById('btn-focus-finish');
+  const btnAbandon = document.getElementById('btn-focus-abandon');
+  const btnMinimize = document.getElementById('btn-minimize-timer');
+  const btnCycleClock = document.getElementById('btn-cycle-clock');
+  const btnToggleImmerse = document.getElementById('btn-toggle-immerse');
+  const btnExitImmerse = document.getElementById('btn-exit-immerse');
+  const btnOpenBreathe = document.getElementById('btn-open-breathe');
+  const btnCloseBreathe = document.getElementById('btn-close-breathe');
+  const btnCloseBreathe2 = document.getElementById('btn-close-breathe-2');
+  const btnToggleDark = document.getElementById('btn-toggle-dark');
+  const btnToggleAurora = document.getElementById('btn-toggle-aurora');
 
-  function formatTime(totalSec) {
-    const mins = Math.floor(totalSec / 60);
-    const secs = totalSec % 60;
-    return {
-      mm: String(mins).padStart(2, '0'),
-      ss: String(secs).padStart(2, '0')
-    };
+  const haloArc = document.getElementById('halo-arc');
+  const dialMinHand = document.getElementById('real-dial-min');
+  const dialSecHand = document.getElementById('real-dial-sec');
+  const orbitStar = document.getElementById('orbit-star');
+  const HALO_CIRC = 2 * Math.PI * 94;
+
+  const CLOCK_META = [
+    { key: 'modern', label: '柔光光环' },
+    { key: 'flip', label: '液态翻页' },
+    { key: 'dial', label: '琉璃表盘' },
+    { key: 'digital', label: '烟熏辉光' },
+    { key: 'orbit', label: '星轨日晷' },
+    { key: 'typo', label: '海报大字' },
+    { key: 'capsule', label: '液态胶囊' },
+    { key: 'stacked', label: '双行堆叠' },
+    { key: 'dot', label: '点阵像素' },
+    { key: 'tiles', label: '分体晶块' }
+  ];
+  const MATERIAL_LABELS = { Soft: '柔光', Liquid: '液态', Frosted: '磨砂', None: '纯色' };
+  let activeClockIndex = 0;
+
+  function pad2(n) {
+    return String(n).padStart(2, '0');
   }
 
-  function renderClock() {
-    const { mm, ss } = formatTime(remainingSeconds);
-    const text = mm + ':' + ss;
+  function renderTimeUI() {
+    const mm = pad2(Math.floor(remainingSeconds / 60));
+    const ss = pad2(remainingSeconds % 60);
+    const str = mm + ':' + ss;
+    const progress = Math.max(0, Math.min(1, 1 - remainingSeconds / TOTAL_SECONDS));
+    const pct = Math.round((remainingSeconds / TOTAL_SECONDS) * 100);
 
-    if (modernDigits) modernDigits.textContent = text;
-    if (flipMin) flipMin.textContent = mm;
-    if (flipSec) flipSec.textContent = ss;
-    if (dialDigits) dialDigits.textContent = text;
-    if (segmentDigits) segmentDigits.textContent = text;
+    document.querySelectorAll('[data-time-text]').forEach(function (el) { el.textContent = str; });
+    document.querySelectorAll('[data-mm]').forEach(function (el) { el.textContent = mm; });
+    document.querySelectorAll('[data-ss]').forEach(function (el) { el.textContent = ss; });
+    document.querySelectorAll('[data-pct-text]').forEach(function (el) { el.textContent = pct + '%'; });
+    document.querySelectorAll('[data-pct-prefix]').forEach(function (el) { el.textContent = '剩余 ' + pct + '%'; });
+    document.querySelectorAll('[data-bar]').forEach(function (el) { el.style.width = pct + '%'; });
+    document.querySelectorAll('[data-liquid-fill]').forEach(function (el) { el.style.width = pct + '%'; });
 
-    if (modernRing) {
-      const progress = 1 - remainingSeconds / TOTAL_SECONDS;
-      const offset = RING_CIRCUMFERENCE * (1 - progress);
-      modernRing.style.strokeDasharray = String(RING_CIRCUMFERENCE);
-      modernRing.style.strokeDashoffset = String(offset);
+    const digits = [mm[0], mm[1], ss[0], ss[1]];
+    document.querySelectorAll('[data-d]').forEach(function (el) {
+      const idx = Number(el.getAttribute('data-d'));
+      if (digits[idx] !== undefined) el.textContent = digits[idx];
+    });
+
+    if (miniBarTime) miniBarTime.textContent = str;
+    if (haloArc) {
+      haloArc.style.strokeDasharray = String(HALO_CIRC);
+      haloArc.style.strokeDashoffset = String(HALO_CIRC * (1 - pct / 100));
     }
 
-    if (dialMinHand && dialSecHand) {
-      const elapsed = TOTAL_SECONDS - remainingSeconds;
-      const secAngle = ((elapsed % 60) / 60) * 360;
-      const minAngle = ((elapsed / 60) / 60) * 360;
-      dialSecHand.setAttribute('transform', 'rotate(' + secAngle + ' 110 110)');
-      dialMinHand.setAttribute('transform', 'rotate(' + minAngle + ' 110 110)');
-    }
-  }
+    const elapsed = TOTAL_SECONDS - remainingSeconds;
+    const secDeg = ((elapsed % 60) / 60) * 360;
+    const minDeg = ((elapsed / 60) / 60) * 360;
+    if (dialSecHand) dialSecHand.setAttribute('transform', 'rotate(' + secDeg + ' 110 110)');
+    if (dialMinHand) dialMinHand.setAttribute('transform', 'rotate(' + minDeg + ' 110 110)');
+    if (orbitStar) orbitStar.setAttribute('transform', 'rotate(' + (progress * 360) + ' 110 110)');
 
-  function startTicking() {
-    if (timerInterval) clearInterval(timerInterval);
-    timerInterval = setInterval(function () {
-      if (!isRunning) return;
-      remainingSeconds = remainingSeconds > 0 ? remainingSeconds - 1 : TOTAL_SECONDS;
-      renderClock();
-    }, 1000);
-  }
-
-  if (toggleBtn) {
-    toggleBtn.addEventListener('click', function () {
-      isRunning = !isRunning;
-      toggleBtn.textContent = isRunning ? '暂停计时' : '继续计时';
-    });
-  }
-
-  if (resetBtn) {
-    resetBtn.addEventListener('click', function () {
-      remainingSeconds = TOTAL_SECONDS;
-      renderClock();
-    });
-  }
-
-  // 4 套时钟风格切换
-  const clockButtons = document.querySelectorAll('[data-clock]');
-  const clockFaces = {
-    modern: document.querySelector('.clock-modern'),
-    flip: document.querySelector('.clock-flip'),
-    dial: document.querySelector('.clock-dial'),
-    segment: document.querySelector('.clock-segment')
-  };
-
-  clockButtons.forEach(function (btn) {
-    btn.addEventListener('click', function () {
-      const target = btn.getAttribute('data-clock');
-      clockButtons.forEach(function (b) { b.classList.remove('is-active'); });
-      btn.classList.add('is-active');
-      Object.keys(clockFaces).forEach(function (key) {
-        if (clockFaces[key]) {
-          clockFaces[key].classList.toggle('is-active', key === target);
+    const dotStrip = document.getElementById('dot-progress-strip');
+    if (dotStrip) {
+      if (!dotStrip.children.length) {
+        for (let i = 0; i < 16; i++) {
+          dotStrip.appendChild(document.createElement('span'));
         }
+      }
+      const activeDots = Math.round((pct / 100) * 16);
+      Array.from(dotStrip.children).forEach(function (dot, i) {
+        dot.classList.toggle('on', i < activeDots);
+      });
+    }
+  }
+
+  setInterval(function () {
+    if (!isRunning) return;
+    remainingSeconds = remainingSeconds > 0 ? remainingSeconds - 1 : TOTAL_SECONDS;
+    renderTimeUI();
+  }, 1000);
+
+  // 切换主 4 Tab（待办 / 时间轴 / 统计 / 我的）
+  function switchMainTab(tabIdx) {
+    if (focusOverlay) focusOverlay.classList.add('is-hidden');
+    if (breatheOverlay) breatheOverlay.classList.add('is-hidden');
+
+    document.querySelectorAll('.app-tab-page').forEach(function (page) {
+      page.classList.toggle('is-active', page.getAttribute('data-tab') === String(tabIdx));
+    });
+    document.querySelectorAll('.bbar-item').forEach(function (btn) {
+      btn.classList.toggle('is-active', btn.getAttribute('data-bbar') === String(tabIdx));
+    });
+    updateViewChips('tab-' + tabIdx);
+  }
+
+  function updateViewChips(viewKey) {
+    document.querySelectorAll('[data-view]').forEach(function (btn) {
+      btn.classList.toggle('is-active', btn.getAttribute('data-view') === viewKey);
+    });
+  }
+
+  function openFocusTimer(taskTitle) {
+    if (taskTitle) {
+      if (focusTodoTitle) focusTodoTitle.textContent = taskTitle;
+      if (miniBarTitle) miniBarTitle.textContent = taskTitle;
+    }
+    timerStarted = true;
+    isRunning = true;
+    if (btnPause) btnPause.textContent = '暂停';
+    if (focusPhaseTag) focusPhaseTag.textContent = '专注中';
+    if (miniFloatingBar) miniFloatingBar.classList.add('is-hidden');
+    if (breatheOverlay) breatheOverlay.classList.add('is-hidden');
+    if (focusOverlay) {
+      focusOverlay.setAttribute('data-immersed', 'off');
+      focusOverlay.classList.remove('is-hidden');
+    }
+    updateViewChips('timer');
+  }
+
+  function minimizeFocusTimer() {
+    if (focusOverlay) focusOverlay.classList.add('is-hidden');
+    if (timerStarted && miniFloatingBar) {
+      miniFloatingBar.classList.remove('is-hidden');
+    }
+    const activeTab = document.querySelector('.app-tab-page.is-active');
+    const idx = activeTab ? activeTab.getAttribute('data-tab') : '0';
+    updateViewChips('tab-' + idx);
+  }
+
+  function stopFocusTimer() {
+    timerStarted = false;
+    remainingSeconds = TOTAL_SECONDS;
+    renderTimeUI();
+    if (focusOverlay) focusOverlay.classList.add('is-hidden');
+    if (miniFloatingBar) miniFloatingBar.classList.add('is-hidden');
+    const activeTab = document.querySelector('.app-tab-page.is-active');
+    const idx = activeTab ? activeTab.getAttribute('data-tab') : '0';
+    updateViewChips('tab-' + idx);
+  }
+
+  // BottomBar 点击切换
+  document.querySelectorAll('.bbar-item').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      switchMainTab(btn.getAttribute('data-bbar'));
+    });
+  });
+
+  // 快捷视图切换按钮
+  document.querySelectorAll('[data-view]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      const view = btn.getAttribute('data-view');
+      if (view === 'timer') {
+        openFocusTimer();
+      } else if (view === 'breathe') {
+        if (focusOverlay) focusOverlay.classList.add('is-hidden');
+        if (breatheOverlay) breatheOverlay.classList.remove('is-hidden');
+        updateViewChips('breathe');
+      } else if (view && view.indexOf('tab-') === 0) {
+        switchMainTab(view.replace('tab-', ''));
+      }
+    });
+  });
+
+  // 待办卡片上的播放按钮 -> 进入全屏专注计时
+  document.querySelectorAll('[data-launch-timer]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      openFocusTimer(btn.getAttribute('data-launch-timer'));
+    });
+  });
+
+  if (miniFloatingBar) {
+    miniFloatingBar.addEventListener('click', function () { openFocusTimer(); });
+  }
+  if (btnMinimize) {
+    btnMinimize.addEventListener('click', minimizeFocusTimer);
+  }
+  if (btnPause) {
+    btnPause.addEventListener('click', function () {
+      isRunning = !isRunning;
+      btnPause.textContent = isRunning ? '暂停' : '继续专注';
+      if (focusPhaseTag) focusPhaseTag.textContent = isRunning ? '专注中' : '已暂停';
+    });
+  }
+  if (btnFinish) btnFinish.addEventListener('click', stopFocusTimer);
+  if (btnAbandon) btnAbandon.addEventListener('click', stopFocusTimer);
+
+  // 小憩呼吸与全黑沉浸
+  if (btnOpenBreathe) {
+    btnOpenBreathe.addEventListener('click', function () {
+      if (breatheOverlay) breatheOverlay.classList.remove('is-hidden');
+      updateViewChips('breathe');
+    });
+  }
+  [btnCloseBreathe, btnCloseBreathe2].forEach(function (b) {
+    if (b) {
+      b.addEventListener('click', function () {
+        if (breatheOverlay) breatheOverlay.classList.add('is-hidden');
+        updateViewChips('tab-0');
+      });
+    }
+  });
+  if (btnToggleImmerse && focusOverlay) {
+    btnToggleImmerse.addEventListener('click', function () {
+      focusOverlay.setAttribute('data-immersed', 'on');
+    });
+  }
+  if (btnExitImmerse && focusOverlay) {
+    btnExitImmerse.addEventListener('click', function () {
+      focusOverlay.setAttribute('data-immersed', 'off');
+    });
+  }
+
+  // 待办 SegmentedControl（待办 | 待办集 | 倒数日）
+  document.querySelectorAll('[data-seg]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      const idx = btn.getAttribute('data-seg');
+      document.querySelectorAll('[data-seg]').forEach(function (b) { b.classList.remove('is-active'); });
+      btn.classList.add('is-active');
+      document.querySelectorAll('.todo-subpage').forEach(function (sub) {
+        sub.classList.toggle('is-active', sub.getAttribute('data-sub') === idx);
       });
     });
   });
 
-  // 4 档 SoftGlass 材质切换
-  const materialButtons = document.querySelectorAll('[data-material]');
-  materialButtons.forEach(function (btn) {
+  // 时间轴 SegmentedControl（时间轴 | 周纵览）
+  document.querySelectorAll('[data-tseg]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      const idx = btn.getAttribute('data-tseg');
+      document.querySelectorAll('[data-tseg]').forEach(function (b) { b.classList.remove('is-active'); });
+      btn.classList.add('is-active');
+      document.querySelectorAll('.tl-subpage').forEach(function (sub) {
+        sub.classList.toggle('is-active', sub.getAttribute('data-tsub') === idx);
+      });
+    });
+  });
+
+  // 待办筛选 + 搜索展开
+  const todoFilterBtns = document.querySelectorAll('[data-filter]');
+  const todoSearchBox = document.getElementById('todo-search-inline');
+  const todoSearchInput = document.getElementById('todo-search-input');
+  const btnToggleSearch = document.getElementById('btn-toggle-search');
+  let activeFilter = 'all';
+
+  function applyTodoFilters() {
+    const q = todoSearchInput ? todoSearchInput.value.trim().toLowerCase() : '';
+    document.querySelectorAll('.todo-card').forEach(function (card) {
+      const t = card.getAttribute('data-type');
+      const title = (card.getAttribute('data-title') || '').toLowerCase();
+      const matchType = activeFilter === 'all' || t === activeFilter;
+      const matchQuery = !q || title.indexOf(q) !== -1;
+      card.classList.toggle('is-hidden', !(matchType && matchQuery));
+    });
+  }
+
+  todoFilterBtns.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      activeFilter = btn.getAttribute('data-filter');
+      todoFilterBtns.forEach(function (b) { b.classList.remove('is-active'); });
+      btn.classList.add('is-active');
+      applyTodoFilters();
+    });
+  });
+
+  if (btnToggleSearch && todoSearchBox) {
+    btnToggleSearch.addEventListener('click', function () {
+      todoSearchBox.classList.toggle('is-hidden');
+      if (!todoSearchBox.classList.contains('is-hidden') && todoSearchInput) {
+        todoSearchInput.focus();
+      } else if (todoSearchInput) {
+        todoSearchInput.value = '';
+        applyTodoFilters();
+      }
+    });
+  }
+  if (todoSearchInput) {
+    todoSearchInput.addEventListener('input', applyTodoFilters);
+  }
+
+  // 习惯 Checkbox 切换
+  document.querySelectorAll('.nexio-checkbox').forEach(function (cb) {
+    cb.addEventListener('click', function () {
+      const checked = cb.classList.toggle('is-checked');
+      cb.setAttribute('aria-pressed', String(checked));
+      const card = cb.closest('.todo-card');
+      const titleEl = card ? card.querySelector('.todo-title-row strong') : null;
+      if (titleEl) titleEl.classList.toggle('is-done-text', checked);
+    });
+  });
+
+  // 10 套时钟风格切换（控制台 & 计时页右上角按钮联动）
+  function setClockStyle(key) {
+    const idx = CLOCK_META.findIndex(function (c) { return c.key === key; });
+    if (idx >= 0) activeClockIndex = idx;
+
+    document.querySelectorAll('[data-clock]').forEach(function (b) {
+      b.classList.toggle('is-active', b.getAttribute('data-clock') === key);
+    });
+    document.querySelectorAll('.cface').forEach(function (face) {
+      face.classList.toggle('is-active', face.classList.contains('cface-' + key));
+    });
+    const meClockLabel = document.getElementById('me-clock-label');
+    if (meClockLabel && idx >= 0) {
+      meClockLabel.textContent = CLOCK_META[idx].label + ' ›';
+    }
+  }
+
+  document.querySelectorAll('[data-clock]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      setClockStyle(btn.getAttribute('data-clock'));
+      openFocusTimer();
+    });
+  });
+
+  if (btnCycleClock) {
+    btnCycleClock.addEventListener('click', function () {
+      activeClockIndex = (activeClockIndex + 1) % CLOCK_META.length;
+      setClockStyle(CLOCK_META[activeClockIndex].key);
+    });
+  }
+
+  // 4 档材质、深浅色、静态极光、7 套主题色联动
+  document.querySelectorAll('[data-material]').forEach(function (btn) {
     btn.addEventListener('click', function () {
       const level = btn.getAttribute('data-material');
-      if (!btn.classList.contains('pill-btn')) return;
-      materialButtons.forEach(function (b) {
-        if (b.classList.contains('pill-btn')) b.classList.remove('is-active');
-      });
+      document.querySelectorAll('[data-material]').forEach(function (b) { b.classList.remove('is-active'); });
       btn.classList.add('is-active');
-      if (phoneShell) phoneShell.setAttribute('data-material', level);
+      if (phone) phone.setAttribute('data-material', level);
+      const meMat = document.getElementById('me-material-label');
+      if (meMat) meMat.textContent = (MATERIAL_LABELS[level] || level) + ' ›';
     });
   });
 
-  // 7 套主题色联动全站极光与强调色
-  const swatchButtons = document.querySelectorAll('[data-accent]');
-  swatchButtons.forEach(function (btn) {
+  if (btnToggleDark && phone) {
+    btnToggleDark.addEventListener('click', function () {
+      const isDark = phone.getAttribute('data-theme') === 'dark';
+      phone.setAttribute('data-theme', isDark ? 'light' : 'dark');
+      btnToggleDark.classList.toggle('is-active', !isDark);
+    });
+  }
+
+  if (btnToggleAurora && phone) {
+    btnToggleAurora.addEventListener('click', function () {
+      const isOn = phone.getAttribute('data-aurora') === 'on';
+      phone.setAttribute('data-aurora', isOn ? 'off' : 'on');
+      btnToggleAurora.classList.toggle('is-active', !isOn);
+      btnToggleAurora.textContent = !isOn ? '静态极光背景：开' : '静态极光背景：关';
+    });
+  }
+
+  document.querySelectorAll('[data-accent]').forEach(function (btn) {
     btn.addEventListener('click', function () {
-      const color = btn.getAttribute('data-accent');
-      const color2 = btn.getAttribute('data-accent-2') || color;
-      swatchButtons.forEach(function (b) { b.classList.remove('is-active'); });
+      const primary = btn.getAttribute('data-accent');
+      const soft = btn.getAttribute('data-accent-soft') || '#EAF2FF';
+      document.querySelectorAll('[data-accent]').forEach(function (b) { b.classList.remove('is-active'); });
       btn.classList.add('is-active');
-      document.documentElement.style.setProperty('--accent', color);
-      document.documentElement.style.setProperty('--accent-2', color2);
+      document.documentElement.style.setProperty('--glaze-primary', primary);
+      document.documentElement.style.setProperty('--glaze-primary-soft', soft);
     });
   });
 
-  // 白噪音芯片切换交互
-  const soundChips = document.querySelectorAll('.sound-chip');
-  soundChips.forEach(function (chip) {
+  // 白噪音切换 & 作息快捷提示
+  document.querySelectorAll('.sound-chip').forEach(function (chip) {
     chip.addEventListener('click', function () {
-      soundChips.forEach(function (c) { c.classList.remove('is-active'); });
+      document.querySelectorAll('.sound-chip').forEach(function (c) { c.classList.remove('is-active'); });
       chip.classList.add('is-active');
     });
   });
 
-  // 生成 7×24 一周纵览热力块
-  const weekGrid = document.getElementById('week-grid');
-  if (weekGrid) {
+  const btnClockOn = document.getElementById('btn-open-clockon');
+  if (btnClockOn) {
+    btnClockOn.addEventListener('click', function () { switchMainTab(1); });
+  }
+
+  // 生成时间轴「周纵览」7×24 热力块
+  const phoneWeekGrid = document.getElementById('phone-week-grid');
+  if (phoneWeekGrid) {
     const days = ['一', '二', '三', '四', '五', '六', '日'];
     const pattern = [
       [0, 1, 1, 0, 2, 2, 0, 3],
@@ -150,48 +411,20 @@
       [0, 4, 4, 0, 1, 0, 3, 0]
     ];
     const palette = ['', '#3482FF', '#10B981', '#F59E0B', '#8B5CF6'];
-
-    days.forEach(function (day, dayIdx) {
+    days.forEach(function (day, dIdx) {
       const col = document.createElement('div');
       col.className = 'week-col';
-
-      const label = document.createElement('span');
-      label.className = 'week-col-label';
-      label.textContent = day;
-      col.appendChild(label);
-
-      pattern[dayIdx].forEach(function (cell) {
-        const block = document.createElement('span');
-        block.className = 'week-block';
-        if (cell > 0) {
-          block.style.backgroundColor = palette[cell];
-          block.style.opacity = '0.88';
-        }
-        col.appendChild(block);
+      const lbl = document.createElement('span');
+      lbl.className = 'week-col-label';
+      lbl.textContent = day;
+      col.appendChild(lbl);
+      pattern[dIdx].forEach(function (cell) {
+        const blk = document.createElement('span');
+        blk.className = 'week-block';
+        if (cell > 0) blk.style.backgroundColor = palette[cell];
+        col.appendChild(blk);
       });
-
-      weekGrid.appendChild(col);
-    });
-  }
-
-  // 滚动进入视口渐显
-  const revealItems = document.querySelectorAll('.reveal-item');
-  if ('IntersectionObserver' in window) {
-    const observer = new IntersectionObserver(function (entries) {
-      entries.forEach(function (entry) {
-        if (entry.isIntersecting) {
-          entry.target.classList.add('is-visible');
-          observer.unobserve(entry.target);
-        }
-      });
-    }, { threshold: 0.12 });
-
-    revealItems.forEach(function (el) {
-      observer.observe(el);
-    });
-  } else {
-    revealItems.forEach(function (el) {
-      el.classList.add('is-visible');
+      phoneWeekGrid.appendChild(col);
     });
   }
 
@@ -253,7 +486,6 @@
       .catch(function () {});
   }
 
-  renderClock();
-  startTicking();
+  renderTimeUI();
   syncLatestRelease();
 })();
