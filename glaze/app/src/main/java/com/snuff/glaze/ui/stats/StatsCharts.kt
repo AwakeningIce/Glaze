@@ -38,7 +38,6 @@ import androidx.compose.material3.Icon
 import com.haooz.nexioui.button.FlatIconButton
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
-import com.haooz.nexioui.divider.HorizontalDivider
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.ChevronBackward
 import com.haooz.nexioui.icon.extended.ChevronForward
@@ -570,7 +569,6 @@ fun AbandonReasonChart(
                     )
                 }
             }
-            if (idx < reasons.lastIndex) HorizontalDivider()
         }
     }
 }

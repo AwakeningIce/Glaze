@@ -40,7 +40,6 @@ import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.checkboxpreference.CheckboxLocation
 import com.haooz.nexioui.checkboxpreference.CheckboxPreference
-import com.haooz.nexioui.divider.HorizontalDivider
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.ChevronBackward
 import com.haooz.nexioui.iconbutton.IconButton
@@ -181,10 +180,8 @@ fun AudioSettingsScreen(
                                         },
                                         checkboxLocation = CheckboxLocation.End,
                                     )
-                                    if (idx != GlazeAudioManager.BGM_PRESETS.lastIndex) HorizontalDivider()
                                 }
                                 if (settings.customBgmUri.isNotBlank()) {
-                                    HorizontalDivider()
                                     CheckboxPreference(
                                         title = "已导入本地白噪音",
                                         checked = settings.selectedBgmKey == "custom",
@@ -195,7 +192,6 @@ fun AudioSettingsScreen(
                                         checkboxLocation = CheckboxLocation.End,
                                     )
                                 }
-                                HorizontalDivider()
                                 Column(
                                     modifier = Modifier.padding(16.dp),
                                     verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -257,10 +253,8 @@ fun AudioSettingsScreen(
                                         },
                                         checkboxLocation = CheckboxLocation.End,
                                     )
-                                    if (idx != GlazeAudioManager.RING_PRESETS.lastIndex) HorizontalDivider()
                                 }
                                 if (settings.customRingUri.isNotBlank()) {
-                                    HorizontalDivider()
                                     CheckboxPreference(
                                         title = "已导入本地铃声",
                                         checked = settings.selectedRingKey == "custom",
@@ -271,7 +265,6 @@ fun AudioSettingsScreen(
                                         checkboxLocation = CheckboxLocation.End,
                                     )
                                 }
-                                HorizontalDivider()
                                 Box(modifier = Modifier.padding(16.dp)) {
                                     FlatTextButton(
                                         text = "导入本地提示音",

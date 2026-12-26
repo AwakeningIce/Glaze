@@ -12,6 +12,12 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.snuff.glaze.data.model.AppMaterialLevel
+import com.snuff.glaze.data.model.ClockColorModule
+import com.snuff.glaze.data.model.ClockDiyConfig
+import com.snuff.glaze.data.model.ClockFontModule
+import com.snuff.glaze.data.model.ClockFrameModule
+import com.snuff.glaze.data.model.ClockLayoutModule
+import com.snuff.glaze.data.model.ClockProgressModule
 import com.snuff.glaze.data.model.ClockStyle
 import com.snuff.glaze.data.model.ThemeMode
 import kotlinx.coroutines.flow.Flow
@@ -45,6 +51,7 @@ data class GlazeSettings(
     val defaultShortBreakMinutes: Int = 5,
     val defaultLongBreakMinutes: Int = 15,
     val clockStyle: ClockStyle = ClockStyle.MODERN,
+    val clockDiy: ClockDiyConfig = ClockDiyConfig(),
     val flipClockFreqSeconds: Int = 1,
     val autoContinueCountUp: Boolean = false,
     val pauseLimitMinutes: Int = 10, // 0 表示不限制
@@ -92,6 +99,21 @@ class GlazePreferences(private val context: Context) {
             defaultLongBreakMinutes = p[Keys.DEFAULT_LONG_BREAK_MIN] ?: 15,
             clockStyle = p[Keys.CLOCK_STYLE]?.let { runCatching { ClockStyle.valueOf(it) }.getOrNull() }
                 ?: ClockStyle.MODERN,
+            clockDiy = ClockDiyConfig(
+                frame = p[Keys.CLOCK_DIY_FRAME]?.let { runCatching { ClockFrameModule.valueOf(it) }.getOrNull() }
+                    ?: ClockFrameModule.GLASS_CIRCLE,
+                layout = p[Keys.CLOCK_DIY_LAYOUT]?.let { runCatching { ClockLayoutModule.valueOf(it) }.getOrNull() }
+                    ?: ClockLayoutModule.INLINE,
+                progress = p[Keys.CLOCK_DIY_PROGRESS]?.let { runCatching { ClockProgressModule.valueOf(it) }.getOrNull() }
+                    ?: ClockProgressModule.HALO_RING,
+                font = p[Keys.CLOCK_DIY_FONT]?.let { runCatching { ClockFontModule.valueOf(it) }.getOrNull() }
+                    ?: ClockFontModule.MONO_TECH,
+                color = p[Keys.CLOCK_DIY_COLOR]?.let { runCatching { ClockColorModule.valueOf(it) }.getOrNull() }
+                    ?: ClockColorModule.AUTO_INK,
+                scale = (p[Keys.CLOCK_DIY_SCALE] ?: 1.0f).coerceIn(0.85f, 1.20f),
+                showPercent = p[Keys.CLOCK_DIY_SHOW_PERCENT] ?: true,
+                colonPulse = p[Keys.CLOCK_DIY_COLON_PULSE] ?: true,
+            ),
             flipClockFreqSeconds = p[Keys.FLIP_CLOCK_FREQ_SEC] ?: 1,
             autoContinueCountUp = p[Keys.AUTO_CONTINUE_COUNT_UP] ?: false,
             pauseLimitMinutes = p[Keys.PAUSE_LIMIT_MIN] ?: 10,
@@ -139,6 +161,29 @@ class GlazePreferences(private val context: Context) {
     suspend fun setDefaultLongBreakMinutes(minutes: Int) =
         update { it[Keys.DEFAULT_LONG_BREAK_MIN] = minutes.coerceIn(1, 100) }
     suspend fun setClockStyle(style: ClockStyle) = update { it[Keys.CLOCK_STYLE] = style.name }
+    suspend fun setClockDiy(config: ClockDiyConfig) = update {
+        it[Keys.CLOCK_DIY_FRAME] = config.frame.name
+        it[Keys.CLOCK_DIY_LAYOUT] = config.layout.name
+        it[Keys.CLOCK_DIY_PROGRESS] = config.progress.name
+        it[Keys.CLOCK_DIY_FONT] = config.font.name
+        it[Keys.CLOCK_DIY_COLOR] = config.color.name
+        it[Keys.CLOCK_DIY_SCALE] = config.scale.coerceIn(0.85f, 1.20f)
+        it[Keys.CLOCK_DIY_SHOW_PERCENT] = config.showPercent
+        it[Keys.CLOCK_DIY_COLON_PULSE] = config.colonPulse
+    }
+
+    suspend fun applyPresetToDiy(style: ClockStyle) = update {
+        val cfg = ClockDiyConfig.fromPreset(style)
+        it[Keys.CLOCK_STYLE] = ClockStyle.CUSTOM.name
+        it[Keys.CLOCK_DIY_FRAME] = cfg.frame.name
+        it[Keys.CLOCK_DIY_LAYOUT] = cfg.layout.name
+        it[Keys.CLOCK_DIY_PROGRESS] = cfg.progress.name
+        it[Keys.CLOCK_DIY_FONT] = cfg.font.name
+        it[Keys.CLOCK_DIY_COLOR] = cfg.color.name
+        it[Keys.CLOCK_DIY_SCALE] = cfg.scale
+        it[Keys.CLOCK_DIY_SHOW_PERCENT] = cfg.showPercent
+        it[Keys.CLOCK_DIY_COLON_PULSE] = cfg.colonPulse
+    }
     suspend fun setFlipClockFreqSeconds(seconds: Int) = update { it[Keys.FLIP_CLOCK_FREQ_SEC] = seconds }
     suspend fun setAutoContinueCountUp(enabled: Boolean) = update { it[Keys.AUTO_CONTINUE_COUNT_UP] = enabled }
     suspend fun setPauseLimitMinutes(minutes: Int) = update { it[Keys.PAUSE_LIMIT_MIN] = minutes.coerceIn(0, 120) }
@@ -203,6 +248,14 @@ class GlazePreferences(private val context: Context) {
         val DEFAULT_SHORT_BREAK_MIN = intPreferencesKey("default_short_break_min")
         val DEFAULT_LONG_BREAK_MIN = intPreferencesKey("default_long_break_min")
         val CLOCK_STYLE = stringPreferencesKey("clock_style")
+        val CLOCK_DIY_FRAME = stringPreferencesKey("clock_diy_frame")
+        val CLOCK_DIY_LAYOUT = stringPreferencesKey("clock_diy_layout")
+        val CLOCK_DIY_PROGRESS = stringPreferencesKey("clock_diy_progress")
+        val CLOCK_DIY_FONT = stringPreferencesKey("clock_diy_font")
+        val CLOCK_DIY_COLOR = stringPreferencesKey("clock_diy_color")
+        val CLOCK_DIY_SCALE = floatPreferencesKey("clock_diy_scale")
+        val CLOCK_DIY_SHOW_PERCENT = booleanPreferencesKey("clock_diy_show_percent")
+        val CLOCK_DIY_COLON_PULSE = booleanPreferencesKey("clock_diy_colon_pulse")
         val FLIP_CLOCK_FREQ_SEC = intPreferencesKey("flip_clock_freq_sec")
         val AUTO_CONTINUE_COUNT_UP = booleanPreferencesKey("auto_continue_count_up")
         val PAUSE_LIMIT_MIN = intPreferencesKey("pause_limit_min")

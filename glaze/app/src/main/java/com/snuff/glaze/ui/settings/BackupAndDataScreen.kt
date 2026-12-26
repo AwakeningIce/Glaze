@@ -44,7 +44,6 @@ import com.haooz.nexioui.button.Button
 import com.haooz.nexioui.button.ButtonDefaults
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
-import com.haooz.nexioui.divider.HorizontalDivider
 import com.haooz.nexioui.dropdown.DropdownEntry
 import com.haooz.nexioui.dropdown.DropdownItem
 import com.haooz.nexioui.dropdown.OptionDropdownMenu
@@ -247,11 +246,8 @@ fun BackupAndDataScreen(
                                 insideMargin = PaddingValues(0.dp),
                             ) {
                                 DataCountRow("待办 / 目标 / 习惯", "$todosCount 条")
-                                HorizontalDivider()
                                 DataCountRow("专注记录", "${sessions.size} 条")
-                                HorizontalDivider()
                                 DataCountRow("习惯打卡", "$checkInCount 条")
-                                HorizontalDivider()
                                 DataCountRow("作息打卡", "$clockOnCount 条")
                             }
                         }
@@ -313,7 +309,6 @@ fun BackupAndDataScreen(
                                         )
                                     }
                                 }
-                                HorizontalDivider()
                                 OptionDropdownMenu(
                                     title = "恢复模式",
                                     entry = DropdownEntry(
@@ -373,7 +368,6 @@ fun BackupAndDataScreen(
                                         }
                                     },
                                 )
-                                HorizontalDivider()
                                 OptionDropdownMenu(
                                     title = "导出范围",
                                     entry = DropdownEntry(

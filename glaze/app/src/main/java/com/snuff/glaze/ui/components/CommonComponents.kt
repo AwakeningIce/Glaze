@@ -1,6 +1,14 @@
 package com.snuff.glaze.ui.components
 
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
@@ -64,9 +72,7 @@ import androidx.compose.ui.text.font.FontWeight
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.ChevronBackward
 import com.haooz.nexioui.icon.extended.ChevronForward
-import com.haooz.softglass.shape.continuousBackground
-import androidx.compose.ui.unit.dp
-import com.haooz.nexioui.background.BgEffectBackground
+import com.haooz.nexioui.background.BgEffectBackgroundWithPreset
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.interaction.InteractiveHighlight
 import com.haooz.nexioui.interaction.ProvideGlassPressLight
@@ -92,8 +98,11 @@ import com.haooz.softglass.shape.Continuity
 import com.haooz.softglass.shape.ContinuousCapsule
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.haooz.softglass.shape.continuousBackground
+import com.snuff.glaze.ui.theme.LocalGlazeAccentKey
+import com.snuff.glaze.ui.theme.LocalGlazeAuroraPreset
 import com.snuff.glaze.ui.theme.glazeSemanticColors
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlin.math.roundToInt
 
 private const val GLAZE_CAPSULE_SHADER_KEY = "GlazeFloatingGlassCapsule"
@@ -114,14 +123,15 @@ private data class AuroraCacheKey(
     val isDark: Boolean,
     val isFullSize: Boolean,
     val surfaceArgb: Int,
+    val accentKey: Long,
     val width: Int,
     val height: Int,
 )
 
 private object AuroraBitmapCache {
-    private val cache = object : LinkedHashMap<AuroraCacheKey, ImageBitmap>(4, 0.75f, true) {
+    private val cache = object : LinkedHashMap<AuroraCacheKey, ImageBitmap>(12, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<AuroraCacheKey, ImageBitmap>?): Boolean {
-            return size > 4
+            return size > 12
         }
     }
 
@@ -135,11 +145,12 @@ private object AuroraBitmapCache {
 }
 
 /**
- * 静态极光背景光栅化缓存层（进程级共享缓存）。
+ * 静态极光背景光栅化缓存层（进程级共享缓存 + 随主题配色平滑交叉淡入切换）。
  *
- * 将 NexioUI 的 `BgEffectBackground(dynamicBackground = false)`（含 Perlin 噪声与 HSV 变换 AGSL 着色器）
- * 仅在主题深浅色、底色或尺寸首次出现时离屏渲染并固化为 [ImageBitmap] 存入共享缓存；
- * 主页滚动、切 Tab 与打开/退出任意二级页面均直接命中缓存纹理贴图绘制，零 AGSL 着色器重算。
+ * 将 NexioUI 的 `BgEffectBackgroundWithPreset(dynamicBackground = false)`（含 Perlin 噪声与 HSV 变换 AGSL 着色器）
+ * 按深浅色、底色、主题配色键与尺寸首次离屏渲染并固化为 [ImageBitmap] 存入共享缓存；
+ * 主页滚动、切 Tab 与打开/退出任意二级页面均直接命中缓存纹理贴图绘制，零 AGSL 着色器重算；
+ * 切换主题配色或开关极光背景时，使用柔和的交叉淡入过渡动画，避免硬切闪烁。
  */
 @Composable
 fun GlazeStaticAuroraBackground(
@@ -150,22 +161,24 @@ fun GlazeStaticAuroraBackground(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val surfaceColor = NexioTheme.colorScheme.surface
-    if (!effectBackground) {
-        Box(
-            modifier = modifier.background(surfaceColor),
-            content = content,
-        )
-        return
-    }
+    val auroraPreset = LocalGlazeAuroraPreset.current
+    val accentKey = LocalGlazeAccentKey.current
+
+    val effectAlpha by animateFloatAsState(
+        targetValue = if (effectBackground) 1f else 0f,
+        animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+        label = "AuroraEffectAlpha",
+    )
 
     val graphicsLayer = rememberGraphicsLayer()
     var layoutSize by remember { mutableStateOf(IntSize.Zero) }
-    val cacheKey = remember(isDark, isFullSize, surfaceColor, layoutSize) {
+    val cacheKey = remember(isDark, isFullSize, surfaceColor, accentKey, layoutSize) {
         if (layoutSize.width > 0 && layoutSize.height > 0) {
             AuroraCacheKey(
                 isDark = isDark,
                 isFullSize = isFullSize,
                 surfaceArgb = surfaceColor.value.hashCode(),
+                accentKey = accentKey,
                 width = layoutSize.width,
                 height = layoutSize.height,
             )
@@ -173,53 +186,113 @@ fun GlazeStaticAuroraBackground(
             null
         }
     }
-    var cachedBitmap by remember(cacheKey) {
-        mutableStateOf(cacheKey?.let { AuroraBitmapCache.get(it) })
-    }
 
-    LaunchedEffect(cacheKey) {
+    var displayedBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
+    var previousBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
+    var pendingCaptureKey by remember { mutableStateOf<AuroraCacheKey?>(null) }
+    var capturedDrawKey by remember { mutableStateOf<AuroraCacheKey?>(null) }
+    val crossfadeAlpha = remember { Animatable(1f) }
+
+    LaunchedEffect(cacheKey, effectBackground) {
+        if (!effectBackground) return@LaunchedEffect
         val key = cacheKey ?: return@LaunchedEffect
-        if (cachedBitmap == null) {
-            val existing = AuroraBitmapCache.get(key)
-            if (existing != null) {
-                cachedBitmap = existing
-            } else {
-                withFrameNanos { }
-                val bmp = runCatching { graphicsLayer.toImageBitmap() }.getOrNull()
-                if (bmp != null) {
-                    AuroraBitmapCache.put(key, bmp)
-                    cachedBitmap = bmp
+        val existing = AuroraBitmapCache.get(key)
+        if (existing != null) {
+            pendingCaptureKey = null
+            if (displayedBitmap !== existing) {
+                val old = displayedBitmap
+                displayedBitmap = existing
+                if (old != null) {
+                    previousBitmap = old
+                    crossfadeAlpha.snapTo(0f)
+                    crossfadeAlpha.animateTo(
+                        targetValue = 1f,
+                        animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
+                    )
+                    previousBitmap = null
+                } else {
+                    crossfadeAlpha.snapTo(1f)
+                }
+            }
+        } else {
+            capturedDrawKey = null
+            pendingCaptureKey = key
+            snapshotFlow { capturedDrawKey == key }.first { it }
+            withFrameNanos { }
+            val bmp = runCatching { graphicsLayer.toImageBitmap() }.getOrNull()
+            if (bmp != null) {
+                AuroraBitmapCache.put(key, bmp)
+                if (pendingCaptureKey == key) {
+                    val old = displayedBitmap
+                    displayedBitmap = bmp
+                    pendingCaptureKey = null
+                    if (old != null) {
+                        previousBitmap = old
+                        crossfadeAlpha.snapTo(0f)
+                        crossfadeAlpha.animateTo(
+                            targetValue = 1f,
+                            animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
+                        )
+                        previousBitmap = null
+                    } else {
+                        crossfadeAlpha.snapTo(1f)
+                    }
                 }
             }
         }
     }
 
     Box(
-        modifier = modifier.onSizeChanged { layoutSize = it },
+        modifier = modifier
+            .background(surfaceColor)
+            .onSizeChanged { layoutSize = it },
     ) {
-        val bmp = cachedBitmap
-        if (bmp != null) {
-            Canvas(Modifier.fillMaxSize()) {
-                drawImage(
-                    image = bmp,
-                    dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
-                )
+        if (effectAlpha > 0.001f) {
+            val prevBmp = previousBitmap
+            val currBmp = displayedBitmap
+            val captureKey = pendingCaptureKey
+
+            if (currBmp != null) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val dst = IntSize(size.width.roundToInt(), size.height.roundToInt())
+                    if (prevBmp != null) {
+                        drawImage(
+                            image = prevBmp,
+                            dstSize = dst,
+                            alpha = effectAlpha,
+                        )
+                    }
+                    drawImage(
+                        image = currBmp,
+                        dstSize = dst,
+                        alpha = crossfadeAlpha.value * effectAlpha,
+                    )
+                }
             }
-        } else {
-            BgEffectBackground(
-                dynamicBackground = false,
-                isFullSize = isFullSize,
-                isDark = isDark,
-                effectBackground = true,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .drawWithContent {
-                        graphicsLayer.record {
-                            this@drawWithContent.drawContent()
-                        }
-                        drawLayer(graphicsLayer)
-                    },
-            ) {}
+            if (captureKey != null && captureKey == cacheKey) {
+                BgEffectBackgroundWithPreset(
+                    dynamicBackground = false,
+                    presetOverride = auroraPreset,
+                    timeScale = 1f,
+                    isFullSize = isFullSize,
+                    isDark = isDark,
+                    effectBackground = true,
+                    alpha = { 1f },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .drawWithContent {
+                            graphicsLayer.record {
+                                this@drawWithContent.drawContent()
+                            }
+                            if (capturedDrawKey != captureKey) {
+                                capturedDrawKey = captureKey
+                            }
+                            if (currBmp == null && effectAlpha >= 0.99f) {
+                                drawLayer(graphicsLayer)
+                            }
+                        },
+                ) {}
+            }
         }
         content()
     }
@@ -290,21 +363,22 @@ fun Modifier.glazeContinuousBorder(
     }
 }
 
-/** 统一轻提示状态（替代系统 Toast，挂载于根 Scaffold 的 snackbarHost）。 */
-class GlazeSnackbarState {
-    var currentMessage: String? by mutableStateOf(null)
-        private set
-    internal var messageId: Int by mutableIntStateOf(0)
-        private set
+/** 统一轻提示状态（调用 Android 系统原生 Toast，主线程安全且自动取消上一条防堆积）。 */
+class GlazeSnackbarState(context: Context) {
+    private val appContext = context.applicationContext
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var activeToast: Toast? = null
 
     fun show(message: String) {
-        currentMessage = message
-        messageId++
-    }
-
-    internal fun dismiss(id: Int) {
-        if (messageId == id) {
-            currentMessage = null
+        if (message.isBlank()) return
+        val showBlock = {
+            activeToast?.cancel()
+            activeToast = Toast.makeText(appContext, message, Toast.LENGTH_SHORT).also { it.show() }
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            showBlock()
+        } else {
+            mainHandler.post(showBlock)
         }
     }
 }
@@ -312,51 +386,12 @@ class GlazeSnackbarState {
 val LocalGlazeSnackbar = staticCompositionLocalOf<GlazeSnackbarState?> { null }
 val LocalGlazeAuroraBackdrop = staticCompositionLocalOf<GlassBackdrop?> { null }
 
-/** 与 NexioUI 风格一致的 G2 胶囊轻提示宿主。 */
+/** 兼容保留空宿主：轻提示已切换为系统原生 Toast。 */
 @Composable
 fun GlazeSnackbarHost(
     state: GlazeSnackbarState,
     modifier: Modifier = Modifier,
-) {
-    val message = state.currentMessage
-    val msgId = state.messageId
-    val scheme = NexioTheme.colorScheme
-
-    LaunchedEffect(msgId, message) {
-        if (message != null) {
-            delay(2200L)
-            state.dismiss(msgId)
-        }
-    }
-
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 24.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        AnimatedVisibility(
-            visible = message != null,
-            enter = fadeIn(),
-            exit = fadeOut(),
-        ) {
-            Box(
-                modifier = Modifier
-                    .continuousBackground(scheme.surfaceContainerHigh, 22.dp)
-                    .glazeContinuousBorder(0.8.dp, scheme.dividerLine, 22.dp)
-                    .padding(horizontal = 18.dp, vertical = 10.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                NexioText(
-                    text = message.orEmpty(),
-                    style = NexioTheme.textStyles.body2,
-                    color = scheme.onSurface,
-                    maxLines = 2,
-                )
-            }
-        }
-    }
-}
+) = Unit
 
 /** G2 连续圆角胶囊标签（绝不使用 RoundedCornerShape）。 */
 @Composable
@@ -408,7 +443,7 @@ fun GlazeChoiceChip(
     val interactionSource = remember { MutableInteractionSource() }
     val chipShape: Shape = remember(cornerRadius) { ContinuousRoundedRectangle(cornerRadius) }
 
-    if (glassEffectsOn && effectiveBackdrop != null) {
+    if (NexioMaterial.glassEffectsEnabled() && effectiveBackdrop != null) {
         val animationScope = rememberCoroutineScope()
         val shapeBlock: () -> Shape = remember(chipShape) { { chipShape } }
         val interactiveHighlight = remember(animationScope) {
@@ -425,7 +460,7 @@ fun GlazeChoiceChip(
                 tone = BrightTone,
             )
         }
-        val effects: GlassEffectScope.() -> Unit = remember(glassStyle) {
+        val effects: GlassEffectScope.() -> Unit = remember(glassStyle, cornerRadius) {
             {
                 runtimeShaderEffect(
                     key = "GlazeChoiceChipShader",
@@ -436,6 +471,7 @@ fun GlazeChoiceChip(
                         style = glassStyle,
                         width = size.width,
                         height = size.height,
+                        radiusPx = cornerRadius.toPx().coerceAtMost(minOf(size.width, size.height) * 0.5f),
                     )
                 }
             }

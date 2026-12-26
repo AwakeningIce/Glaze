@@ -21,7 +21,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.button.FlatTextButton
-import com.haooz.nexioui.divider.HorizontalDivider
 import com.haooz.nexioui.overlaydialog.OverlayDialog
 import com.haooz.nexioui.overlaydialog.overlayDialogBackdrop
 import com.haooz.nexioui.text.NexioText
@@ -329,7 +328,6 @@ fun SessionEditDialog(
                     label = "专注心得",
                 )
 
-                HorizontalDivider()
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),

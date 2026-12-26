@@ -38,10 +38,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.anim.folmeSpring
-import com.haooz.nexioui.background.BgEffectBackground
+import com.snuff.glaze.ui.components.GlazeStaticAuroraBackground
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
-import com.haooz.nexioui.divider.HorizontalDivider
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.basic.Check
 import com.haooz.nexioui.icon.extended.GridView
@@ -175,8 +174,7 @@ fun OnboardingScreen(
                         mustRecord = null,
                     ),
             ) {
-                BgEffectBackground(
-                    dynamicBackground = false,
+                GlazeStaticAuroraBackground(
                     isFullSize = true,
                     isDark = isDark,
                     effectBackground = settings.useDynamicBg,
@@ -567,7 +565,6 @@ private fun OnboardingAppearancePage(
                     }
                 }
             }
-            HorizontalDivider()
             SwitchPreference(
                 checked = settings.useDynamicBg,
                 onCheckedChange = onToggleDynamicBg,
@@ -623,8 +620,7 @@ private fun OnboardingTimerPage(
             contentAlignment = Alignment.Center,
         ) {
             if (settings.timerBgMode == TimerBgMode.DYNAMIC) {
-                BgEffectBackground(
-                    dynamicBackground = false,
+                GlazeStaticAuroraBackground(
                     isFullSize = true,
                     isDark = isDark,
                     effectBackground = true,
@@ -648,6 +644,7 @@ private fun OnboardingTimerPage(
                 isDark = isDark,
                 showProgressRing = true,
                 compact = true,
+                diyConfig = settings.clockDiy,
             )
         }
 
@@ -668,7 +665,7 @@ private fun OnboardingTimerPage(
                             .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        ClockStyle.entries.forEach { style ->
+                        ClockStyle.presets.forEach { style ->
                             GlazeChoiceChip(
                                 label = style.label,
                                 selected = settings.clockStyle == style,
@@ -765,21 +762,18 @@ private fun OnboardingTodoPrefsPage(
                 title = "默认勾选「完成后次日不显示」",
                 summary = "仅作用于新建的普通待办",
             )
-            HorizontalDivider()
             SwitchPreference(
                 checked = settings.fixedSortOrder,
                 onCheckedChange = onToggleFixedSortOrder,
                 title = "固定排序",
                 summary = "已完成的待办不再自动移动至列表底部",
             )
-            HorizontalDivider()
             SwitchPreference(
                 checked = settings.hideStrikethrough,
                 onCheckedChange = onToggleHideStrikethrough,
                 title = "不在已完成待办上划横线",
                 summary = "仅以淡色区分完成状态",
             )
-            HorizontalDivider()
             SwitchPreference(
                 checked = settings.rememberCollectionExpand,
                 onCheckedChange = onToggleRememberExpand,

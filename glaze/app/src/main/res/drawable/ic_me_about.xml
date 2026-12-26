@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="96"
+    android:viewportHeight="96">
+    <!-- 明朗天蓝底色（对应参考图「问题反馈」） -->
+    <path
+        android:fillColor="#3388FF"
+        android:pathData="M0,0H96V96H0Z" />
+    <!-- 白色圆角对话方框（底部居中倒三角小尖角） -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M29,24H67C71.97,24 76,28.03 76,33V58C76,62.97 71.97,67 67,67H55.5L48,76L40.5,67H29C24.03,67 20,62.97 20,58V33C20,28.03 24.03,24 29,24Z" />
+    <!-- 中央清晰天蓝色问号 -->
+    <path
+        android:strokeColor="#3388FF"
+        android:strokeWidth="5.6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M40.5,40C40.5,35.6 43.9,32.5 48,32.5C52.4,32.5 55.6,35.4 55.6,39.4C55.6,43.2 52.8,45.1 50.1,46.7C48.6,47.6 48,48.8 48,50.8" />
+    <path
+        android:fillColor="#3388FF"
+        android:pathData="M48,55.2A3.4,3.4 0 1,0 48,62A3.4,3.4 0 1,0 48,55.2Z" />
+</vector>

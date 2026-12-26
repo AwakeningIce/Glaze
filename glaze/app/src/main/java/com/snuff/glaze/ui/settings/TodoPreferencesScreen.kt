@@ -20,7 +20,6 @@ import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.background.BgEffectBackground
 import com.snuff.glaze.ui.components.GlazeStaticAuroraBackground
 import com.haooz.nexioui.card.Card
-import com.haooz.nexioui.divider.HorizontalDivider
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.ChevronBackward
 import com.haooz.nexioui.iconbutton.IconButton
@@ -130,21 +129,18 @@ fun TodoPreferencesScreen(
                                     title = "默认勾选「完成后次日不显示」",
                                     summary = "仅作用于新建的普通待办",
                                 )
-                                HorizontalDivider()
                                 SwitchPreference(
                                     checked = settings.fixedSortOrder,
                                     onCheckedChange = onToggleFixedSortOrder,
                                     title = "固定排序",
                                     summary = "已完成的待办不再自动移动至列表底部",
                                 )
-                                HorizontalDivider()
                                 SwitchPreference(
                                     checked = settings.hideStrikethrough,
                                     onCheckedChange = onToggleHideStrikethrough,
                                     title = "不在已完成待办上划横线",
                                     summary = "仅以淡色区分完成状态",
                                 )
-                                HorizontalDivider()
                                 SwitchPreference(
                                     checked = settings.rememberCollectionExpand,
                                     onCheckedChange = onToggleRememberExpand,

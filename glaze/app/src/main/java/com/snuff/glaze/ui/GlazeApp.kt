@@ -5,7 +5,6 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -37,6 +36,8 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -52,6 +53,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,7 +76,6 @@ import com.haooz.nexioui.basiccomponent.BasicComponent
 import com.haooz.nexioui.bottombar.BottomBar
 import com.haooz.nexioui.bottombar.BottomBarItem
 import com.haooz.nexioui.card.Card
-import com.haooz.nexioui.divider.HorizontalDivider
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.basic.Close
 import com.haooz.nexioui.icon.extended.Add
@@ -168,6 +169,7 @@ import com.snuff.glaze.ui.todo.SortTodoScreen
 import com.snuff.glaze.ui.todo.TodoDetailScreen
 import com.snuff.glaze.ui.todo.TodoEditorSheet
 import com.snuff.glaze.ui.todo.TodoMainTabContent
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -273,7 +275,8 @@ fun GlazeApp(
     }
 
     val screenCornerRadii = remember(view) { readScreenCornerRadiiPx(view) }
-    val snackbarState = remember { GlazeSnackbarState() }
+    val appContext = context.applicationContext
+    val snackbarState = remember(appContext) { GlazeSnackbarState(appContext) }
 
     val navStack = remember { mutableStateListOf<GlazeRoute>() }
     var navDirection by remember { mutableStateOf(NavStackDirection.Push) }
@@ -314,7 +317,8 @@ fun GlazeApp(
             var timelineSegment by remember { mutableIntStateOf(0) }
             var timelineSelectedDate by remember { mutableStateOf(LocalDate.now()) }
             var timelineReverseOrder by remember { mutableStateOf(true) }
-            val shift = remember { Animatable(0f) }
+            val pagerState = rememberPagerState(initialPage = 0, pageCount = { 4 })
+            var tabSettleTick by remember { mutableIntStateOf(0) }
             val navState = remember { TabletNavState() }
 
             var showTodoSheet by remember { mutableStateOf(false) }
@@ -364,18 +368,64 @@ fun GlazeApp(
                 else -> meScrollBehavior
             }
 
-            LaunchedEffect(activeTab) {
-                if (activeTab !in mountedTabs) {
-                    mountedTabs.add(activeTab)
+            fun selectTab(index: Int) {
+                val target = index.coerceIn(0, 3)
+                if (target !in mountedTabs) {
+                    mountedTabs.add(target)
                 }
-                if (activeTab != 3 && (meSearchExpanded || meSearchQuery.isNotEmpty())) {
+                activeTab = target
+                if (target != 3 && (meSearchExpanded || meSearchQuery.isNotEmpty())) {
                     meSearchExpanded = false
                     meSearchQuery = ""
                 }
-                shift.animateTo(
-                    targetValue = activeTab.toFloat(),
-                    animationSpec = pageSpring,
-                )
+                scope.launch {
+                    if (pagerState.currentPage != target || pagerState.currentPageOffsetFraction != 0f) {
+                        pagerState.animateScrollToPage(
+                            page = target,
+                            animationSpec = pageSpring,
+                        )
+                    }
+                }
+            }
+
+            // 首屏稳定后错峰后台预热其余 3 个 Tab，避免首次滑页构造大树卡帧
+            LaunchedEffect(Unit) {
+                delay(550L)
+                for (tab in listOf(1, 3, 2)) {
+                    if (tab !in mountedTabs) {
+                        mountedTabs.add(tab)
+                    }
+                    delay(160L)
+                }
+            }
+
+            // 单向同步：仅在手势滑动落地（settledPage）时回写 activeTab，杜绝动画乒乓
+            LaunchedEffect(pagerState) {
+                snapshotFlow { pagerState.settledPage }
+                    .distinctUntilChanged()
+                    .collect { settled ->
+                        if (settled !in mountedTabs) {
+                            mountedTabs.add(settled)
+                        }
+                        if (activeTab != settled) {
+                            activeTab = settled
+                            if (settled != 3 && (meSearchExpanded || meSearchQuery.isNotEmpty())) {
+                                meSearchExpanded = false
+                                meSearchQuery = ""
+                            }
+                        }
+                    }
+            }
+
+            // 监听 HorizontalPager 滑动停稳瞬间，补录 1 帧玻璃采样
+            LaunchedEffect(pagerState) {
+                var wasScrolling = false
+                snapshotFlow { pagerState.isScrollInProgress }.collect { scrolling ->
+                    if (wasScrolling && !scrolling) {
+                        tabSettleTick++
+                    }
+                    wasScrolling = scrolling
+                }
             }
 
             // 「我的」页搜索框点击展开联动：平滑折叠大标题，搜索框随顶栏上移；收起时展开大标题
@@ -433,12 +483,6 @@ fun GlazeApp(
                 modifier = Modifier.fillMaxSize(),
                 containerColor = scheme.surface,
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                snackbarHost = {
-                    GlazeSnackbarHost(
-                        state = snackbarState,
-                        modifier = Modifier.padding(bottom = navBarBottom + 92.dp),
-                    )
-                },
             ) { scaffoldPadding ->
                 Box(
                     modifier = Modifier
@@ -580,6 +624,7 @@ fun GlazeApp(
                                 contentBottomPadding,
                                 startPadding,
                                 scrollSettleTick,
+                                tabSettleTick,
                                 activeTab,
                                 hasOverlayRoute,
                             ) {
@@ -610,9 +655,22 @@ fun GlazeApp(
                                     contentBottomPadding,
                                     startPadding,
                                     scrollSettleTick,
+                                    tabSettleTick,
                                     activeTab,
                                     hasOverlayRoute,
                                 )
+                            }
+                            val effectiveUseDynamicBg = settingsReady && settings.useDynamicBg
+                            var bgTransitionActive by remember { mutableStateOf(false) }
+                            LaunchedEffect(
+                                isDark,
+                                effectiveUseDynamicBg,
+                                settings.accentPresetId,
+                                settings.customAccentArgb,
+                            ) {
+                                bgTransitionActive = true
+                                kotlinx.coroutines.delay(680L)
+                                bgTransitionActive = false
                             }
                             val mainMustRecord = remember(
                                 todoListState,
@@ -634,7 +692,9 @@ fun GlazeApp(
                             ) {
                                 {
                                     !hasOverlayRoute && !showTimerOverlay && !showOnboarding && (
-                                        todoListState.isScrollInProgress ||
+                                        bgTransitionActive ||
+                                            pagerState.isScrollInProgress ||
+                                            todoListState.isScrollInProgress ||
                                             collectionListState.isScrollInProgress ||
                                             countdownListState.isScrollInProgress ||
                                             timelineListState.isScrollInProgress ||
@@ -651,12 +711,21 @@ fun GlazeApp(
                             }
 
                             // === 1. 录制层：光栅化缓存极光背景 + 4 页内容（静止零重录，滚动零 AGSL 着色器重算） ===
-                            val effectiveUseDynamicBg = settingsReady && settings.useDynamicBg
                             val meSearchBgBackdrop = rememberGlazeSampleBackdrop(recordScale = 0.25f)
-                            val staticBgRecordKey = remember(isDark, effectiveUseDynamicBg) {
-                                Pair(isDark, effectiveUseDynamicBg)
+                            val staticBgRecordKey = remember(
+                                isDark,
+                                effectiveUseDynamicBg,
+                                settings.accentPresetId,
+                                settings.customAccentArgb,
+                            ) {
+                                listOf(
+                                    isDark,
+                                    effectiveUseDynamicBg,
+                                    settings.accentPresetId,
+                                    settings.customAccentArgb,
+                                )
                             }
-                            val staticBgMustRecord = remember { { false } }
+                            val staticBgMustRecord = remember { { bgTransitionActive } }
                             Box(
                                 Modifier
                                     .fillMaxSize()
@@ -686,16 +755,14 @@ fun GlazeApp(
                                         LocalGlazeAuroraBackdrop provides if (effectiveUseDynamicBg) meSearchBgBackdrop else null,
                                     ) {
                                     BoxWithConstraints(Modifier.fillMaxSize().clipToBounds()) {
-                                        val pageWidthPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
-                                        Box(Modifier.fillMaxSize()) {
-                                            for (index in 0 until 4) {
-                                                if (index in mountedTabs) {
-                                                    key(index) {
-                                                    Box(
-                                                        Modifier
-                                                            .fillMaxSize()
-                                                            .offset { IntOffset(((index - shift.value) * pageWidthPx).roundToInt(), 0) },
-                                                    ) {
+                                        HorizontalPager(
+                                            state = pagerState,
+                                            beyondViewportPageCount = 3,
+                                            userScrollEnabled = !meSearchExpanded && !searchExpanded,
+                                            modifier = Modifier.fillMaxSize(),
+                                        ) { index ->
+                                            if (index in mountedTabs || index == pagerState.currentPage) {
+                                                Box(Modifier.fillMaxSize()) {
                                                         when (index) {
                                                             0 -> TodoMainTabContent(
                                                                 segmentIndex = todoSegment,
@@ -836,7 +903,7 @@ fun GlazeApp(
                                                                 },
                                                                 onJumpWeekOverview = {
                                                                     timelineSegment = 1
-                                                                    activeTab = 1
+                                                                    selectTab(1)
                                                                 },
                                                                 listState = statsListState,
                                                                 scrollBehavior = statsScrollBehavior,
@@ -859,9 +926,9 @@ fun GlazeApp(
                                                                 scrollBehavior = meScrollBehavior,
                                                             )
                                                         }
-                                                    }
                                                 }
-                                                }
+                                            } else {
+                                                Box(Modifier.fillMaxSize())
                                             }
                                         }
                                     }
@@ -870,16 +937,16 @@ fun GlazeApp(
                             }
 
                             // === 2. 渐进模糊 + 顶栏（待办/时间轴为 30.sp 固定大字号与右侧按钮对齐；统计/我的为可折叠大标题） ===
-                            val tabTitle = when (activeTab) {
-                                0 -> "Glaze"
-                                1 -> "时间轴"
-                                2 -> "统计"
-                                else -> "我的"
-                            }
                             val topBarMaterial = rememberTopBarMaterialState(currentScrollBehavior)
+                            val targetTopBlurHeight = statusBarTop + activeBarHeight + baseTopInset + activeExtraTop + if (activeTab < 2) 8.dp else 0.dp
+                            val animatedTopBlurHeight by animateDpAsState(
+                                targetValue = targetTopBlurHeight,
+                                animationSpec = tween(durationMillis = 180),
+                                label = "TopBlurHeight",
+                            )
                             ProgressiveBlurTopBar(
                                 backdrop = pageBackdrop,
-                                height = statusBarTop + activeBarHeight + baseTopInset + activeExtraTop + if (activeTab < 2) 8.dp else 0.dp,
+                                height = animatedTopBlurHeight,
                                 sampleTrack = navSampleTrack,
                                 modifier = Modifier
                                     .align(Alignment.TopCenter)
@@ -892,25 +959,26 @@ fun GlazeApp(
                                     .fillMaxWidth()
                                     .padding(top = baseTopInset),
                             ) {
-                                if (activeTab == 0 || activeTab == 1) {
-                                    val btnAlpha = topBarMaterial.alpha()
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top))
-                                            .height(CollapsibleTopAppBarDefaults.CollapsedHeight)
-                                            .padding(start = startPadding, end = endPadding),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                    ) {
-                                        NexioText(
-                                            text = tabTitle,
-                                            fontSize = 30.sp,
-                                            fontWeight = FontWeight.Normal,
-                                            color = scheme.onSurface,
-                                            maxLines = 1,
-                                        )
-                                        if (activeTab == 0) {
+                                // 按 Tab 彻底拆分顶栏分支：消除 Crossfade 同时挂载 104dp 大标题与 56dp 小标题造成分段栏瞬移闪现
+                                when (activeTab) {
+                                    0 -> {
+                                        val btnAlpha = topBarMaterial.alpha()
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top))
+                                                .height(CollapsibleTopAppBarDefaults.CollapsedHeight)
+                                                .padding(start = startPadding, end = endPadding),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                        ) {
+                                            NexioText(
+                                                text = "Glaze",
+                                                fontSize = 30.sp,
+                                                fontWeight = FontWeight.Normal,
+                                                color = scheme.onSurface,
+                                                maxLines = 1,
+                                            )
                                             Row(
                                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
@@ -972,69 +1040,13 @@ fun GlazeApp(
                                                     shadowAlpha = btnAlpha,
                                                 )
                                             }
-                                        } else {
-                                            Row(
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                            ) {
-                                                if (timelineSegment == 0) {
-                                                    IconButton(
-                                                        onClick = { timelineSelectedDate = LocalDate.now() },
-                                                        backdrop = pageBackdrop,
-                                                        icon = NexioIcons.Reset,
-                                                        contentDescription = "回到今日",
-                                                        backdropAlpha = btnAlpha,
-                                                        shadowAlpha = btnAlpha,
-                                                    )
-                                                    IconButton(
-                                                        onClick = { timelineReverseOrder = !timelineReverseOrder },
-                                                        backdrop = pageBackdrop,
-                                                        icon = NexioIcons.Sort,
-                                                        contentDescription = "切换正倒序",
-                                                        backdropAlpha = btnAlpha,
-                                                        shadowAlpha = btnAlpha,
-                                                    )
-                                                }
-                                                IconButton(
-                                                    onClick = { showManualSessionDialog = true },
-                                                    backdrop = pageBackdrop,
-                                                    icon = NexioIcons.Add,
-                                                    contentDescription = "补录专注",
-                                                    backdropAlpha = btnAlpha,
-                                                    shadowAlpha = btnAlpha,
-                                                )
-                                            }
                                         }
-                                    }
-                                } else {
-                                    // key(activeTab) 重建顶栏以重置 CollapsibleTopAppBar 内部 lastReportedHeight，
-                                    // 彻底解决切 Tab 后各 Tab scrollBehavior.currentHeightPx 卡死在 0f 的遮挡错位。
-                                    key(activeTab) {
-                                        CollapsibleTopAppBar(
-                                            title = tabTitle,
-                                            largeTitle = tabTitle,
-                                            showLargeTitle = activeHasLargeTitle,
-                                            titleStartAligned = wide,
-                                            titleModifier = if (wide && !navState.topBarMode) {
-                                                Modifier.padding(start = (startPadding - 16.dp).coerceAtLeast(0.dp))
-                                            } else {
-                                                Modifier
-                                            },
-                                            scrollBehavior = currentScrollBehavior,
-                                        )
-                                    }
-                                }
-
-                                // 「我的」页 SearchBar 已随列表首项滚动（N1 修复）；展开态搜索栏由全屏覆盖层承载
-
-                                if (activeTab == 0 || activeTab == 1) {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(start = startPadding, end = endPadding, top = 4.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        if (activeTab == 0) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(start = startPadding, end = endPadding, top = 4.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
                                             SegmentedControl(
                                                 options = listOf("待办", "待办集", "倒数日"),
                                                 selectedIndex = todoSegment,
@@ -1077,7 +1089,6 @@ fun GlazeApp(
                                                     insideMargin = DpSize(0.dp, 0.dp),
                                                     modifier = Modifier.fillMaxWidth(),
                                                 ) {
-                                                    // 结果直接放入 SearchBar content 槽（AGENT.md §7.5）
                                                     if (searchQuery.isNotBlank()) {
                                                         Card(
                                                             modifier = Modifier
@@ -1100,7 +1111,6 @@ fun GlazeApp(
                                                                 }
                                                             } else {
                                                                 searchMatches.forEachIndexed { idx, item ->
-                                                                    if (idx > 0) HorizontalDivider()
                                                                     BasicComponent(
                                                                         title = item.title,
                                                                         summary = item.note.ifBlank { item.type.label },
@@ -1115,13 +1125,104 @@ fun GlazeApp(
                                                     }
                                                 }
                                             }
-                                        } else {
+                                        }
+                                    }
+
+                                    1 -> {
+                                        val btnAlpha = topBarMaterial.alpha()
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top))
+                                                .height(CollapsibleTopAppBarDefaults.CollapsedHeight)
+                                                .padding(start = startPadding, end = endPadding),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                        ) {
+                                            NexioText(
+                                                text = "时间轴",
+                                                fontSize = 30.sp,
+                                                fontWeight = FontWeight.Normal,
+                                                color = scheme.onSurface,
+                                                maxLines = 1,
+                                            )
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                if (timelineSegment == 0) {
+                                                    IconButton(
+                                                        onClick = { timelineSelectedDate = LocalDate.now() },
+                                                        backdrop = pageBackdrop,
+                                                        icon = NexioIcons.Reset,
+                                                        contentDescription = "回到今日",
+                                                        backdropAlpha = btnAlpha,
+                                                        shadowAlpha = btnAlpha,
+                                                    )
+                                                    IconButton(
+                                                        onClick = { timelineReverseOrder = !timelineReverseOrder },
+                                                        backdrop = pageBackdrop,
+                                                        icon = NexioIcons.Sort,
+                                                        contentDescription = "切换正倒序",
+                                                        backdropAlpha = btnAlpha,
+                                                        shadowAlpha = btnAlpha,
+                                                    )
+                                                }
+                                                IconButton(
+                                                    onClick = { showManualSessionDialog = true },
+                                                    backdrop = pageBackdrop,
+                                                    icon = NexioIcons.Add,
+                                                    contentDescription = "补录专注",
+                                                    backdropAlpha = btnAlpha,
+                                                    shadowAlpha = btnAlpha,
+                                                )
+                                            }
+                                        }
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(start = startPadding, end = endPadding, top = 4.dp),
+                                        ) {
                                             SegmentedControl(
                                                 options = listOf("时间轴", "周纵览"),
                                                 selectedIndex = timelineSegment,
                                                 onSelect = { timelineSegment = it },
                                                 backdrop = pageBackdrop,
                                                 modifier = Modifier.fillMaxWidth(),
+                                            )
+                                        }
+                                    }
+
+                                    2 -> {
+                                        key(2) {
+                                            CollapsibleTopAppBar(
+                                                title = "统计",
+                                                largeTitle = "统计",
+                                                showLargeTitle = !wide,
+                                                titleStartAligned = wide,
+                                                titleModifier = if (wide && !navState.topBarMode) {
+                                                    Modifier.padding(start = (startPadding - 16.dp).coerceAtLeast(0.dp))
+                                                } else {
+                                                    Modifier
+                                                },
+                                                scrollBehavior = statsScrollBehavior,
+                                            )
+                                        }
+                                    }
+
+                                    else -> {
+                                        key(3) {
+                                            CollapsibleTopAppBar(
+                                                title = "我的",
+                                                largeTitle = "我的",
+                                                showLargeTitle = !wide,
+                                                titleStartAligned = wide,
+                                                titleModifier = if (wide && !navState.topBarMode) {
+                                                    Modifier.padding(start = (startPadding - 16.dp).coerceAtLeast(0.dp))
+                                                } else {
+                                                    Modifier
+                                                },
+                                                scrollBehavior = meScrollBehavior,
                                             )
                                         }
                                     }
@@ -1152,7 +1253,7 @@ fun GlazeApp(
                                 TabletNavigation(
                                     items = tabletItems,
                                     selectedIndex = activeTab,
-                                    onSelect = { activeTab = it },
+                                    onSelect = { selectTab(it) },
                                     backdrop = pageBackdrop,
                                     state = navState,
                                     screenCornerRadiusPx = screenCornerRadii.maxRadius,
@@ -1164,7 +1265,7 @@ fun GlazeApp(
                                 BottomBar(
                                     items = bottomItems,
                                     selectedIndex = activeTab,
-                                    onSelect = { activeTab = it },
+                                    onSelect = { selectTab(it) },
                                     backdrop = pageBackdrop,
                                     height = 62.dp,
                                     tabWidthFraction = 0.221f,
@@ -1393,6 +1494,7 @@ fun GlazeApp(
                                 val styles = ClockStyle.entries
                                 val next = styles[(styles.indexOf(settings.clockStyle) + 1) % styles.size]
                                 scope.launch { container.preferences.setClockStyle(next) }
+                                snackbarState.show("时钟风格：${next.label}")
                             },
                             onSaveReflection = { sid, text ->
                                 scope.launch { container.repository.updateSessionReflection(sid, text) }

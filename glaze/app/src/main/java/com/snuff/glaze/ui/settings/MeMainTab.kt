@@ -37,7 +37,6 @@ import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.arrowpreference.ArrowPreference
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.card.PressFeedbackType
-import com.haooz.nexioui.divider.HorizontalDivider
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.basic.Close
 import com.haooz.nexioui.searchbar.InputField
@@ -316,7 +315,6 @@ fun MeMainTab(
                             insideMargin = PaddingValues(vertical = 2.dp),
                         ) {
                             searchHits.forEachIndexed { idx, entry ->
-                                if (idx > 0) HorizontalDivider()
                                 MeSettingCategoryRow(
                                     entry = entry,
                                     onClick = {
@@ -425,8 +423,8 @@ fun MeSettingCategoryRow(
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
-                    .size(30.dp)
-                    .clip(ContinuousRoundedRectangle(8.dp)),
+                    .size(32.dp)
+                    .clip(ContinuousRoundedRectangle(9.dp)),
             )
         },
         endActions = {

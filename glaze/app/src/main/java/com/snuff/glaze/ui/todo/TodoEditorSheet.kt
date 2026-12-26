@@ -36,7 +36,6 @@ import com.haooz.nexioui.cardexpand.CardExpand
 import com.haooz.nexioui.cardexpand.cardContentSize
 import com.haooz.nexioui.daterangecalendar.CalendarMode
 import com.haooz.nexioui.daterangecalendar.DateRangeCalendar
-import com.haooz.nexioui.divider.HorizontalDivider
 import com.haooz.nexioui.dropdown.DropdownEntry
 import com.haooz.nexioui.dropdown.DropdownItem
 import com.haooz.nexioui.dropdown.OptionDropdownMenu
@@ -335,7 +334,6 @@ fun TodoEditorSheet(
                             liquidGlassBackdrop = sheetBackdrop,
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        HorizontalDivider()
                     }
                     OptionDropdownMenu(
                         title = "计时方式",
@@ -352,7 +350,6 @@ fun TodoEditorSheet(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     if (collections.isNotEmpty()) {
-                        HorizontalDivider()
                         OptionDropdownMenu(
                             title = "所属待办集",
                             entry = DropdownEntry(
@@ -479,7 +476,6 @@ fun TodoEditorSheet(
                                 }
                             }
                         }
-                        HorizontalDivider()
                         OptionDropdownMenu(
                             title = "计量单位",
                             entry = DropdownEntry(
@@ -494,7 +490,6 @@ fun TodoEditorSheet(
                             liquidGlassBackdrop = sheetBackdrop,
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        HorizontalDivider()
                         ArrowPreference(
                             title = "截止日期",
                             endActions = {
@@ -555,7 +550,6 @@ fun TodoEditorSheet(
                             liquidGlassBackdrop = sheetBackdrop,
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        HorizontalDivider()
                         OptionDropdownMenu(
                             title = "计量单位",
                             entry = DropdownEntry(
@@ -570,7 +564,6 @@ fun TodoEditorSheet(
                             liquidGlassBackdrop = sheetBackdrop,
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        HorizontalDivider()
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -612,7 +605,6 @@ fun TodoEditorSheet(
                         title = "置顶到列表顶部",
                     )
                     if (type == TodoType.NORMAL) {
-                        HorizontalDivider()
                         SwitchPreference(
                             checked = hideNextDay,
                             onCheckedChange = { hideNextDay = it },

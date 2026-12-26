@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="96"
+    android:viewportHeight="96">
+    <!-- 琥珀明黄底色（对应参考图「显示与亮度」） -->
+    <path
+        android:fillColor="#FFB300"
+        android:pathData="M0,0H96V96H0Z" />
+    <!-- 居中白色圆盘太阳 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M48,34A14,14 0 1,0 48,62A14,14 0 1,0 48,34Z" />
+    <!-- 外围 8 道均布圆头短射线 -->
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="5.5"
+        android:strokeLineCap="round"
+        android:pathData="M48,19V25.5M48,70.5V77M19,48H25.5M70.5,48H77M27.5,27.5L32.1,32.1M63.9,63.9L68.5,68.5M68.5,27.5L63.9,32.1M32.1,63.9L27.5,68.5" />
+</vector>

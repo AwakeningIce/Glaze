@@ -30,7 +30,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
-import com.haooz.nexioui.divider.HorizontalDivider
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.scrollhaptic.scrollEndHaptic
 import com.haooz.nexioui.smalltitle.SmallTitle
@@ -389,7 +388,7 @@ fun StatsMainTab(
                         minMinute = 5 * 60,
                         maxMinute = 11 * 60,
                     )
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
+                    Spacer(Modifier.height(14.dp))
                     SleepWakeTrendChart(
                         title = "睡眠时间",
                         points = sleepPoints,

@@ -49,7 +49,6 @@ import com.haooz.nexioui.button.ButtonDefaults
 import com.haooz.nexioui.button.FlatIconButton
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
-import com.haooz.nexioui.divider.HorizontalDivider
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.ChevronBackward
 import com.haooz.nexioui.icon.extended.Delete
@@ -339,16 +338,12 @@ fun TodoDetailScreen(
                                 insideMargin = PaddingValues(0.dp),
                             ) {
                                 DetailAttrRow("所属待办集", collectionName)
-                                HorizontalDivider()
                                 DetailAttrRow(
                                     "单次时长",
                                     if (todo.timerMode == TimerMode.COUNTDOWN) "${todo.durationMinutes} 分钟" else todo.timerMode.label,
                                 )
-                                HorizontalDivider()
                                 DetailAttrRow("休息时长", "短休 ${todo.shortBreakMinutes} 分钟 · 长休 ${todo.longBreakMinutes} 分钟")
-                                HorizontalDivider()
                                 DetailAttrRow("预期循环", "${todo.cycleCount} 次")
-                                HorizontalDivider()
                                 DetailAttrRow("当前状态", if (todo.completed) "已完成" else "进行中")
                             }
                         }
@@ -394,10 +389,8 @@ fun TodoDetailScreen(
                                                 }
                                             },
                                         )
-                                        if (idx != reminders.lastIndex) HorizontalDivider()
                                     }
                                 }
-                                HorizontalDivider()
                                 Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                                     FlatTextButton(
                                         text = "添加定时提醒",
@@ -442,17 +435,14 @@ fun TodoDetailScreen(
                                         title = if (todo.completed) "标为未完成" else "标为已完成",
                                         onClick = onToggleComplete,
                                     )
-                                    HorizontalDivider()
                                     ArrowPreference(
                                         title = if (todo.pinned) "取消置顶" else "置顶待办",
                                         onClick = onTogglePin,
                                     )
-                                    HorizontalDivider()
                                     ArrowPreference(
                                         title = "合并到其他待办",
                                         onClick = onOpenMerge,
                                     )
-                                    HorizontalDivider()
                                     BasicComponent(
                                         title = "删除待办",
                                         onClick = { showDeleteConfirm = true },

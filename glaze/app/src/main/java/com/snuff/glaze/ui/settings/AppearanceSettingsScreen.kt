@@ -44,7 +44,6 @@ import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.cardexpand.CardExpand
 import com.haooz.nexioui.cardexpand.cardContentSize
 import com.haooz.nexioui.colorpalette.ColorPalette
-import com.haooz.nexioui.divider.HorizontalDivider
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.basic.Check
 import com.haooz.nexioui.icon.extended.ChevronBackward
@@ -157,8 +156,15 @@ fun AppearanceSettingsScreen(
             settleTick,
         )
     }
+    var bgTransitionActive by remember { mutableStateOf(false) }
+    LaunchedEffect(isDark, settings.useDynamicBg, settings.accentPresetId, settings.customAccentArgb) {
+        bgTransitionActive = true
+        kotlinx.coroutines.delay(680L)
+        bgTransitionActive = false
+    }
+    val bgMustRecord = remember { { bgTransitionActive } }
     val pageMustRecord = remember(listState, scrollBehavior) {
-        { listState.isScrollInProgress || scrollBehavior.edge.overScrollPx != 0f }
+        { bgTransitionActive || listState.isScrollInProgress || scrollBehavior.edge.overScrollPx != 0f }
     }
 
     Scaffold(
@@ -174,7 +180,7 @@ fun AppearanceSettingsScreen(
                     .layerBackdrop(
                         backdrop = bgBackdrop,
                         recordKey = bgRecordKey,
-                        mustRecord = null,
+                        mustRecord = bgMustRecord,
                     ),
             ) {
                 GlazeStaticAuroraBackground(
@@ -383,7 +389,6 @@ fun AppearanceSettingsScreen(
                                         }
                                     }
                                 }
-                                HorizontalDivider()
                                 ArrowPreference(
                                     title = "自定义取色器",
                                     endActions = {

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="96"
+    android:viewportHeight="96">
+    <!-- 暖红底色（对应参考图「通知与状态栏」） -->
+    <path
+        android:fillColor="#FF463B"
+        android:pathData="M0,0H96V96H0Z" />
+    <!-- 白色圆角方框 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M34,25H62C67.52,25 72,29.48 72,35V62C72,67.52 67.52,72 62,72H34C28.48,72 24,67.52 24,62V35C24,29.48 28.48,25 34,25Z" />
+    <!-- 右上角红环切角与白色小圆点角标 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:strokeColor="#FF463B"
+        android:strokeWidth="6"
+        android:pathData="M67,18A11,11 0 1,0 67,40A11,11 0 1,0 67,18Z" />
+</vector>

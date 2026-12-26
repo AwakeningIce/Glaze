@@ -39,7 +39,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
-import com.haooz.nexioui.divider.HorizontalDivider
 import com.haooz.nexioui.pressfeedback.SinkFeedback
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.scrollhaptic.scrollEndHaptic
@@ -390,7 +389,6 @@ fun WeekOverviewSection(
                                 modifier = Modifier.width(54.dp),
                             )
                         }
-                        if (idx < 6) HorizontalDivider()
                     }
                 }
             }

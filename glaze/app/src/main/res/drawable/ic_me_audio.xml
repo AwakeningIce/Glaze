@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="96"
+    android:viewportHeight="96">
+    <!-- 鲜红底色（对应参考图「声音与触感」） -->
+    <path
+        android:fillColor="#FF4338"
+        android:pathData="M0,0H96V96H0Z" />
+    <!-- 居中饱满白色喇叭体 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M24,38H34.5L51.2,24.8C53.5,23 57,24.6 57,27.6V68.4C57,71.4 53.5,73 51.2,71.2L34.5,58H24C21.24,58 19,55.76 19,53V43C19,40.24 21.24,38 24,38Z" />
+    <!-- 内层圆头声波弧 -->
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="5"
+        android:strokeLineCap="round"
+        android:pathData="M64.5,38.5C68.2,43.8 68.2,52.2 64.5,57.5" />
+    <!-- 外层圆头声波弧 -->
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="5"
+        android:strokeLineCap="round"
+        android:pathData="M72.5,31C79.2,40.6 79.2,55.4 72.5,65" />
+</vector>

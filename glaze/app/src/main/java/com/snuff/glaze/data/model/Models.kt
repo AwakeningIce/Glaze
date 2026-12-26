@@ -66,10 +66,228 @@ enum class AppMaterialLevel(val label: String, val desc: String) {
 
 @Serializable
 enum class ClockStyle(val label: String) {
-    MODERN("现代数字"),
-    FLIP("翻页时钟"),
-    DIAL("极简表盘"),
-    DIGITAL("电子数码管"),
+    MODERN("柔光光环"),
+    FLIP("液态翻页"),
+    DIAL("琉璃表盘"),
+    DIGITAL("烟熏辉光"),
+    ORBIT("星轨日晷"),
+    TYPO("海报大字"),
+    CAPSULE("液态胶囊"),
+    STACKED("双行堆叠"),
+    DOT_MATRIX("点阵像素"),
+    GLASS_PILL("分体晶块"),
+    CUSTOM("自由 DIY"),
+    ;
+
+    companion object {
+        val presets: List<ClockStyle> = entries.filter { it != CUSTOM }
+    }
+}
+
+/** 自由 DIY 时钟 — 底层玻璃容器模块。 */
+@Serializable
+enum class ClockFrameModule(val label: String) {
+    NONE("无底托"),
+    GLASS_CIRCLE("玻璃圆盘"),
+    GLASS_CARD("玻璃方卡"),
+    GLASS_CAPSULE("液态胶囊"),
+    SPLIT_TILES("分体晶块"),
+    SMOKED_PANEL("烟熏暗玻"),
+}
+
+/** 自由 DIY 时钟 — 数字排版模块。 */
+@Serializable
+enum class ClockLayoutModule(val label: String) {
+    INLINE("经典横排"),
+    STACKED("双行堆叠"),
+    HERO_SEC("巨分小秒"),
+    FLIP_CARDS("翻页双卡"),
+    DOT_MATRIX("点阵像素"),
+    SEVEN_SEG("辉光七段"),
+}
+
+/** 自由 DIY 时钟 — 进度指示模块。 */
+@Serializable
+enum class ClockProgressModule(val label: String) {
+    NONE("纯净无环"),
+    HALO_RING("柔光圆环"),
+    ORBIT_STAR("双轨星环"),
+    DIAL_TICKS("精密表圈"),
+    FLUID_FILL("液态水位"),
+    SLIM_BAR("底部流光"),
+}
+
+/** 自由 DIY 时钟 — 字体气质模块。 */
+@Serializable
+enum class ClockFontModule(val label: String) {
+    MODERN_SANS("现代无衬"),
+    LIGHT_ELEGANT("纤细优雅"),
+    MONO_TECH("精密等宽"),
+    EDITORIAL_SERIF("杂志衬线"),
+    BOLD_POSTER("海报重黑"),
+}
+
+/** 自由 DIY 时钟 — 色彩光泽模块。 */
+@Serializable
+enum class ClockColorModule(val label: String) {
+    AUTO_INK("通透墨色"),
+    ACCENT_GRADIENT("主题流光"),
+    DUOTONE("分墨秒彩"),
+    GLASS_FROST("冰晶透白"),
+    NEON_GLOW("霓虹辉光"),
+}
+
+/** 自由 DIY 时钟完整组合配置（6 大模块维度 + 比例与辅助显示）。 */
+@Serializable
+data class ClockDiyConfig(
+    val frame: ClockFrameModule = ClockFrameModule.GLASS_CIRCLE,
+    val layout: ClockLayoutModule = ClockLayoutModule.INLINE,
+    val progress: ClockProgressModule = ClockProgressModule.HALO_RING,
+    val font: ClockFontModule = ClockFontModule.MONO_TECH,
+    val color: ClockColorModule = ClockColorModule.AUTO_INK,
+    val scale: Float = 1.0f,
+    val showPercent: Boolean = true,
+    val colonPulse: Boolean = true,
+) {
+    companion object {
+        /** 将精选预设映射为最接近的 DIY 积木组合，便于在预设基础上二次微调。 */
+        fun fromPreset(style: ClockStyle): ClockDiyConfig = when (style) {
+            ClockStyle.MODERN -> ClockDiyConfig(
+                frame = ClockFrameModule.GLASS_CIRCLE,
+                layout = ClockLayoutModule.INLINE,
+                progress = ClockProgressModule.HALO_RING,
+                font = ClockFontModule.MONO_TECH,
+                color = ClockColorModule.AUTO_INK,
+                showPercent = true,
+            )
+            ClockStyle.FLIP -> ClockDiyConfig(
+                frame = ClockFrameModule.NONE,
+                layout = ClockLayoutModule.FLIP_CARDS,
+                progress = ClockProgressModule.SLIM_BAR,
+                font = ClockFontModule.MODERN_SANS,
+                color = ClockColorModule.AUTO_INK,
+                showPercent = false,
+            )
+            ClockStyle.DIAL -> ClockDiyConfig(
+                frame = ClockFrameModule.GLASS_CIRCLE,
+                layout = ClockLayoutModule.INLINE,
+                progress = ClockProgressModule.DIAL_TICKS,
+                font = ClockFontModule.LIGHT_ELEGANT,
+                color = ClockColorModule.DUOTONE,
+                showPercent = false,
+            )
+            ClockStyle.DIGITAL -> ClockDiyConfig(
+                frame = ClockFrameModule.SMOKED_PANEL,
+                layout = ClockLayoutModule.SEVEN_SEG,
+                progress = ClockProgressModule.NONE,
+                font = ClockFontModule.MONO_TECH,
+                color = ClockColorModule.NEON_GLOW,
+                showPercent = false,
+            )
+            ClockStyle.ORBIT -> ClockDiyConfig(
+                frame = ClockFrameModule.GLASS_CIRCLE,
+                layout = ClockLayoutModule.INLINE,
+                progress = ClockProgressModule.ORBIT_STAR,
+                font = ClockFontModule.LIGHT_ELEGANT,
+                color = ClockColorModule.AUTO_INK,
+                showPercent = true,
+            )
+            ClockStyle.TYPO -> ClockDiyConfig(
+                frame = ClockFrameModule.NONE,
+                layout = ClockLayoutModule.HERO_SEC,
+                progress = ClockProgressModule.SLIM_BAR,
+                font = ClockFontModule.BOLD_POSTER,
+                color = ClockColorModule.DUOTONE,
+                showPercent = false,
+            )
+            ClockStyle.CAPSULE -> ClockDiyConfig(
+                frame = ClockFrameModule.GLASS_CAPSULE,
+                layout = ClockLayoutModule.INLINE,
+                progress = ClockProgressModule.FLUID_FILL,
+                font = ClockFontModule.MODERN_SANS,
+                color = ClockColorModule.AUTO_INK,
+                showPercent = true,
+            )
+            ClockStyle.STACKED -> ClockDiyConfig(
+                frame = ClockFrameModule.GLASS_CARD,
+                layout = ClockLayoutModule.STACKED,
+                progress = ClockProgressModule.SLIM_BAR,
+                font = ClockFontModule.EDITORIAL_SERIF,
+                color = ClockColorModule.ACCENT_GRADIENT,
+                showPercent = true,
+            )
+            ClockStyle.DOT_MATRIX -> ClockDiyConfig(
+                frame = ClockFrameModule.SMOKED_PANEL,
+                layout = ClockLayoutModule.DOT_MATRIX,
+                progress = ClockProgressModule.SLIM_BAR,
+                font = ClockFontModule.MONO_TECH,
+                color = ClockColorModule.NEON_GLOW,
+                showPercent = false,
+            )
+            ClockStyle.GLASS_PILL -> ClockDiyConfig(
+                frame = ClockFrameModule.SPLIT_TILES,
+                layout = ClockLayoutModule.INLINE,
+                progress = ClockProgressModule.SLIM_BAR,
+                font = ClockFontModule.MODERN_SANS,
+                color = ClockColorModule.AUTO_INK,
+                showPercent = true,
+            )
+            ClockStyle.CUSTOM -> ClockDiyConfig()
+        }
+
+        /** 生成一组和谐有审美的随机 DIY 灵感组合（避免冲突搭配）。 */
+        fun random(): ClockDiyConfig {
+            val frame = ClockFrameModule.entries.random()
+            val layouts = when (frame) {
+                ClockFrameModule.SPLIT_TILES -> listOf(ClockLayoutModule.INLINE)
+                ClockFrameModule.GLASS_CIRCLE -> listOf(
+                    ClockLayoutModule.INLINE,
+                    ClockLayoutModule.STACKED,
+                    ClockLayoutModule.HERO_SEC,
+                )
+                ClockFrameModule.SMOKED_PANEL -> listOf(
+                    ClockLayoutModule.SEVEN_SEG,
+                    ClockLayoutModule.DOT_MATRIX,
+                    ClockLayoutModule.INLINE,
+                )
+                else -> ClockLayoutModule.entries
+            }
+            val layout = layouts.random()
+            val progresses = when {
+                frame == ClockFrameModule.GLASS_CIRCLE -> listOf(
+                    ClockProgressModule.HALO_RING,
+                    ClockProgressModule.ORBIT_STAR,
+                    ClockProgressModule.DIAL_TICKS,
+                    ClockProgressModule.FLUID_FILL,
+                )
+                frame == ClockFrameModule.GLASS_CAPSULE -> listOf(
+                    ClockProgressModule.FLUID_FILL,
+                    ClockProgressModule.SLIM_BAR,
+                    ClockProgressModule.NONE,
+                )
+                frame == ClockFrameModule.SPLIT_TILES -> listOf(
+                    ClockProgressModule.SLIM_BAR,
+                    ClockProgressModule.NONE,
+                )
+                else -> ClockProgressModule.entries
+            }
+            val colorPool = if (frame == ClockFrameModule.SMOKED_PANEL) {
+                listOf(ClockColorModule.NEON_GLOW, ClockColorModule.GLASS_FROST, ClockColorModule.ACCENT_GRADIENT)
+            } else {
+                ClockColorModule.entries
+            }
+            return ClockDiyConfig(
+                frame = frame,
+                layout = layout,
+                progress = progresses.random(),
+                font = ClockFontModule.entries.random(),
+                color = colorPool.random(),
+                scale = listOf(0.95f, 1.0f, 1.05f, 1.1f).random(),
+                showPercent = listOf(true, false).random(),
+                colonPulse = true,
+            )
+        }
+    }
 }
 
 /** 待办集（支持顺序连续执行与展开状态记忆）。 */

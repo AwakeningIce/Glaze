@@ -22,7 +22,6 @@ import com.haooz.nexioui.button.Button
 import com.haooz.nexioui.button.ButtonDefaults
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.cardexpand.CardExpand
-import com.haooz.nexioui.divider.HorizontalDivider
 import com.haooz.nexioui.overlaydialog.OverlayDialog
 import com.haooz.nexioui.overlaydialog.overlayDialogBackdrop
 import com.haooz.nexioui.text.NexioText
@@ -84,7 +83,6 @@ fun QuickClockOnDialog(
                 earlyText = "早起",
                 lateText = "晚起",
             )
-            HorizontalDivider()
             ClockOnStatusRow(
                 label = "今日睡眠",
                 record = todaySleep,
@@ -124,7 +122,6 @@ fun QuickClockOnDialog(
                     modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    HorizontalDivider()
                     NexioText("早起目标时间", style = NexioTheme.textStyles.footnote1, color = scheme.onSurfaceVariantSummary)
                     GlazeTimeWheelPicker(
                         hour = (wakeThresholdMinutes / 60).coerceIn(4, 12),

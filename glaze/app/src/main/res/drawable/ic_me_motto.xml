@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="96"
+    android:viewportHeight="96">
+    <!-- 高级灰蓝底色（对应参考图「更多设置」） -->
+    <path
+        android:fillColor="#8A95A5"
+        android:pathData="M0,0H96V96H0Z" />
+    <!-- 居中白色正圆气泡 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M48,21A27,27 0 1,0 48,75A27,27 0 1,0 48,21Z" />
+    <!-- 水平排列的三个灰蓝小圆点 -->
+    <path
+        android:fillColor="#8A95A5"
+        android:pathData="M36,44.2A3.8,3.8 0 1,0 36,51.8A3.8,3.8 0 1,0 36,44.2Z" />
+    <path
+        android:fillColor="#8A95A5"
+        android:pathData="M48,44.2A3.8,3.8 0 1,0 48,51.8A3.8,3.8 0 1,0 48,44.2Z" />
+    <path
+        android:fillColor="#8A95A5"
+        android:pathData="M60,44.2A3.8,3.8 0 1,0 60,51.8A3.8,3.8 0 1,0 60,44.2Z" />
+</vector>

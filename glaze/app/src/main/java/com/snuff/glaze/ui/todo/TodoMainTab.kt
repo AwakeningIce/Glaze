@@ -48,7 +48,6 @@ import com.haooz.nexioui.card.PressFeedbackType
 import com.haooz.nexioui.cardexpand.CardExpand
 import com.haooz.nexioui.cardexpand.cardContentSize
 import com.haooz.nexioui.checkbox.Checkbox
-import com.haooz.nexioui.divider.HorizontalDivider
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.basic.Check
 import com.haooz.nexioui.icon.extended.Add
@@ -649,7 +648,6 @@ private fun CollectionListSection(
                                 .padding(top = 12.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            HorizontalDivider()
                             if (children.isEmpty()) {
                                 NexioText(
                                     text = "暂无子待办，点击右上角 + 添加",
@@ -673,7 +671,6 @@ private fun CollectionListSection(
                                             )
                                         },
                                     )
-                                    if (idx != children.lastIndex) HorizontalDivider()
                                 }
                             }
                             Row(
@@ -794,7 +791,6 @@ private fun FutureCountdownSection(
                     }
 
                     Spacer(Modifier.height(10.dp))
-                    HorizontalDivider()
                     Spacer(Modifier.height(8.dp))
 
                     Row(

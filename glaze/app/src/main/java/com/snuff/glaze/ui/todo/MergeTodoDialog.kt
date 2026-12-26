@@ -20,7 +20,6 @@ import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.checkboxpreference.CheckboxLocation
 import com.haooz.nexioui.checkboxpreference.CheckboxPreference
-import com.haooz.nexioui.divider.HorizontalDivider
 import com.haooz.nexioui.overlaydialog.OverlayDialog
 import com.haooz.nexioui.overlaydialog.overlayDialogBackdrop
 import com.haooz.nexioui.text.NexioText
@@ -97,7 +96,6 @@ fun MergeTodoDialog(
                                 },
                                 checkboxLocation = CheckboxLocation.End,
                             )
-                            if (idx != candidates.lastIndex) HorizontalDivider()
                         }
                     }
                     TextField(

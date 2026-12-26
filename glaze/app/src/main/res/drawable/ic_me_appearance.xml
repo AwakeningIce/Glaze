@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="96"
+    android:viewportHeight="96">
+    <!-- 紫罗兰底色（对应参考图「系统个性化」） -->
+    <path
+        android:fillColor="#7B61FF"
+        android:pathData="M0,0H96V96H0Z" />
+    <!-- 饱满白色漆刷：刷头圆角矩形 + 颈部收腰 + 圆润手柄 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M29,22C25.13,22 22,25.13 22,29V42C22,47.52 26.48,52 32,52H41V67C41,70.87 44.13,74 48,74C51.87,74 55,70.87 55,67V52H64C69.52,52 74,47.52 74,42V29C74,25.13 70.87,22 67,22H29Z" />
+    <!-- 刷头微弧装饰槽 -->
+    <path
+        android:fillColor="#7B61FF"
+        android:fillAlpha="0.22"
+        android:pathData="M22,39H74V42C74,42.5 73.96,43 73.88,43.5H22.12C22.04,43 22,42.5 22,42V39Z" />
+</vector>

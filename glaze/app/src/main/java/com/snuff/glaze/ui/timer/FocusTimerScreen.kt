@@ -7,7 +7,11 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.Settings
 import android.view.WindowManager
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateIntOffsetAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -24,12 +28,16 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -53,10 +61,18 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.anim.folmeSpring
-import com.haooz.nexioui.background.BgEffectBackground
+import com.snuff.glaze.ui.components.GlazeStaticAuroraBackground
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.icon.NexioIcons
@@ -127,6 +143,7 @@ fun FocusTimerScreen(
     val timerState by timerStateFlow.collectAsState()
     val context = LocalContext.current
     val activity = context as? Activity
+    val hostView = LocalView.current
     val scheme = NexioTheme.colorScheme
     val semantics = glazeSemanticColors()
     val isDark = NexioTheme.isDark
@@ -160,6 +177,28 @@ fun FocusTimerScreen(
         }
     }
 
+    // 沉浸模式隐藏系统状态栏与导航条，退出或离开页面时立即恢复
+    DisposableEffect(immersed, activity, hostView) {
+        val window = activity?.window
+        val controller = window?.let { WindowCompat.getInsetsController(it, hostView) }
+        controller?.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        if (immersed) {
+            controller?.hide(
+                WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.navigationBars(),
+            )
+        } else {
+            controller?.show(
+                WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.navigationBars(),
+            )
+        }
+        onDispose {
+            controller?.show(
+                WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.navigationBars(),
+            )
+        }
+    }
+
     // 3 秒无操作自动全黑沉浸
     LaunchedEffect(settings.autoImmerseEnabled, lastTouchAt, timerState.phase) {
         if (!settings.autoImmerseEnabled || timerState.phase != TimerPhase.FOCUSING) {
@@ -171,24 +210,42 @@ fun FocusTimerScreen(
         immersed = true
     }
 
-    // 每 35 秒防烧屏平滑微移
+    // 8 点安全防烧屏平滑微移（沉浸模式范围更大且 25s 移一格；标题与时钟整体受保护）
     LaunchedEffect(settings.oledShiftEnabled, immersed, timerState.phase) {
-        if (!settings.oledShiftEnabled || timerState.phase != TimerPhase.FOCUSING) {
+        if ((!settings.oledShiftEnabled && !immersed) || timerState.phase != TimerPhase.FOCUSING) {
             oledShiftStep = 0
             return@LaunchedEffect
         }
+        val intervalMs = if (immersed) 25_000L else 35_000L
         while (true) {
-            delay(35_000L)
-            oledShiftStep = (oledShiftStep + 1) % 5
+            delay(intervalMs)
+            oledShiftStep = (oledShiftStep + 1) % 8
         }
     }
-    val shiftOffset = when (oledShiftStep) {
-        1 -> IntOffset(10, -8)
-        2 -> IntOffset(-10, 8)
-        3 -> IntOffset(8, 10)
-        4 -> IntOffset(-8, -10)
-        else -> IntOffset.Zero
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
+    val targetShiftOffset = remember(oledShiftStep, immersed, density) {
+        val ampX = with(density) { (if (immersed) 16.dp else 6.dp).roundToPx() }
+        val ampY = with(density) { (if (immersed) 20.dp else 6.dp).roundToPx() }
+        when (oledShiftStep) {
+            1 -> IntOffset(ampX, -ampY / 2)
+            2 -> IntOffset(ampX / 2, ampY)
+            3 -> IntOffset(-ampX, ampY / 2)
+            4 -> IntOffset(-ampX / 2, -ampY)
+            5 -> IntOffset(ampX, ampY)
+            6 -> IntOffset(-ampX, -ampY)
+            7 -> IntOffset(0, ampY / 2)
+            else -> IntOffset.Zero
+        }
     }
+    val shiftOffset by animateIntOffsetAsState(
+        targetValue = targetShiftOffset,
+        animationSpec = tween(durationMillis = 1600, easing = FastOutSlowInEasing),
+        label = "OledAntiBurnShift",
+    )
+    // 记忆化放弃按钮交互实例，避免每秒倒计时重组重建 ClickableNode 吞掉点击
+    val abandonInteraction = remember { MutableInteractionSource() }
+    val abandonIndication = remember { SinkFeedback() }
 
     // 加载相册背景图
     var photoBitmap by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
@@ -216,8 +273,14 @@ fun FocusTimerScreen(
     }
 
     val isPhoto = settings.timerBgMode == TimerBgMode.PHOTO && photoBitmap != null
-    val contentTextColor = if (immersed || isPhoto) semantics.immersiveText else scheme.onSurface
-    val contentSubtleColor = if (immersed || isPhoto) semantics.immersiveText.copy(alpha = 0.65f) else scheme.onSurfaceVariant
+    val contentTextColor = if (immersed) {
+        semantics.immersiveText.copy(alpha = 0.72f)
+    } else if (isPhoto) {
+        semantics.immersiveText
+    } else {
+        scheme.onSurface
+    }
+    val contentSubtleColor = if (immersed || isPhoto) semantics.immersiveText.copy(alpha = 0.55f) else scheme.onSurfaceVariant
 
     NavigationBackHandlerFor(
         enabled = !showAbandonDialog && !showOverlayPermDialog,
@@ -232,13 +295,30 @@ fun FocusTimerScreen(
         containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { scaffoldPadding ->
-        val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-        val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        val safeInsets = WindowInsets.safeDrawing.asPaddingValues()
+        val safeTop by animateDpAsState(
+            targetValue = if (immersed) 0.dp else safeInsets.calculateTopPadding(),
+            animationSpec = tween(durationMillis = 220),
+            label = "TimerSafeTop",
+        )
+        val safeBottom by animateDpAsState(
+            targetValue = if (immersed) 0.dp else safeInsets.calculateBottomPadding(),
+            animationSpec = tween(durationMillis = 220),
+            label = "TimerSafeBottom",
+        )
+        val safeStart = safeInsets.calculateStartPadding(layoutDirection)
+        val safeEnd = safeInsets.calculateEndPadding(layoutDirection)
         val dynamicBgOn = settings.timerBgMode == TimerBgMode.DYNAMIC &&
             !immersed &&
             pageVisible &&
             !contentFrozen
-        val bgMustRecord: (() -> Boolean)? = null
+        var bgTransitionActive by remember { mutableStateOf(false) }
+        LaunchedEffect(immersed, settings.timerBgMode, isDark, settings.accentPresetId, settings.customAccentArgb) {
+            bgTransitionActive = true
+            delay(680L)
+            bgTransitionActive = false
+        }
+        val bgMustRecord: () -> Boolean = remember { { bgTransitionActive } }
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -292,8 +372,7 @@ fun FocusTimerScreen(
                         Box(Modifier.fillMaxSize().background(semantics.immersiveScrim))
                     }
                 settings.timerBgMode == TimerBgMode.DYNAMIC -> {
-                    BgEffectBackground(
-                        dynamicBackground = false,
+                    GlazeStaticAuroraBackground(
                         isFullSize = true,
                         isDark = isDark,
                         effectBackground = true,
@@ -312,9 +391,11 @@ fun FocusTimerScreen(
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(top = statusBarTop, bottom = navBarBottom),
+                    .padding(top = safeTop, bottom = safeBottom, start = safeStart, end = safeEnd),
             ) {
+                val isLandscapeLayout = maxWidth > maxHeight
                 val isLandscapeCompact = maxHeight < 460.dp
+                val isLandscapeClockCompact = maxHeight < 420.dp
                 if (timerState.phase == TimerPhase.SUMMARY) {
                 // 完成总结视图
                 val savedTodo = timerState.lastSavedTodo
@@ -347,7 +428,7 @@ fun FocusTimerScreen(
                         insideMargin = PaddingValues(16.dp),
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            if (isCustomGoal && savedTodo != null) {
+                            if (isCustomGoal) {
                                 TextField(
                                     value = customDeltaDraft,
                                     onValueChange = { customDeltaDraft = it.filter { ch -> ch.isDigit() || ch == '.' }.take(8) },
@@ -378,7 +459,7 @@ fun FocusTimerScreen(
                                 onSaveReflection(sid, reflectionDraft)
                             }
                             val delta = customDeltaDraft.toDoubleOrNull() ?: 0.0
-                            if (isCustomGoal && savedTodo != null && delta > 0.0) {
+                            if (isCustomGoal && delta > 0.0) {
                                 onAddCustomGoalProgress(savedTodo.id, delta)
                             }
                             onDismissSummary()
@@ -454,7 +535,180 @@ fun FocusTimerScreen(
                         }
                     }
 
-                    // 中央舞台：时钟严格居中，状态与任务信息自然悬停于上方，消除偏下与失衡感
+                    if (isLandscapeLayout && !immersed) {
+                        // === 横屏黄金左右双栏布局：左栏舒展时钟，右栏信息与控制按钮（均避让挖孔） ===
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .padding(horizontal = 24.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(20.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1.08f)
+                                    .fillMaxHeight()
+                                    .offset { shiftOffset },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                ClockFaceDisplay(
+                                    style = settings.clockStyle,
+                                    seconds = timerState.displaySeconds(),
+                                    progress = timerState.progressFraction(),
+                                    flipFreqSeconds = settings.flipClockFreqSeconds,
+                                    accentColor = scheme.primary,
+                                    textColor = contentTextColor,
+                                    subtleColor = contentSubtleColor,
+                                    isDark = isDark || isPhoto,
+                                    compact = isLandscapeClockCompact,
+                                    diyConfig = settings.clockDiy,
+                                    backdrop = if (isPhoto) null else timerBackdrop,
+                                )
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .weight(0.92f)
+                                    .fillMaxHeight(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .offset { shiftOffset },
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        GlazeTag(
+                                            text = when (timerState.phase) {
+                                                TimerPhase.FOCUSING -> if (timerState.isAutoContinuedCountUp) "续时正计时" else "专注中"
+                                                TimerPhase.PAUSED -> "已暂停"
+                                                TimerPhase.SHORT_BREAK -> "短休息"
+                                                TimerPhase.LONG_BREAK -> "长休息"
+                                                else -> ""
+                                            },
+                                        )
+                                        if (timerState.totalCycles > 1) {
+                                            GlazeTag(
+                                                text = "第 ${timerState.currentCycle}/${timerState.totalCycles} 轮",
+                                                containerColor = scheme.secondaryContainer,
+                                                contentColor = scheme.onSurfaceSecondary,
+                                            )
+                                        }
+                                    }
+                                    NexioText(
+                                        text = timerState.currentTodo?.title ?: "专注计时",
+                                        style = NexioTheme.textStyles.title2,
+                                        color = contentTextColor,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        textAlign = TextAlign.Center,
+                                    )
+                                    if (settings.showMottoOnTimer && selectedMotto != null) {
+                                        NexioText(
+                                            text = selectedMotto.content,
+                                            style = NexioTheme.textStyles.footnote1,
+                                            color = contentSubtleColor,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                            textAlign = TextAlign.Center,
+                                        )
+                                    }
+                                    if (pinnedCountdown != null) {
+                                        val days = runCatching {
+                                            ChronoUnit.DAYS.between(LocalDate.now(), LocalDate.parse(pinnedCountdown.targetDate))
+                                        }.getOrDefault(0L)
+                                        val hint = if (days >= 0) "${pinnedCountdown.title} · 还剩 $days 天" else "${pinnedCountdown.title} · 已过去 ${-days} 天"
+                                        NexioText(
+                                            text = hint,
+                                            style = NexioTheme.textStyles.footnote2,
+                                            color = if (isPhoto) semantics.immersiveText.copy(alpha = 0.8f) else scheme.primary,
+                                            textAlign = TextAlign.Center,
+                                        )
+                                    }
+                                    if (timerState.phase == TimerPhase.PAUSED && timerState.pauseLimitMinutes > 0) {
+                                        val left = (timerState.pauseLimitMinutes * 60 - timerState.pausedSeconds).coerceAtLeast(0)
+                                        NexioText(
+                                            text = "剩余暂停时长 %02d:%02d".format(left / 60, left % 60),
+                                            style = NexioTheme.textStyles.footnote1,
+                                            color = contentSubtleColor,
+                                        )
+                                    }
+                                }
+
+                                if (timerState.phase == TimerPhase.SHORT_BREAK || timerState.phase == TimerPhase.LONG_BREAK) {
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        TextButton(
+                                            text = "1分钟小憩",
+                                            onClick = onOpenBreathe,
+                                            backdrop = timerBackdrop,
+                                            primary = false,
+                                            modifier = Modifier.widthIn(min = 120.dp, max = 148.dp),
+                                        )
+                                        TextButton(
+                                            text = "跳过休息",
+                                            onClick = onSkipBreak,
+                                            backdrop = timerBackdrop,
+                                            primary = false,
+                                            textColor = scheme.primary,
+                                            modifier = Modifier.widthIn(min = 120.dp, max = 148.dp),
+                                        )
+                                    }
+                                } else {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            TextButton(
+                                                text = if (timerState.phase == TimerPhase.PAUSED) "继续专注" else "暂停",
+                                                onClick = if (timerState.phase == TimerPhase.PAUSED) onResume else onPause,
+                                                backdrop = timerBackdrop,
+                                                primary = false,
+                                                textColor = scheme.primary,
+                                                modifier = Modifier.widthIn(min = 120.dp, max = 148.dp),
+                                            )
+                                            TextButton(
+                                                text = "提前完成",
+                                                onClick = onFinishEarly,
+                                                backdrop = timerBackdrop,
+                                                primary = false,
+                                                modifier = Modifier.widthIn(min = 120.dp, max = 148.dp),
+                                            )
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(ContinuousCapsule())
+                                                .clickable(
+                                                    interactionSource = abandonInteraction,
+                                                    indication = abandonIndication,
+                                                ) { showAbandonDialog = true }
+                                                .padding(horizontal = 20.dp, vertical = 10.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            NexioText(
+                                                text = "放弃本次计时",
+                                                style = NexioTheme.textStyles.button,
+                                                color = scheme.error,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                    // === 竖屏居中布局 & 横屏全黑沉浸布局（标题与时钟均在 shiftOffset 防烧屏保护下） ===
                     Box(
                         modifier = Modifier
                             .weight(1f)
@@ -538,6 +792,8 @@ fun FocusTimerScreen(
                                 subtleColor = contentSubtleColor,
                                 isDark = isDark || immersed || isPhoto,
                                 compact = isLandscapeCompact,
+                                diyConfig = settings.clockDiy,
+                                backdrop = if (immersed || isPhoto) null else timerBackdrop,
                             )
                         }
 
@@ -624,10 +880,10 @@ fun FocusTimerScreen(
                                         modifier = Modifier
                                             .clip(ContinuousCapsule())
                                             .clickable(
-                                                interactionSource = remember { MutableInteractionSource() },
-                                                indication = SinkFeedback(),
+                                                interactionSource = abandonInteraction,
+                                                indication = abandonIndication,
                                             ) { showAbandonDialog = true }
-                                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                                            .padding(horizontal = 20.dp, vertical = 10.dp),
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         NexioText(
@@ -666,10 +922,10 @@ fun FocusTimerScreen(
                                         modifier = Modifier
                                             .clip(ContinuousCapsule())
                                             .clickable(
-                                                interactionSource = remember { MutableInteractionSource() },
-                                                indication = SinkFeedback(),
+                                                interactionSource = abandonInteraction,
+                                                indication = abandonIndication,
                                             ) { showAbandonDialog = true }
-                                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                                            .padding(horizontal = 20.dp, vertical = 10.dp),
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         NexioText(
@@ -681,6 +937,7 @@ fun FocusTimerScreen(
                                 }
                             }
                         }
+                    }
                     }
                 }
             }

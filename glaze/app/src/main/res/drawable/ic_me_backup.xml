@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="96"
+    android:viewportHeight="96">
+    <!-- 鲜亮蔚蓝底色（对应参考图「个人热点」） -->
+    <path
+        android:fillColor="#2E80FF"
+        android:pathData="M0,0H96V96H0Z" />
+    <!-- 45° 斜向交扣双链环：左下环 + 右上环 + 居中短桥 -->
+    <group
+        android:pivotX="48"
+        android:pivotY="48"
+        android:rotation="-45">
+        <!-- 左环（留出右侧缺口形成交扣层次） -->
+        <path
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="6.4"
+            android:strokeLineCap="round"
+            android:pathData="M43,35.5H31.5A12.5,12.5 0 0,0 31.5,60.5H43A12.5,12.5 0 0,0 53.5,54" />
+        <!-- 右环（留出左侧缺口形成交扣层次） -->
+        <path
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="6.4"
+            android:strokeLineCap="round"
+            android:pathData="M53,60.5H64.5A12.5,12.5 0 0,0 64.5,35.5H53A12.5,12.5 0 0,0 42.5,42" />
+    </group>
+</vector>

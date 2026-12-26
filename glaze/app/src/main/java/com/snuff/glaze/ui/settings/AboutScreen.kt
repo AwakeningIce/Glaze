@@ -43,7 +43,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.haooz.nexioui.arrowpreference.ArrowPreference
-import com.haooz.nexioui.background.BgEffectBackground
+import com.haooz.nexioui.background.BgEffectBackgroundWithPreset
+import com.snuff.glaze.ui.theme.LocalGlazeAuroraPreset
 import com.haooz.nexioui.basiccomponent.BasicComponent
 import com.haooz.nexioui.button.Button
 import com.haooz.nexioui.button.ButtonDefaults
@@ -156,8 +157,10 @@ fun AboutScreen(
                         mustRecord = pageMustRecord,
                     ),
             ) {
-                BgEffectBackground(
+                BgEffectBackgroundWithPreset(
                     dynamicBackground = dynamicOn,
+                    presetOverride = LocalGlazeAuroraPreset.current,
+                    timeScale = 1f,
                     isFullSize = true,
                     isDark = isDark,
                     effectBackground = true,
