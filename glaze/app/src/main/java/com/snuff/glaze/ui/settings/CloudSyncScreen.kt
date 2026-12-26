@@ -774,7 +774,7 @@ fun CloudSyncScreen(
                                         checked = syncState.autoSyncEnabled,
                                         onCheckedChange = { on -> scope.launch { syncManager.setAutoSyncEnabled(on) } },
                                         title = "智能自动同步",
-                                        summary = "启动、切后台与本地数据改动后自动静默合并",
+                                        summary = "启动、切后台与本地改动后自动静默合并",
                                     )
                                     SwitchPreference(
                                         checked = syncState.wifiOnlyAutoSync,

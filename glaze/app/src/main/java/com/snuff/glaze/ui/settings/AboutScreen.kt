@@ -22,6 +22,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -33,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -48,12 +50,11 @@ import com.snuff.glaze.ui.theme.LocalGlazeAuroraPreset
 import com.haooz.nexioui.basiccomponent.BasicComponent
 import com.haooz.nexioui.button.Button
 import com.haooz.nexioui.button.ButtonDefaults
-import com.haooz.nexioui.button.FlatIconButton
-import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.card.CardDefaults
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.ChevronBackward
+import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.navstack.LocalContentFrozen
 import com.haooz.nexioui.navstack.LocalPageVisible
 import com.haooz.nexioui.overlaydialog.OverlayDialog
@@ -69,6 +70,7 @@ import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
 import com.haooz.nexioui.topappbar.rememberSharedScrollBehavior
 import com.haooz.nexioui.topappbar.topBarContentTopPadding
+import com.haooz.nexioui.topbarmaterial.rememberTopBarMaterialState
 import com.haooz.nexioui.window.isTabletWidth
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
@@ -168,11 +170,16 @@ fun AboutScreen(
     }
 
     val settleTick = rememberScrollSettleTick(listState)
+    val topBarMaterial = rememberTopBarMaterialState(scrollBehavior)
+    // 等居中品牌图标与标题整块滚出可视区后，再在顶栏中央浮现小标题，防止重叠蓝色图标
+    val showScrolledTitle by remember(listState) {
+        derivedStateOf { listState.firstVisibleItemIndex > 0 }
+    }
     val pageRecordKey = remember(isDark, settleTick) {
         listOf(isDark, settleTick)
     }
-    val pageMustRecord = remember(listState, scrollBehavior) {
-        { listState.isScrollInProgress || scrollBehavior.edge.overScrollPx != 0f }
+    val pageMustRecord = remember(listState, scrollBehavior, topBarMaterial) {
+        { listState.isScrollInProgress || scrollBehavior.edge.overScrollPx != 0f || topBarMaterial.alpha() > 0.01f }
     }
 
     val aboutCardColors = CardDefaults.defaultColors(
@@ -396,29 +403,33 @@ fun AboutScreen(
                 }
             }
 
-            if (scrollBehavior.edge.scrolledPx > 0.5f || scrollBehavior.edge.overScrollPx < -0.5f) {
-                ProgressiveBlurTopBar(
-                    backdrop = pageBackdrop,
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .fillMaxWidth(),
-                ) {}
-            }
+            // 顶栏渐进模糊：随 topBarMaterial 同步淡入淡出，tintIntensity = 0f 避免在极光背景上产生灰白横带
+            ProgressiveBlurTopBar(
+                backdrop = pageBackdrop,
+                tintIntensity = 0f,
+                maskAlpha = topBarMaterial.alpha,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .graphicsLayer { alpha = topBarMaterial.alpha() },
+            ) {}
 
             CollapsibleTopAppBar(
-                title = "",
-                largeTitle = "",
+                title = "关于 Glaze",
                 showLargeTitle = false,
+                showSmallTitle = showScrolledTitle,
+                materialState = topBarMaterial,
                 titleStartAligned = isTabletWidth(),
                 scrollBehavior = scrollBehavior,
-                startAction = { _, _ ->
-                    FlatIconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = NexioIcons.ChevronBackward,
-                            contentDescription = "返回",
-                            tint = scheme.onSurface,
-                        )
-                    }
+                startAction = { backdropAlpha, shadowAlpha ->
+                    IconButton(
+                        onClick = onBack,
+                        backdrop = pageBackdrop,
+                        icon = NexioIcons.ChevronBackward,
+                        contentDescription = "返回",
+                        backdropAlpha = backdropAlpha,
+                        shadowAlpha = shadowAlpha,
+                    )
                 },
             )
 
