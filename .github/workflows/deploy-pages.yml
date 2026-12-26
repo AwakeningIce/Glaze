@@ -6,7 +6,15 @@ on:
       - main
     paths:
       - 'docs/**'
+      - 'glaze/app/build.gradle.kts'
       - '.github/workflows/deploy-pages.yml'
+  release:
+    types:
+      - published
+      - edited
+      - deleted
+      - prereleased
+      - released
   workflow_dispatch:
 
 permissions:
@@ -27,14 +35,101 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Sync latest release and version into docs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re, urllib.request, urllib.error
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          token = os.environ["GH_TOKEN"]
+
+          gradle_path = "glaze/app/build.gradle.kts"
+          version_name = ""
+          version_code = None
+          if os.path.exists(gradle_path):
+              gradle_text = open(gradle_path, "r", encoding="utf-8").read()
+              m_name = re.search(r'versionName\s*=\s*"([^"]+)"', gradle_text)
+              m_code = re.search(r'versionCode\s*=\s*(\d+)', gradle_text)
+              if m_name:
+                  version_name = m_name.group(1).strip()
+              if m_code:
+                  version_code = int(m_code.group(1))
+
+          tag = version_name or "re-0.1.03"
+          download_url = f"https://github.com/{repo}/releases"
+
+          req = urllib.request.Request(
+              f"https://api.github.com/repos/{repo}/releases/latest",
+              headers={
+                  "Accept": "application/vnd.github+json",
+                  "Authorization": f"Bearer {token}",
+                  "User-Agent": "Glaze-Pages-Deploy",
+              },
+          )
+          try:
+              with urllib.request.urlopen(req, timeout=15) as resp:
+                  rel = json.loads(resp.read().decode("utf-8"))
+                  if rel.get("tag_name"):
+                      tag = str(rel["tag_name"]).strip()
+                  apk = next(
+                      (
+                          a for a in rel.get("assets", [])
+                          if isinstance(a.get("name"), str)
+                          and a["name"].lower().endswith(".apk")
+                          and a.get("browser_download_url")
+                      ),
+                      None,
+                  )
+                  download_url = (apk and apk["browser_download_url"]) or rel.get("html_url") or download_url
+          except Exception as exc:
+              print(f"Latest release lookup fallback ({exc}); using {tag}")
+
+          payload = {
+              "tag": tag,
+              "versionCode": version_code if tag == version_name else None,
+              "downloadUrl": download_url,
+          }
+          with open("docs/version.json", "w", encoding="utf-8") as f:
+              json.dump(payload, f, ensure_ascii=False, indent=2)
+              f.write("\n")
+
+          index_path = "docs/index.html"
+          html = open(index_path, "r", encoding="utf-8").read()
+          html = re.sub(
+              r'(<span data-glaze-version>)[^<]*(</span>)',
+              rf'\g<1>{tag}\g<2>',
+              html,
+          )
+          fact_str = f"{tag} (v{version_code})" if payload["versionCode"] else tag
+          html = re.sub(
+              r'(<strong data-glaze-version-fact>)[^<]*(</strong>)',
+              rf'\g<1>{fact_str}\g<2>',
+              html,
+          )
+          html = re.sub(
+              r'(href=")[^"]*("[^>]*data-glaze-download)',
+              rf'\g<1>{download_url}\g<2>',
+              html,
+          )
+          with open(index_path, "w", encoding="utf-8") as f:
+              f.write(html)
+          print(f"Synced docs to {fact_str} -> {download_url}")
+          PY
+
       - name: Setup Pages
         uses: actions/configure-pages@v5
         with:
           enablement: true
+
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
           path: docs
+
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4

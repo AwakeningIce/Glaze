@@ -428,15 +428,15 @@
     });
   }
 
-  // 自动同步 GitHub Releases 最新版本号与 APK 下载链接
+  // 自动同步 GitHub Releases 最新版本号与 APK 下载链接（优先读取同源构建产物 version.json，规避浏览器端 GitHub API 403 限流）
   function applyReleaseInfo(info) {
     if (!info || !info.tag) return;
     document.querySelectorAll('[data-glaze-version]').forEach(function (el) {
       el.textContent = info.tag;
     });
     const factEl = document.querySelector('[data-glaze-version-fact]');
-    if (factEl && info.tag !== 're-0.1.0') {
-      factEl.textContent = info.tag;
+    if (factEl) {
+      factEl.textContent = info.versionCode ? info.tag + ' (v' + info.versionCode + ')' : info.tag;
     }
     if (info.downloadUrl) {
       document.querySelectorAll('[data-glaze-download]').forEach(function (link) {
@@ -446,44 +446,70 @@
   }
 
   function syncLatestRelease() {
-    const CACHE_KEY = 'glaze_latest_release_v1';
-    const CACHE_TTL = 10 * 60 * 1000;
-    try {
-      const cached = sessionStorage.getItem(CACHE_KEY);
-      if (cached) {
-        const parsed = JSON.parse(cached);
-        if (parsed && Date.now() - parsed.ts < CACHE_TTL) {
-          applyReleaseInfo(parsed.data);
-          return;
-        }
-      }
-    } catch (_) {}
-
     if (typeof fetch !== 'function') return;
-    fetch('https://api.github.com/repos/AwakeningIce/Glaze/releases/latest', {
-      headers: { Accept: 'application/vnd.github+json' }
-    })
+
+    let currentTag = '';
+    let currentCode = null;
+
+    fetch('version.json?t=' + Date.now(), { cache: 'no-store' })
       .then(function (res) {
         if (!res.ok) throw new Error('HTTP ' + res.status);
         return res.json();
       })
-      .then(function (release) {
-        const tag = release && release.tag_name ? String(release.tag_name).trim() : '';
-        if (!tag) return;
-        const assets = Array.isArray(release.assets) ? release.assets : [];
-        const apkAsset = assets.find(function (a) {
-          return a && typeof a.name === 'string' && a.name.toLowerCase().endsWith('.apk') && a.browser_download_url;
-        });
-        const info = {
-          tag: tag,
-          downloadUrl: (apkAsset && apkAsset.browser_download_url) || release.html_url || ''
-        };
-        applyReleaseInfo(info);
-        try {
-          sessionStorage.setItem(CACHE_KEY, JSON.stringify({ ts: Date.now(), data: info }));
-        } catch (_) {}
+      .then(function (localInfo) {
+        if (localInfo && localInfo.tag) {
+          currentTag = String(localInfo.tag).trim();
+          currentCode = localInfo.versionCode || null;
+          applyReleaseInfo({
+            tag: currentTag,
+            versionCode: currentCode,
+            downloadUrl: localInfo.downloadUrl || ''
+          });
+        }
       })
-      .catch(function () {});
+      .catch(function () {})
+      .finally(function () {
+        const CACHE_KEY = 'glaze_latest_release_v2';
+        const CACHE_TTL = 5 * 60 * 1000;
+        try {
+          const cached = sessionStorage.getItem(CACHE_KEY);
+          if (cached) {
+            const parsed = JSON.parse(cached);
+            if (parsed && Date.now() - parsed.ts < CACHE_TTL && parsed.data && parsed.data.tag) {
+              if (!currentTag || parsed.data.tag !== currentTag) {
+                applyReleaseInfo(parsed.data);
+              }
+              return;
+            }
+          }
+        } catch (_) {}
+
+        fetch('https://api.github.com/repos/AwakeningIce/Glaze/releases/latest', {
+          headers: { Accept: 'application/vnd.github+json' }
+        })
+          .then(function (res) {
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            return res.json();
+          })
+          .then(function (release) {
+            const tag = release && release.tag_name ? String(release.tag_name).trim() : '';
+            if (!tag) return;
+            const assets = Array.isArray(release.assets) ? release.assets : [];
+            const apkAsset = assets.find(function (a) {
+              return a && typeof a.name === 'string' && a.name.toLowerCase().endsWith('.apk') && a.browser_download_url;
+            });
+            const info = {
+              tag: tag,
+              versionCode: tag === currentTag ? currentCode : null,
+              downloadUrl: (apkAsset && apkAsset.browser_download_url) || release.html_url || ''
+            };
+            applyReleaseInfo(info);
+            try {
+              sessionStorage.setItem(CACHE_KEY, JSON.stringify({ ts: Date.now(), data: info }));
+            } catch (_) {}
+          })
+          .catch(function () {});
+      });
   }
 
   renderTimeUI();
