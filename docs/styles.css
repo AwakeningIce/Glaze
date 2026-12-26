@@ -204,8 +204,8 @@ button {
 
 .hero-copy h1 {
   margin: 18px 0 0;
-  font-size: clamp(2.4rem, 4.4vw, 3.75rem);
-  line-height: 1.08;
+  font-size: clamp(2.15rem, 3.7vw, 3.25rem);
+  line-height: 1.12;
   letter-spacing: -0.03em;
   font-weight: 800;
 }
@@ -1049,7 +1049,13 @@ button {
   align-items: center;
   gap: 8px;
   font-size: 12px;
+  color: var(--glaze-ink);
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.1);
+}
+
+.app-phone[data-theme="dark"] .mini-floating-bar {
+  background: rgba(36, 36, 36, 0.9);
+  border-color: rgba(255, 255, 255, 0.14);
 }
 
 .mini-floating-bar.is-hidden {
