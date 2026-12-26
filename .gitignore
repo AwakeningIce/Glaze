@@ -13,6 +13,8 @@ captures/
 # Keystore & signing secrets (never commit)
 glaze/keystore/
 glaze/keystore.properties
+glaze/sync.properties
+sync.properties
 *.jks
 *.keystore
 

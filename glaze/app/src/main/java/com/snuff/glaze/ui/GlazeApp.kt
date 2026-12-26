@@ -147,6 +147,7 @@ import com.snuff.glaze.ui.settings.AboutScreen
 import com.snuff.glaze.ui.settings.AppearanceSettingsScreen
 import com.snuff.glaze.ui.settings.AudioSettingsScreen
 import com.snuff.glaze.ui.settings.BackupAndDataScreen
+import com.snuff.glaze.ui.settings.CloudSyncScreen
 import com.snuff.glaze.ui.settings.MeMainTab
 import com.snuff.glaze.ui.settings.MeSettingCategoryRow
 import com.snuff.glaze.ui.settings.MottoScreen
@@ -187,6 +188,7 @@ private sealed class GlazeRoute(val key: String) {
     data object TodoPreferences : GlazeRoute("todo_preferences")
     data object Mottos : GlazeRoute("mottos")
     data object BackupAndData : GlazeRoute("backup_and_data")
+    data object CloudSync : GlazeRoute("cloud_sync")
     data object Breathe : GlazeRoute("breathe")
     data object About : GlazeRoute("about")
 }
@@ -227,6 +229,7 @@ fun GlazeApp(
     val reminders by container.repository.reminders.collectAsState()
     val mottos by container.repository.mottos.collectAsState()
     val dataLoaded by container.repository.isLoaded.collectAsState()
+    val syncState by container.cloudSyncManager.uiState.collectAsState()
 
     val timerShell by remember(container.timerEngine) {
         container.timerEngine.state
@@ -453,6 +456,7 @@ fun GlazeApp(
                 onOpenClockOnThresholds = { showClockOnDialog = true },
                 onOpenBackupAndData = { pushRoute(GlazeRoute.BackupAndData) },
                 onOpenAbout = { pushRoute(GlazeRoute.About) },
+                onOpenCloudSync = { pushRoute(GlazeRoute.CloudSync) },
             )
 
             val bottomItems = remember {
@@ -922,6 +926,8 @@ fun GlazeApp(
                                                                 startPadding = startPadding,
                                                                 endPadding = endPadding,
                                                                 onOpenAbout = { pushRoute(GlazeRoute.About) },
+                                                                syncState = syncState,
+                                                                onOpenCloudSync = { pushRoute(GlazeRoute.CloudSync) },
                                                                 listState = meListState,
                                                                 scrollBehavior = meScrollBehavior,
                                                             )
@@ -1450,6 +1456,15 @@ fun GlazeApp(
                                 useDynamicBg = settings.useDynamicBg,
                                 scope = scope,
                                 onBack = { popRoute() },
+                                syncState = syncState,
+                                onOpenCloudSync = { pushRoute(GlazeRoute.CloudSync) },
+                            )
+
+                            GlazeRoute.CloudSync -> CloudSyncScreen(
+                                syncManager = container.cloudSyncManager,
+                                syncState = syncState,
+                                useDynamicBg = settings.useDynamicBg,
+                                onBack = { popRoute() },
                             )
 
                             GlazeRoute.Breathe -> BreatheScreen(
@@ -1460,6 +1475,14 @@ fun GlazeApp(
                                 useDynamicBg = settings.useDynamicBg,
                                 onReplayOnboarding = { replayOnboarding = true },
                                 onBack = { popRoute() },
+                                updateChannel = settings.updateChannel,
+                                giteeReleaseRepo = settings.giteeReleaseRepo,
+                                onUpdateChannelChange = { ch, repo ->
+                                    scope.launch {
+                                        container.preferences.setUpdateChannel(ch)
+                                        container.preferences.setGiteeReleaseRepo(repo)
+                                    }
+                                },
                             )
                         }
                     }

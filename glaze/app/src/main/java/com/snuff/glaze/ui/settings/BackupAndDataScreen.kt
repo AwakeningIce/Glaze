@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import com.haooz.nexioui.background.BgEffectBackground
 import com.snuff.glaze.ui.components.GlazeStaticAuroraBackground
+import com.haooz.nexioui.arrowpreference.ArrowPreference
 import com.haooz.nexioui.basiccomponent.BasicComponent
 import com.haooz.nexioui.button.Button
 import com.haooz.nexioui.button.ButtonDefaults
@@ -70,6 +71,8 @@ import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.shape.continuousBackground
 import com.snuff.glaze.data.backup.GlazeBackupManager
 import com.snuff.glaze.data.model.FocusSession
+import com.snuff.glaze.sync.CloudSyncManager
+import com.snuff.glaze.sync.CloudSyncUiState
 import com.snuff.glaze.ui.components.GlazeTag
 import com.snuff.glaze.ui.components.LocalGlazeSnackbar
 import com.snuff.glaze.ui.components.rememberGlazeSampleBackdrop
@@ -91,6 +94,8 @@ fun BackupAndDataScreen(
     useDynamicBg: Boolean,
     scope: CoroutineScope,
     onBack: () -> Unit,
+    syncState: CloudSyncUiState = CloudSyncUiState(),
+    onOpenCloudSync: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val snackbar = LocalGlazeSnackbar.current
@@ -237,6 +242,29 @@ fun BackupAndDataScreen(
                     ),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    // 云同步快捷入口
+                    item {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            insideMargin = PaddingValues(vertical = 2.dp),
+                        ) {
+                            ArrowPreference(
+                                title = "账号与云同步",
+                                summary = if (syncState.loggedIn) {
+                                    "${syncState.nickname.ifBlank { syncState.username }} · ${CloudSyncManager.formatSyncTime(syncState.lastSyncAt)}"
+                                } else {
+                                    "登录免费 GitHub 私有库或 WebDAV 多端同步"
+                                },
+                                endActions = {
+                                    GlazeTag(
+                                        text = if (syncState.loggedIn) syncState.backend.label else "未登录",
+                                    )
+                                },
+                                onClick = onOpenCloudSync,
+                            )
+                        }
+                    }
+
                     // 本地数据概览（官方 BasicComponent 分组卡）
                     item {
                         Column(Modifier.fillMaxWidth()) {

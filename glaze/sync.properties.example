@@ -1,0 +1,10 @@
+# Glaze 自用免填云同步配置模板（请复制为 sync.properties 使用，切勿提交真实令牌）
+# 仅会注入 personalRelease 与 debug 变体；公开 release 变体始终保持令牌为空。
+
+github.repo=AwakeningIce/glaze-cloud
+github.branch=main
+github.token=
+
+gitee.repo=AwakeningIce/glaze-cloud
+gitee.branch=master
+gitee.token=

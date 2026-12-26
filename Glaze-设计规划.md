@@ -103,3 +103,20 @@
 - **体验与交互精修（`beta-0.30`，`versionCode = 33`）**：① 时钟设置页拆分为独立兄弟 `pageBgBackdrop`（跟随全局极光开关）与 `stageBgBackdrop`（仅服务预览舞台内玻璃时钟），彻底修复按钮在无背景时透出彩色；② 主页 4 Tab 重构为 Compose `HorizontalPager` + 首屏后错峰预热 + 单向 `settledPage` 同步 + `Crossfade` 顶栏柔和切换 + 滑动期 `mainMustRecord` 玻璃折射实时同步；③ 专注页升级 8 点平滑 OLED 防烧屏偏移（全面覆盖标题、时钟、标签与退出提示）并记忆化放弃按钮交互实例；④ 重构专注页横屏黄金左右双栏布局（`safeDrawing` 避让挖孔/状态栏，左栏大时钟 + 右栏信息与控制按钮）。（原错号 `beta-1.03` 已归位）
 - **细节打磨（`beta-0.31`，`versionCode = 34`）**：① DIY 面板「随机灵感 / 重置」缩小为卡片内右上角紧凑 G2 胶囊小按钮，释放一屏空间；② 专注沉浸模式通过 `WindowInsetsControllerCompat` 真正隐藏系统状态栏与导航条（退出/销毁自动恢复）并平滑过渡内边距；③ 移除主页顶栏 `Crossfade`，按 4 个 Tab 彻底拆分顶栏分支并平滑过渡渐进模糊高度，根治统计页切回时间轴时分段栏上下跳动闪现。（原错号 `beta-1.04` 已归位）
 - **V1.03 发行版（`re-0.1.03`，`versionCode = 37`）**：统一版本号规范并清理错号 `re-1.05` / `re-1.06`，修复 `AppUpdater` 中 `beta-0.xx` 与 `re-0.1.0x` 的版本比较规则；汇总 `beta-0.27`–`beta-0.31` 全部能力及更新弹窗原生 Compose `GlazeMarkdownText` 渲染（标题、列表、引用块、代码块、粗/斜/删除线/行内代码/可点击链接及「已是最新版本」日志展示）发布 GitHub 正式版 Release（`prerelease = false`）。
+
+---
+
+## 六、V2 规划与实施路线（Q1–Q12 已确认共识）
+
+| 维度 | 共识方案 |
+| --- | --- |
+| **四大模块** | ① 免费多账号云同步 ② 3 款通透风桌面小组件 ③ 统计与复盘增强 3 件套 ④ 全 4 Tab 平板宽屏双栏适配 |
+| **云同步架构** | 统一双向合并引擎 + 双后端（GitHub 私有仓库 `AwakeningIce/glaze-cloud` 多账号目录隔离 + 标准 WebDAV）；仅同步 8 张 SQLite 核心业务表与账号昵称/压缩头像；外观与偏好设置各端独立 |
+| **触发与安全** | 手动一键同步 + 智能自动同步（启动/切后台/本地变动防抖，含「仅 Wi-Fi 自动同步」开关）+ 应急强制覆盖；凭证经 Android Keystore 加密存储，支持 `GLAZE-AUTH-V1` 加密口令串跨设备直登 |
+| **账号入口 UI** | 复刻 HyperOS 设置顶卡：在「我的」页搜索框下方第一张卡片最顶行放置「48dp 圆形头像 + 昵称/同步副标题 + 右箭头」，无分割线紧接「外观与玻璃材质」 |
+| **桌面小组件** | 原生 `RemoteViews` 半透明圆角通透风（跟随浅/深色与主题色）：今日待办清单（4×2）、今日专注概览与快捷启动（4×2）、未来倒数日（2×2） |
+| **统计增强** | 年度 52 周热力图 + 连续专注连胜统计；周/月环比对比 + 24 小时高效时段分布；按待办集/待办深度排行与历史心得下钻 |
+| **平板双栏** | 宽屏全 4 Tab 适配：待办左列表+右详情、时间轴左月历记录+右详情（周纵览铺满）、统计双列图表网格、我的左菜单+右设置直展 |
+| **版本与节奏** | **`beta-0.32`**（云同步与账号）→ **`beta-0.33`**（桌面小组件）→ **`beta-0.34`**（统计增强）→ **`beta-0.35`**（平板双栏）→ **`re-0.2.0`**（V2 正式版） |
+
+- **V2-M1（`beta-0.32`，`versionCode = 39`）**：① 创建 GitHub 私有同步仓库 `AwakeningIce/glaze-cloud`；② 新增 `com.snuff.glaze.sync` 多账号云同步模块（`SyncCrypto` Keystore/PBKDF2/口令串、`GitHubStorageAdapter`、`GiteeStorageAdapter`、`WebDavStorageAdapter` 三渠道与 `CloudSyncManager` 防抖自动同步/前后台触发/双向合并/应急覆盖）；③ `AppUpdater`、`GlazePreferences` 与 `AboutScreen` 新增 GitHub / Gitee 双渠道应用内更新与一键切渠道重试（国内网络友好）；④ `GlazeRepository` 补齐 `dataChangeTick` 变动钩子与内置格言去重；⑤ 严格基于 NexioUI + SoftGlass 新建 `CloudSyncScreen`（双无环兄弟采样层、预填框浮动标签），改造 `MeMainTab` 第一张卡片顶行为 HyperOS 风格账号入口，并在 `BackupAndDataScreen` 增加云同步入口。

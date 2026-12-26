@@ -83,26 +83,31 @@ class GlazeBackupManager(
             val snapshot = json.decodeFromString<GlazeBackupSnapshot>(raw)
             val applied = repository.applySnapshot(snapshot, mergeMode = mergeMode)
 
-            // 重排所有有效且启用的定时提醒
-            val activeTodos = repository.todos.value.associateBy { it.id }
-            var rescheduled = 0
-            repository.reminders.value.forEach { reminder ->
-                if (reminder.enabled && reminder.deletedAt == null) {
-                    val todo = activeTodos[reminder.todoId]
-                    if (todo != null) {
-                        ReminderScheduler.schedule(context, reminder, todo.title)
-                        rescheduled++
-                    }
-                } else {
-                    ReminderScheduler.cancel(context, reminder.id)
-                }
-            }
+            val rescheduled = rescheduleAllReminders()
             BackupImportResult(
                 appliedCount = applied,
                 totalRecordsInFile = snapshot.totalCount(),
                 rescheduledReminders = rescheduled,
             )
         }
+    }
+
+    /** 根据当前数据库中的待办与提醒重新排程全部系统闹钟。 */
+    fun rescheduleAllReminders(): Int {
+        val activeTodos = repository.todos.value.associateBy { it.id }
+        var rescheduled = 0
+        repository.reminders.value.forEach { reminder ->
+            if (reminder.enabled && reminder.deletedAt == null) {
+                val todo = activeTodos[reminder.todoId]
+                if (todo != null) {
+                    ReminderScheduler.schedule(context, reminder, todo.title)
+                    rescheduled++
+                }
+            } else {
+                ReminderScheduler.cancel(context, reminder.id)
+            }
+        }
+        return rescheduled
     }
 
     suspend fun exportFocusSessionsCsv(

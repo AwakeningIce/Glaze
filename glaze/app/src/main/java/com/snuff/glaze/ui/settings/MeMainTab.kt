@@ -62,7 +62,8 @@ import com.haooz.softglass.shape.continuousBackground
 import com.snuff.glaze.BuildConfig
 import com.snuff.glaze.R
 import com.snuff.glaze.data.prefs.GlazeSettings
-import com.snuff.glaze.ui.components.GlazeTag
+import com.snuff.glaze.sync.CloudSyncManager
+import com.snuff.glaze.sync.CloudSyncUiState
 import com.snuff.glaze.ui.theme.glazeSemanticColors
 
 /** 共享设置搜索条目元数据（供 MeMainTab 分组卡片与 GlazeApp 液态玻璃搜索覆盖层共用）。 */
@@ -88,6 +89,7 @@ fun rememberMeSettingEntries(
     onOpenClockOnThresholds: () -> Unit,
     onOpenBackupAndData: () -> Unit,
     onOpenAbout: () -> Unit,
+    onOpenCloudSync: () -> Unit = {},
 ): List<MeSettingEntry> {
     val scheme = NexioTheme.colorScheme
     val semantics = glazeSemanticColors()
@@ -112,8 +114,18 @@ fun rememberMeSettingEntries(
         onOpenClockOnThresholds,
         onOpenBackupAndData,
         onOpenAbout,
+        onOpenCloudSync,
     ) {
         listOf(
+            // 搜索直达入口：账号与云同步（主页展示于第一张卡片顶行）
+            MeSettingEntry(
+                title = "账号与云同步",
+                summary = "多账号云端同步、自动合并与跨设备口令",
+                keywords = "账号 云同步 同步 github webdav 登录 注册 头像 昵称 口令",
+                iconRes = R.drawable.ic_me_backup,
+                group = -1,
+                onClick = onOpenCloudSync,
+            ),
             // 分组 0：核心体验（直接选用参考图片中的对应类别图标）
             MeSettingEntry(
                 title = "外观与玻璃材质",
@@ -204,6 +216,8 @@ fun MeMainTab(
     startPadding: Dp,
     endPadding: Dp,
     onOpenAbout: () -> Unit,
+    syncState: CloudSyncUiState = CloudSyncUiState(),
+    onOpenCloudSync: () -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
     scrollBehavior: SharedScrollBehavior = rememberSharedScrollBehavior(),
 ) {
@@ -329,74 +343,40 @@ fun MeMainTab(
                 }
             }
         } else {
-            // 品牌概览独立卡片（点击直达独立关于页）
-            item(key = "brand_card") {
-                Card(
-                    onClick = onOpenAbout,
-                    pressFeedbackType = PressFeedbackType.Sink,
-                    modifier = Modifier.fillMaxWidth(),
-                    insideMargin = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(46.dp)
-                                .clip(ContinuousRoundedRectangle(14.dp)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Image(
-                                painter = painterResource(id = R.drawable.ic_launcher_background),
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                            Image(
-                                painter = painterResource(id = R.drawable.ic_launcher_foreground),
-                                contentDescription = "Glaze 图标",
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                NexioText(
-                                    text = "Glaze",
-                                    style = NexioTheme.textStyles.headline1,
-                                    color = scheme.onSurface,
-                                )
-                                GlazeTag(text = BuildConfig.VERSION_NAME)
-                            }
-                            Spacer(Modifier.height(2.dp))
-                            NexioText(
-                                text = "通透本地专注空间",
-                                style = NexioTheme.textStyles.footnote1,
-                                color = scheme.onSurfaceVariantSummary,
-                            )
-                        }
-                        Icon(
-                            imageVector = NexioIcons.ChevronForward,
-                            contentDescription = null,
-                            tint = scheme.onSurfaceVariantActions,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
-            }
-
-            // 各功能大类独立纯白卡片（无 SmallTitle 与厚重分割线，对齐参考图结构）
+            // 第一张卡片：最顶行为 HyperOS 风格账号与云同步入口，无分割线紧接核心体验（「外观与玻璃材质」等）
             groupedEntries.forEachIndexed { groupIdx, groupItems ->
                 item(key = "group_$groupIdx") {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         insideMargin = PaddingValues(vertical = 2.dp),
                     ) {
+                        if (groupIdx == 0) {
+                            val displayName = if (syncState.loggedIn) {
+                                syncState.nickname.ifBlank { syncState.username }
+                            } else {
+                                "登录 Glaze 账号"
+                            }
+                            val syncSummary = when {
+                                !syncState.loggedIn -> "账号、云同步与多端数据管理"
+                                syncState.syncing -> "正在与云端双向同步…"
+                                syncState.lastSyncError.isNotBlank() -> "同步异常，点此查看详情"
+                                syncState.lastSyncAt > 0L -> "${syncState.backend.label} · ${CloudSyncManager.formatSyncTime(syncState.lastSyncAt)}"
+                                else -> "${syncState.backend.label} · 已连接"
+                            }
+                            ArrowPreference(
+                                title = displayName,
+                                summary = syncSummary,
+                                insideMargin = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                                startAction = {
+                                    CloudAccountAvatar(
+                                        avatarBase64 = if (syncState.loggedIn) syncState.avatarBase64 else "",
+                                        displayName = if (syncState.loggedIn) displayName else "",
+                                        sizeDp = 48,
+                                    )
+                                },
+                                onClick = onOpenCloudSync,
+                            )
+                        }
                         groupItems.forEach { entry ->
                             MeSettingCategoryRow(entry = entry, onClick = entry.onClick)
                         }

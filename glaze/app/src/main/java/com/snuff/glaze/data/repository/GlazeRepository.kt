@@ -62,7 +62,15 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
     private val _isLoaded = MutableStateFlow(false)
     val isLoaded: StateFlow<Boolean> = _isLoaded.asStateFlow()
 
-    suspend fun reloadAll() = withContext(Dispatchers.IO) {
+    /** 每次本地业务数据写入时递增，供云同步引擎做防抖自动同步。 */
+    private val _dataChangeTick = MutableStateFlow(0L)
+    val dataChangeTick: StateFlow<Long> = _dataChangeTick.asStateFlow()
+
+    private fun markLocalDataChanged() {
+        _dataChangeTick.value = _dataChangeTick.value + 1L
+    }
+
+    suspend fun reloadAll(notifyChange: Boolean = false) = withContext(Dispatchers.IO) {
         _collections.value = queryCollections()
         _todos.value = queryTodos()
         _habitCheckIns.value = queryHabitCheckIns()
@@ -72,6 +80,7 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
         _reminders.value = queryReminders()
         _mottos.value = queryMottos()
         _isLoaded.value = true
+        if (notifyChange) markLocalDataChanged()
     }
 
     // region 待办集 CRUD
@@ -101,6 +110,7 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
             android.database.sqlite.SQLiteDatabase.CONFLICT_REPLACE,
         )
         _collections.value = queryCollections()
+        markLocalDataChanged()
     }
 
     suspend fun toggleCollectionExpanded(id: String, expanded: Boolean) = withContext(Dispatchers.IO) {
@@ -110,6 +120,7 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
         }
         dbHelper.writableDatabase.update("todo_collections", cv, "id = ?", arrayOf(id))
         _collections.value = queryCollections()
+        markLocalDataChanged()
     }
 
     suspend fun deleteCollection(id: String) = withContext(Dispatchers.IO) {
@@ -142,6 +153,7 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
         }
         _collections.value = queryCollections()
         _todos.value = queryTodos()
+        markLocalDataChanged()
     }
     // endregion
 
@@ -157,6 +169,7 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
         )
         writeTodo(updated)
         _todos.value = queryTodos()
+        markLocalDataChanged()
     }
 
     suspend fun toggleTodoPinned(id: String) = withContext(Dispatchers.IO) {
@@ -167,6 +180,7 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
         }
         dbHelper.writableDatabase.update("todo_items", cv, "id = ?", arrayOf(id))
         _todos.value = queryTodos()
+        markLocalDataChanged()
     }
 
     suspend fun toggleTodoCompleted(id: String) = withContext(Dispatchers.IO) {
@@ -180,6 +194,7 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
         }
         dbHelper.writableDatabase.update("todo_items", cv, "id = ?", arrayOf(id))
         _todos.value = queryTodos()
+        markLocalDataChanged()
     }
 
     suspend fun moveTodoToCollection(todoId: String, collectionId: String?) = withContext(Dispatchers.IO) {
@@ -189,6 +204,7 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
         }
         dbHelper.writableDatabase.update("todo_items", cv, "id = ?", arrayOf(todoId))
         _todos.value = queryTodos()
+        markLocalDataChanged()
     }
 
     suspend fun deleteTodo(id: String) = withContext(Dispatchers.IO) {
@@ -199,6 +215,7 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
         }
         dbHelper.writableDatabase.update("todo_items", cv, "id = ?", arrayOf(id))
         _todos.value = queryTodos()
+        markLocalDataChanged()
     }
 
     suspend fun reorderTodos(orderedIds: List<String>) = withContext(Dispatchers.IO) {
@@ -222,6 +239,7 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
             db.endTransaction()
         }
         _todos.value = queryTodos()
+        markLocalDataChanged()
     }
 
     /** 将 sourceId 的专注记录、习惯打卡与目标进度合并到 targetId，然后软删除 sourceId。 */
@@ -294,6 +312,7 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
             _todos.value = queryTodos()
             _habitCheckIns.value = queryHabitCheckIns()
             _focusSessions.value = queryFocusSessions()
+            markLocalDataChanged()
         }
 
     suspend fun addGoalProgress(todoId: String, delta: Double) = withContext(Dispatchers.IO) {
@@ -308,6 +327,7 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
         }
         dbHelper.writableDatabase.update("todo_items", cv, "id = ?", arrayOf(todoId))
         _todos.value = queryTodos()
+        markLocalDataChanged()
     }
     // endregion
 
@@ -326,6 +346,7 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
             }
             dbHelper.writableDatabase.insert("habit_check_ins", null, cv)
             _habitCheckIns.value = queryHabitCheckIns()
+            markLocalDataChanged()
         }
 
     suspend fun toggleHabitCheckInForDate(todoId: String, date: LocalDate = LocalDate.now()) =
@@ -362,6 +383,7 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
                 )
             }
             _habitCheckIns.value = queryHabitCheckIns()
+            markLocalDataChanged()
         }
 
     fun habitProgressInCurrentPeriod(item: TodoItem, today: LocalDate = LocalDate.now()): Double {
@@ -426,6 +448,7 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
             android.database.sqlite.SQLiteDatabase.CONFLICT_REPLACE,
         )
         _futureCountdowns.value = queryFutureCountdowns()
+        markLocalDataChanged()
     }
 
     suspend fun toggleFutureShowOnTimer(id: String) = withContext(Dispatchers.IO) {
@@ -436,6 +459,7 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
         }
         dbHelper.writableDatabase.update("future_countdowns", cv, "id = ?", arrayOf(id))
         _futureCountdowns.value = queryFutureCountdowns()
+        markLocalDataChanged()
     }
 
     suspend fun toggleFutureCompleted(id: String) = withContext(Dispatchers.IO) {
@@ -446,6 +470,7 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
         }
         dbHelper.writableDatabase.update("future_countdowns", cv, "id = ?", arrayOf(id))
         _futureCountdowns.value = queryFutureCountdowns()
+        markLocalDataChanged()
     }
 
     suspend fun deleteFutureCountdown(id: String) = withContext(Dispatchers.IO) {
@@ -460,6 +485,7 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
             arrayOf(id),
         )
         _futureCountdowns.value = queryFutureCountdowns()
+        markLocalDataChanged()
     }
     // endregion
 
@@ -498,6 +524,7 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
             android.database.sqlite.SQLiteDatabase.CONFLICT_REPLACE,
         )
         _clockOnRecords.value = queryClockOnRecords()
+        markLocalDataChanged()
     }
 
     fun formatRecordTime(timestamp: Long): String {
@@ -543,6 +570,7 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
             android.database.sqlite.SQLiteDatabase.CONFLICT_REPLACE,
         )
         _clockOnRecords.value = queryClockOnRecords()
+        markLocalDataChanged()
     }
 
     /** 软删除一条作息打卡记录。 */
@@ -558,6 +586,7 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
             arrayOf(id),
         )
         _clockOnRecords.value = queryClockOnRecords()
+        markLocalDataChanged()
     }
     // endregion
 
@@ -673,6 +702,7 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
         }
 
         _focusSessions.value = queryFocusSessions()
+        markLocalDataChanged()
         savedId
     }
 
@@ -688,6 +718,7 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
                 arrayOf(sessionId),
             )
             _focusSessions.value = queryFocusSessions()
+            markLocalDataChanged()
         }
 
     /**
@@ -764,6 +795,7 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
             arrayOf(id),
         )
         _focusSessions.value = queryFocusSessions()
+        markLocalDataChanged()
     }
 
     /** 软删除专注记录。 */
@@ -779,6 +811,7 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
             arrayOf(id),
         )
         _focusSessions.value = queryFocusSessions()
+        markLocalDataChanged()
     }
 
     private fun writeFocusSession(session: FocusSession) {
@@ -828,6 +861,7 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
             android.database.sqlite.SQLiteDatabase.CONFLICT_REPLACE,
         )
         _reminders.value = queryReminders()
+        markLocalDataChanged()
     }
 
     suspend fun toggleReminder(id: String, enabled: Boolean) = withContext(Dispatchers.IO) {
@@ -841,6 +875,7 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
             arrayOf(id),
         )
         _reminders.value = queryReminders()
+        markLocalDataChanged()
     }
 
     suspend fun deleteReminder(id: String) = withContext(Dispatchers.IO) {
@@ -855,6 +890,7 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
             arrayOf(id),
         )
         _reminders.value = queryReminders()
+        markLocalDataChanged()
     }
     // endregion
 
@@ -872,6 +908,7 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
         }
         dbHelper.writableDatabase.insert("mottos", null, cv)
         _mottos.value = queryMottos()
+        markLocalDataChanged()
     }
 
     suspend fun deleteMotto(id: String) = withContext(Dispatchers.IO) {
@@ -886,6 +923,7 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
             arrayOf(id),
         )
         _mottos.value = queryMottos()
+        markLocalDataChanged()
     }
     // endregion
 
@@ -1087,6 +1125,26 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
             }
 
             snapshot.mottos.forEach { item ->
+                // 双设备各自初始化的 30 条内置格言 UUID 不同，合并模式按正文去重防止翻倍。
+                if (mergeMode && item.isBuiltIn) {
+                    val existingBuiltIn = db.rawQuery(
+                        "SELECT id, updated_at FROM mottos WHERE is_built_in = 1 AND content = ? LIMIT 1",
+                        arrayOf(item.content),
+                    ).use { c ->
+                        if (c.moveToFirst()) c.getString(0) to c.getLong(1) else null
+                    }
+                    if (existingBuiltIn != null && existingBuiltIn.first != item.id) {
+                        if (item.updatedAt > existingBuiltIn.second) {
+                            val cv = ContentValues().apply {
+                                put("updated_at", item.updatedAt)
+                                if (item.deletedAt == null) putNull("deleted_at") else put("deleted_at", item.deletedAt)
+                            }
+                            db.update("mottos", cv, "id = ?", arrayOf(existingBuiltIn.first))
+                            appliedCount++
+                        }
+                        return@forEach
+                    }
+                }
                 if (shouldWrite("mottos", item.id, item.updatedAt)) {
                     val cv = ContentValues().apply {
                         put("id", item.id)

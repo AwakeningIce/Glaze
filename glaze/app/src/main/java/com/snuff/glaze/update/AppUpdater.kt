@@ -10,6 +10,7 @@ import com.snuff.glaze.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -20,11 +21,30 @@ import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.coroutines.coroutineContext
 
-/** GitHub Releases 应用内更新器。 */
+@Serializable
+enum class UpdateChannel(val label: String) {
+    GITHUB("GitHub"),
+    GITEE("Gitee"),
+}
+
+/** GitHub / Gitee 双渠道 Releases 应用内更新器。 */
 object AppUpdater {
+    const val DEFAULT_GITHUB_REPO = "AwakeningIce/Glaze"
+    const val DEFAULT_GITEE_REPO = "AwakeningIce/Glaze"
     const val GITHUB_RELEASES_URL = "https://github.com/AwakeningIce/Glaze/releases"
     private const val GITHUB_LATEST_API_URL =
-        "https://api.github.com/repos/AwakeningIce/Glaze/releases/latest"
+        "https://api.github.com/repos/$DEFAULT_GITHUB_REPO/releases/latest"
+
+    fun releasesPageUrl(
+        channel: UpdateChannel,
+        giteeRepo: String = DEFAULT_GITEE_REPO,
+    ): String = when (channel) {
+        UpdateChannel.GITHUB -> GITHUB_RELEASES_URL
+        UpdateChannel.GITEE -> {
+            val clean = giteeRepo.trim().trim('/').ifEmpty { DEFAULT_GITEE_REPO }
+            "https://gitee.com/$clean/releases"
+        }
+    }
 
     data class ReleaseInfo(
         val tagName: String,
@@ -33,14 +53,27 @@ object AppUpdater {
         val apkDownloadUrl: String?,
         val apkSizeBytes: Long,
         val hasNewVersion: Boolean,
+        val channel: UpdateChannel = UpdateChannel.GITHUB,
     )
 
-    suspend fun fetchLatestRelease(): ReleaseInfo = withContext(Dispatchers.IO) {
-        val conn = (URL(GITHUB_LATEST_API_URL).openConnection() as HttpURLConnection).apply {
+    suspend fun fetchLatestRelease(
+        channel: UpdateChannel = UpdateChannel.GITHUB,
+        giteeRepo: String = DEFAULT_GITEE_REPO,
+    ): ReleaseInfo = withContext(Dispatchers.IO) {
+        val cleanGiteeRepo = giteeRepo.trim().trim('/').ifEmpty { DEFAULT_GITEE_REPO }
+        val apiUrl = when (channel) {
+            UpdateChannel.GITHUB -> GITHUB_LATEST_API_URL
+            UpdateChannel.GITEE -> "https://gitee.com/api/v5/repos/$cleanGiteeRepo/releases/latest"
+        }
+        val fallbackPageUrl = releasesPageUrl(channel, cleanGiteeRepo)
+        val conn = (URL(apiUrl).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 10_000
             readTimeout = 10_000
-            setRequestProperty("Accept", "application/vnd.github+json")
+            setRequestProperty(
+                "Accept",
+                if (channel == UpdateChannel.GITHUB) "application/vnd.github+json" else "application/json",
+            )
             setRequestProperty("User-Agent", "Glaze-Android/${BuildConfig.VERSION_NAME}")
         }
         try {
@@ -48,11 +81,12 @@ object AppUpdater {
             if (code == 404) {
                 return@withContext ReleaseInfo(
                     tagName = "",
-                    releasePageUrl = GITHUB_RELEASES_URL,
-                    notes = "当前 GitHub 仓库尚未发布任何 Release。",
+                    releasePageUrl = fallbackPageUrl,
+                    notes = "当前 ${channel.label} 仓库尚未发布任何 Release。",
                     apkDownloadUrl = null,
                     apkSizeBytes = 0L,
                     hasNewVersion = false,
+                    channel = channel,
                 )
             }
             if (code !in 200..299) {
@@ -62,7 +96,12 @@ object AppUpdater {
             val obj = Json.parseToJsonElement(text).jsonObject
             val tagName = obj["tag_name"]?.jsonPrimitive?.content?.trim().orEmpty()
             val htmlUrl = obj["html_url"]?.jsonPrimitive?.content?.trim()
-                ?.takeIf { it.isNotEmpty() } ?: GITHUB_RELEASES_URL
+                ?.takeIf { it.isNotEmpty() }
+                ?: if (channel == UpdateChannel.GITEE && tagName.isNotEmpty()) {
+                    "https://gitee.com/$cleanGiteeRepo/releases/tag/$tagName"
+                } else {
+                    fallbackPageUrl
+                }
             val notes = obj["body"]?.jsonPrimitive?.content?.trim().orEmpty()
 
             var apkUrl: String? = null
@@ -72,6 +111,7 @@ object AppUpdater {
                 for (element in assets) {
                     val assetObj = element.jsonObject
                     val name = assetObj["name"]?.jsonPrimitive?.content.orEmpty()
+                    // 跳过 Gitee 自动附带的源码压缩包，仅选择 .apk 资产
                     if (name.endsWith(".apk", ignoreCase = true)) {
                         apkUrl = assetObj["browser_download_url"]?.jsonPrimitive?.content?.trim()
                         apkSize = assetObj["size"]?.jsonPrimitive?.longOrNull ?: 0L
@@ -87,6 +127,7 @@ object AppUpdater {
                 apkDownloadUrl = apkUrl,
                 apkSizeBytes = apkSize,
                 hasNewVersion = isRemoteVersionNewer(tagName, BuildConfig.VERSION_NAME),
+                channel = channel,
             )
         } finally {
             conn.disconnect()

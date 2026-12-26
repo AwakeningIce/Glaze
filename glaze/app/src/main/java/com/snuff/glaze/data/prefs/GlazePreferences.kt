@@ -20,6 +20,8 @@ import com.snuff.glaze.data.model.ClockLayoutModule
 import com.snuff.glaze.data.model.ClockProgressModule
 import com.snuff.glaze.data.model.ClockStyle
 import com.snuff.glaze.data.model.ThemeMode
+import com.snuff.glaze.update.AppUpdater
+import com.snuff.glaze.update.UpdateChannel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
@@ -76,6 +78,9 @@ data class GlazeSettings(
     val statsTrendCurved: Boolean = true,
     val statsUnitHours: Boolean = false, // false=分钟, true=小时
     val hasCompletedOnboarding: Boolean = false,
+    // 应用内更新渠道（GitHub / Gitee）
+    val updateChannel: UpdateChannel = UpdateChannel.GITHUB,
+    val giteeReleaseRepo: String = AppUpdater.DEFAULT_GITEE_REPO,
 )
 
 class GlazePreferences(private val context: Context) {
@@ -137,6 +142,11 @@ class GlazePreferences(private val context: Context) {
             statsTrendCurved = p[Keys.STATS_TREND_CURVED] ?: true,
             statsUnitHours = p[Keys.STATS_UNIT_HOURS] ?: false,
             hasCompletedOnboarding = p[Keys.ONBOARDING_COMPLETED] ?: false,
+            updateChannel = p[Keys.UPDATE_CHANNEL]?.let {
+                runCatching { UpdateChannel.valueOf(it) }.getOrNull()
+            } ?: UpdateChannel.GITHUB,
+            giteeReleaseRepo = p[Keys.GITEE_RELEASE_REPO]?.ifBlank { AppUpdater.DEFAULT_GITEE_REPO }
+                ?: AppUpdater.DEFAULT_GITEE_REPO,
         )
     }
 
@@ -230,6 +240,12 @@ class GlazePreferences(private val context: Context) {
     suspend fun setOnboardingCompleted(completed: Boolean) =
         update { it[Keys.ONBOARDING_COMPLETED] = completed }
 
+    suspend fun setUpdateChannel(channel: UpdateChannel) =
+        update { it[Keys.UPDATE_CHANNEL] = channel.name }
+
+    suspend fun setGiteeReleaseRepo(repo: String) =
+        update { it[Keys.GITEE_RELEASE_REPO] = repo.trim().trim('/').ifEmpty { AppUpdater.DEFAULT_GITEE_REPO } }
+
     private suspend fun update(block: (MutablePreferences) -> Unit) {
         context.glazeDataStore.edit(block)
     }
@@ -278,5 +294,7 @@ class GlazePreferences(private val context: Context) {
         val STATS_TREND_CURVED = booleanPreferencesKey("stats_trend_curved")
         val STATS_UNIT_HOURS = booleanPreferencesKey("stats_unit_hours")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
+        val UPDATE_CHANNEL = stringPreferencesKey("update_channel")
+        val GITEE_RELEASE_REPO = stringPreferencesKey("gitee_release_repo")
     }
 }

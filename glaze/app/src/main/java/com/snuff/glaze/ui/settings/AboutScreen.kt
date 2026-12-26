@@ -64,6 +64,7 @@ import com.haooz.nexioui.scaffold.Scaffold
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.scrollhaptic.scrollEndHaptic
 import com.haooz.nexioui.text.NexioText
+import com.haooz.nexioui.textfield.TextField
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
 import com.haooz.nexioui.topappbar.rememberSharedScrollBehavior
@@ -75,9 +76,11 @@ import com.snuff.glaze.BuildConfig
 import com.snuff.glaze.R
 import com.snuff.glaze.ui.components.GlazeMarkdownText
 import com.snuff.glaze.ui.components.GlazeTag
+import com.snuff.glaze.ui.components.LocalGlazeSnackbar
 import com.snuff.glaze.ui.components.rememberGlazeSampleBackdrop
 import com.snuff.glaze.ui.components.rememberScrollSettleTick
 import com.snuff.glaze.update.AppUpdater
+import com.snuff.glaze.update.UpdateChannel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -98,10 +101,14 @@ fun AboutScreen(
     @Suppress("UNUSED_PARAMETER") useDynamicBg: Boolean,
     onReplayOnboarding: () -> Unit,
     onBack: () -> Unit,
+    updateChannel: UpdateChannel = UpdateChannel.GITHUB,
+    giteeReleaseRepo: String = AppUpdater.DEFAULT_GITEE_REPO,
+    onUpdateChannelChange: (UpdateChannel, String) -> Unit = { _, _ -> },
 ) {
     val scheme = NexioTheme.colorScheme
     val isDark = NexioTheme.isDark
     val context = LocalContext.current
+    val snackbar = LocalGlazeSnackbar.current
     val layoutDirection = LocalLayoutDirection.current
     val uriHandler = LocalUriHandler.current
     val scope = rememberCoroutineScope()
@@ -114,6 +121,10 @@ fun AboutScreen(
     var infoTitle by remember { mutableStateOf("") }
     var infoBody by remember { mutableStateOf("") }
 
+    var showChannelDialog by remember { mutableStateOf(false) }
+    var editingChannel by remember(updateChannel) { mutableStateOf(updateChannel) }
+    var editingGiteeRepo by remember(giteeReleaseRepo) { mutableStateOf(giteeReleaseRepo) }
+
     var checkingUpdate by remember { mutableStateOf(false) }
     var showUpdateDialog by remember { mutableStateOf(false) }
     var updatePhase by remember { mutableStateOf(UpdatePhase.IDLE) }
@@ -125,6 +136,36 @@ fun AboutScreen(
     var downloadedApkFile by remember { mutableStateOf<File?>(null) }
     var downloadJob by remember { mutableStateOf<Job?>(null) }
     var needInstallPermissionHint by remember { mutableStateOf(false) }
+
+    fun triggerCheckUpdate(channel: UpdateChannel, repo: String = giteeReleaseRepo) {
+        if (checkingUpdate) return
+        checkingUpdate = true
+        scope.launch {
+            runCatching { AppUpdater.fetchLatestRelease(channel, repo) }
+                .onSuccess { rel ->
+                    latestRelease = rel
+                    downloadedApkFile = null
+                    downloadProgress = 0f
+                    downloadedBytes = 0L
+                    totalBytes = rel.apkSizeBytes
+                    needInstallPermissionHint = false
+                    updateErrorText = ""
+                    updatePhase = if (rel.hasNewVersion) {
+                        UpdatePhase.AVAILABLE
+                    } else {
+                        UpdatePhase.UP_TO_DATE
+                    }
+                }
+                .onFailure { err ->
+                    latestRelease = null
+                    val other = if (channel == UpdateChannel.GITHUB) UpdateChannel.GITEE else UpdateChannel.GITHUB
+                    updateErrorText = "无法连接到 ${channel.label} 发包处（${err.javaClass.simpleName}），可一键切换至 ${other.label} 渠道重试。"
+                    updatePhase = UpdatePhase.ERROR
+                }
+            checkingUpdate = false
+            showUpdateDialog = true
+        }
+    }
 
     val settleTick = rememberScrollSettleTick(listState)
     val pageRecordKey = remember(isDark, settleTick) {
@@ -262,45 +303,37 @@ fun AboutScreen(
                                         color = scheme.onSurfaceVariantActions,
                                     )
                                 },
-                                onClick = {
-                                    if (checkingUpdate) return@ArrowPreference
-                                    checkingUpdate = true
-                                    scope.launch {
-                                        runCatching { AppUpdater.fetchLatestRelease() }
-                                            .onSuccess { rel ->
-                                                latestRelease = rel
-                                                downloadedApkFile = null
-                                                downloadProgress = 0f
-                                                downloadedBytes = 0L
-                                                totalBytes = rel.apkSizeBytes
-                                                needInstallPermissionHint = false
-                                                updateErrorText = ""
-                                                updatePhase = if (rel.hasNewVersion) {
-                                                    UpdatePhase.AVAILABLE
-                                                } else {
-                                                    UpdatePhase.UP_TO_DATE
-                                                }
-                                            }
-                                            .onFailure { err ->
-                                                latestRelease = null
-                                                updateErrorText = "无法连接到 GitHub 发包处（${err.javaClass.simpleName}），请检查网络或前往发包页查看。"
-                                                updatePhase = UpdatePhase.ERROR
-                                            }
-                                        checkingUpdate = false
-                                        showUpdateDialog = true
-                                    }
-                                },
+                                onClick = { triggerCheckUpdate(updateChannel, giteeReleaseRepo) },
                             )
                             ArrowPreference(
-                                title = "GitHub 发包页",
+                                title = "更新渠道",
                                 endActions = {
                                     NexioText(
-                                        text = "AwakeningIce/Glaze",
+                                        text = updateChannel.label,
                                         style = NexioTheme.textStyles.footnote1,
                                         color = scheme.onSurfaceVariantActions,
                                     )
                                 },
-                                onClick = { uriHandler.openUri(AppUpdater.GITHUB_RELEASES_URL) },
+                                onClick = {
+                                    editingChannel = updateChannel
+                                    editingGiteeRepo = giteeReleaseRepo
+                                    showChannelDialog = true
+                                },
+                            )
+                            ArrowPreference(
+                                title = if (updateChannel == UpdateChannel.GITHUB) "GitHub 发包页" else "Gitee 发包页",
+                                endActions = {
+                                    NexioText(
+                                        text = if (updateChannel == UpdateChannel.GITHUB) {
+                                            AppUpdater.DEFAULT_GITHUB_REPO
+                                        } else {
+                                            giteeReleaseRepo
+                                        },
+                                        style = NexioTheme.textStyles.footnote1,
+                                        color = scheme.onSurfaceVariantActions,
+                                    )
+                                },
+                                onClick = { uriHandler.openUri(AppUpdater.releasesPageUrl(updateChannel, giteeReleaseRepo)) },
                             )
                             ArrowPreference(
                                 title = "欢迎引导",
@@ -332,7 +365,7 @@ fun AboutScreen(
                                 },
                                 onClick = {
                                     infoTitle = "隐私与本地数据"
-                                    infoBody = "Glaze 当前版本完全离线运行，所有待办、目标、习惯、专注记录、作息打卡与设置均仅保存在你的设备本地。\n\n应用不包含任何广告、统计埋点或第三方账号体系；你可以随时在「数据备份与导出」中通过 JSON 全量备份或 CSV 表格导出数据。"
+                                    infoBody = "Glaze 默认完全离线运行，所有待办、目标、习惯、专注记录、作息打卡与设置均保存在你的设备本地。\n\n登录「账号与云同步」后，仅将 8 张业务表同步至你本人指定的 GitHub / Gitee 私有仓库或 WebDAV；应用不包含任何广告、统计埋点或第三方托管服务。"
                                     showInfoDialog = true
                                 },
                             )
@@ -417,6 +450,93 @@ fun AboutScreen(
                             style = NexioTheme.textStyles.button,
                             color = scheme.onPrimary,
                         )
+                    }
+                }
+            }
+
+            // 更新渠道切换弹窗（GitHub / Gitee，保障国内网络畅通下载）
+            OverlayDialog(
+                show = showChannelDialog,
+                title = "选择更新渠道",
+                summary = "国内网络访问 GitHub 不稳定时，可切换至 Gitee 镜像仓库检查并下载更新。",
+                liquidGlassBackdrop = dialogBackdrop,
+                onDismissRequest = { showChannelDialog = false },
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        UpdateChannel.entries.forEach { ch ->
+                            val selected = editingChannel == ch
+                            Button(
+                                onClick = { editingChannel = ch },
+                                cornerRadius = 14.dp,
+                                insideMargin = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                colors = if (selected) {
+                                    ButtonDefaults.buttonColors(
+                                        color = scheme.tertiaryContainer,
+                                        contentColor = scheme.primary,
+                                    )
+                                } else {
+                                    ButtonDefaults.buttonColors(
+                                        color = scheme.surfaceContainerHigh,
+                                        contentColor = scheme.onSurfaceSecondary,
+                                    )
+                                },
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                NexioText(
+                                    text = ch.label,
+                                    style = NexioTheme.textStyles.body2,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (selected) scheme.primary else scheme.onSurfaceSecondary,
+                                )
+                            }
+                        }
+                    }
+                    if (editingChannel == UpdateChannel.GITEE) {
+                        TextField(
+                            value = editingGiteeRepo,
+                            onValueChange = { editingGiteeRepo = it },
+                            label = "Gitee 发包仓库（owner/repo）",
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Button(
+                            onClick = { showChannelDialog = false },
+                            colors = ButtonDefaults.buttonColors(),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            NexioText(
+                                text = "取消",
+                                style = NexioTheme.textStyles.button,
+                                color = scheme.onSecondaryVariant,
+                            )
+                        }
+                        Button(
+                            onClick = {
+                                val cleaned = editingGiteeRepo.trim().trim('/').ifEmpty { AppUpdater.DEFAULT_GITEE_REPO }
+                                onUpdateChannelChange(editingChannel, cleaned)
+                                showChannelDialog = false
+                                snackbar?.show("已切换更新渠道为 ${editingChannel.label}")
+                            },
+                            colors = ButtonDefaults.buttonColorsPrimary(),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            NexioText(
+                                text = "保存",
+                                style = NexioTheme.textStyles.button,
+                                color = scheme.onPrimary,
+                            )
+                        }
                     }
                 }
             }
@@ -645,7 +765,8 @@ fun AboutScreen(
                                             } catch (_: CancellationException) {
                                                 updatePhase = UpdatePhase.AVAILABLE
                                             } catch (err: Exception) {
-                                                updateErrorText = "应用内下载失败（${err.javaClass.simpleName}），可改用浏览器前往 GitHub 下载。"
+                                                val other = if (updateChannel == UpdateChannel.GITHUB) UpdateChannel.GITEE else UpdateChannel.GITHUB
+                                                updateErrorText = "应用内下载失败（${err.javaClass.simpleName}），可一键切换至 ${other.label} 渠道重试或改用浏览器下载。"
                                                 updatePhase = UpdatePhase.ERROR
                                             }
                                         }
@@ -726,13 +847,47 @@ fun AboutScreen(
                                 }
                             }
 
+                            UpdatePhase.ERROR -> {
+                                val otherChannel = if (updateChannel == UpdateChannel.GITHUB) {
+                                    UpdateChannel.GITEE
+                                } else {
+                                    UpdateChannel.GITHUB
+                                }
+                                Button(
+                                    onClick = {
+                                        onUpdateChannelChange(otherChannel, giteeReleaseRepo)
+                                        triggerCheckUpdate(otherChannel, giteeReleaseRepo)
+                                    },
+                                    colors = ButtonDefaults.buttonColors(),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    NexioText(
+                                        text = "切到 ${otherChannel.label} 重试",
+                                        style = NexioTheme.textStyles.button,
+                                        color = scheme.onSecondaryVariant,
+                                    )
+                                }
+                                Button(
+                                    onClick = { showUpdateDialog = false },
+                                    colors = ButtonDefaults.buttonColorsPrimary(),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    NexioText(
+                                        text = "知道了",
+                                        style = NexioTheme.textStyles.button,
+                                        color = scheme.onPrimary,
+                                    )
+                                }
+                            }
+
                             UpdatePhase.UP_TO_DATE,
-                            UpdatePhase.ERROR,
                             UpdatePhase.IDLE -> {
                                 Button(
                                     onClick = {
                                         showUpdateDialog = false
-                                        uriHandler.openUri(rel?.releasePageUrl ?: AppUpdater.GITHUB_RELEASES_URL)
+                                        uriHandler.openUri(
+                                            rel?.releasePageUrl ?: AppUpdater.releasesPageUrl(updateChannel, giteeReleaseRepo),
+                                        )
                                     },
                                     colors = ButtonDefaults.buttonColors(),
                                     modifier = Modifier.weight(1f),
