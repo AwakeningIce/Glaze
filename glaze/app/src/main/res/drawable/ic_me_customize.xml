@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="96"
+    android:viewportHeight="96">
+    <!-- 靛紫实底 -->
+    <path
+        android:fillColor="#6366F1"
+        android:pathData="M0,0H96V96H0Z" />
+    <!-- 顶部滑块轨道 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillAlpha="0.45"
+        android:pathData="M22,27H74C75.66,27 77,28.34 77,30C77,31.66 75.66,33 74,33H22C20.34,33 19,31.66 19,30C19,28.34 20.34,27 22,27Z" />
+    <!-- 顶部滑点 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M36,22A8,8 0 1,1 36,38A8,8 0 1,1 36,22Z" />
+    <!-- 中间滑块轨道 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillAlpha="0.45"
+        android:pathData="M22,45H74C75.66,45 77,46.34 77,48C77,49.66 75.66,51 74,51H22C20.34,51 19,49.66 19,48C19,46.34 20.34,45 22,45Z" />
+    <!-- 中间滑点 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M62,40A8,8 0 1,1 62,56A8,8 0 1,1 62,40Z" />
+    <!-- 底部滑块轨道 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillAlpha="0.45"
+        android:pathData="M22,63H74C75.66,63 77,64.34 77,66C77,67.66 75.66,69 74,69H22C20.34,69 19,67.66 19,66C19,64.34 20.34,63 22,63Z" />
+    <!-- 底部滑点 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M44,58A8,8 0 1,1 44,74A8,8 0 1,1 44,58Z" />
+</vector>

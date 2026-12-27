@@ -1,0 +1,421 @@
+package com.snuff.glaze.ui
+
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.haooz.nexioui.basiccomponent.BasicComponent
+import com.haooz.nexioui.card.Card
+import com.haooz.nexioui.icon.NexioIcons
+import com.haooz.nexioui.icon.basic.Close
+import com.haooz.nexioui.icon.extended.Add
+import com.haooz.nexioui.icon.extended.Alarm
+import com.haooz.nexioui.icon.extended.Reset
+import com.haooz.nexioui.icon.extended.Search
+import com.haooz.nexioui.icon.extended.Sort
+import com.haooz.nexioui.icon.extended.Stopwatch
+import com.haooz.nexioui.iconbutton.IconButton
+import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
+import com.haooz.nexioui.searchbar.InputField
+import com.haooz.nexioui.searchbar.SearchBar
+import com.haooz.nexioui.segmentedcontrol.SegmentedControl
+import com.haooz.nexioui.text.NexioText
+import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
+import com.haooz.nexioui.topappbar.CollapsibleTopAppBarDefaults
+import com.haooz.nexioui.topappbar.SharedScrollBehavior
+import com.haooz.nexioui.topbarmaterial.rememberTopBarMaterialState
+import com.haooz.softglass.backdrop.GlassBackdrop
+import com.snuff.glaze.data.model.GlazeMainTab
+import com.snuff.glaze.data.model.TodoItem
+import java.time.LocalDate
+
+/**
+ * 主界面顶栏与渐进模糊宿主（从 GlazeApp.kt 拆分，支持动态主导航 Tab 与宽屏双栏对齐）。
+ */
+@Composable
+internal fun BoxScope.GlazeMainTopBar(
+    activeMainTab: GlazeMainTab,
+    wide: Boolean,
+    splitLeftFraction: Float,
+    topBarMode: Boolean,
+    statusBarTop: Dp,
+    activeBarHeight: Dp,
+    baseTopInset: Dp,
+    activeExtraTop: Dp,
+    startPadding: Dp,
+    endPadding: Dp,
+    navRailInset: Dp,
+    pageBackdrop: GlassBackdrop,
+    navSampleTrack: () -> Float,
+    currentScrollBehavior: SharedScrollBehavior,
+    statsScrollBehavior: SharedScrollBehavior,
+    meScrollBehavior: SharedScrollBehavior,
+    todoSegment: Int,
+    onTodoSegmentChange: (Int) -> Unit,
+    timelineSegment: Int,
+    onTimelineSegmentChange: (Int) -> Unit,
+    timelineReverseOrder: Boolean,
+    onToggleTimelineReverse: () -> Unit,
+    onTimelineToday: (LocalDate) -> Unit,
+    searchVisible: Boolean,
+    onSearchVisibleChange: (Boolean) -> Unit,
+    searchExpanded: Boolean,
+    onSearchExpandedChange: (Boolean) -> Unit,
+    searchQuery: String,
+    onSearchQueryChange: (String) -> Unit,
+    todos: List<TodoItem>,
+    onOpenTodoDetail: (TodoItem) -> Unit,
+    onOpenBreathe: () -> Unit,
+    onOpenClockOn: () -> Unit,
+    onAddPrimary: () -> Unit,
+    onOpenManualSession: () -> Unit,
+) {
+    val scheme = NexioTheme.colorScheme
+    val topBarMaterial = rememberTopBarMaterialState(currentScrollBehavior)
+    val showTopSearch = activeMainTab == GlazeMainTab.TODO && todoSegment == 0 && searchVisible
+    val isFixedHeaderTab = activeMainTab == GlazeMainTab.TODO || activeMainTab == GlazeMainTab.TIMELINE
+    val targetTopBlurHeight = statusBarTop + activeBarHeight + baseTopInset + activeExtraTop +
+        if (isFixedHeaderTab) 8.dp else 0.dp
+    val animatedTopBlurHeight by animateDpAsState(
+        targetValue = targetTopBlurHeight,
+        animationSpec = tween(durationMillis = 180),
+        label = "TopBlurHeight",
+    )
+
+    if (wide && splitLeftFraction < 1f) {
+        Row(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .padding(start = navRailInset),
+        ) {
+            ProgressiveBlurTopBar(
+                backdrop = pageBackdrop,
+                height = animatedTopBlurHeight,
+                sampleTrack = navSampleTrack,
+                modifier = Modifier.weight(splitLeftFraction),
+            ) {}
+            Spacer(Modifier.weight(1f - splitLeftFraction))
+        }
+    } else {
+        ProgressiveBlurTopBar(
+            backdrop = pageBackdrop,
+            height = animatedTopBlurHeight,
+            sampleTrack = navSampleTrack,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth(),
+        ) {}
+    }
+
+    val topBarStartPad = if (wide && splitLeftFraction < 1f) 16.dp else startPadding
+    val topBarEndPad = if (wide && splitLeftFraction < 1f) 10.dp else endPadding
+    val topBarContainerModifier = if (wide && splitLeftFraction < 1f) {
+        Modifier
+            .align(Alignment.TopCenter)
+            .fillMaxWidth()
+            .padding(top = baseTopInset, start = navRailInset)
+    } else {
+        Modifier
+            .align(Alignment.TopCenter)
+            .fillMaxWidth()
+            .padding(top = baseTopInset)
+    }
+
+    Box(modifier = topBarContainerModifier) {
+        val topBarContent: @Composable () -> Unit = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                // 按 Tab 彻底拆分顶栏分支：消除 Crossfade 同时挂载大标题与小标题造成的瞬移闪现
+                when (activeMainTab) {
+                    GlazeMainTab.TODO -> {
+                        val btnAlpha = topBarMaterial.alpha()
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top))
+                                .height(CollapsibleTopAppBarDefaults.CollapsedHeight)
+                                .padding(start = topBarStartPad, end = topBarEndPad),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            NexioText(
+                                text = "Glaze",
+                                fontSize = 30.sp,
+                                fontWeight = FontWeight.Normal,
+                                color = scheme.onSurface,
+                                maxLines = 1,
+                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(if (wide && splitLeftFraction < 1f) 6.dp else 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                if (todoSegment == 0) {
+                                    IconButton(
+                                        onClick = {
+                                            val next = !searchVisible
+                                            onSearchVisibleChange(next)
+                                            if (!next) {
+                                                onSearchExpandedChange(false)
+                                                onSearchQueryChange("")
+                                            }
+                                        },
+                                        backdrop = pageBackdrop,
+                                        icon = NexioIcons.Search,
+                                        contentDescription = "搜索待办",
+                                        backdropAlpha = btnAlpha,
+                                        shadowAlpha = btnAlpha,
+                                    )
+                                }
+                                IconButton(
+                                    onClick = onOpenBreathe,
+                                    backdrop = pageBackdrop,
+                                    icon = NexioIcons.Stopwatch,
+                                    contentDescription = "小憩呼吸",
+                                    backdropAlpha = btnAlpha,
+                                    shadowAlpha = btnAlpha,
+                                )
+                                IconButton(
+                                    onClick = onOpenClockOn,
+                                    backdrop = pageBackdrop,
+                                    icon = NexioIcons.Alarm,
+                                    contentDescription = "作息打卡",
+                                    backdropAlpha = btnAlpha,
+                                    shadowAlpha = btnAlpha,
+                                )
+                                IconButton(
+                                    onClick = onAddPrimary,
+                                    backdrop = pageBackdrop,
+                                    icon = NexioIcons.Add,
+                                    contentDescription = "新建",
+                                    backdropAlpha = btnAlpha,
+                                    shadowAlpha = btnAlpha,
+                                )
+                            }
+                        }
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = topBarStartPad, end = topBarEndPad, top = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            SegmentedControl(
+                                options = listOf("待办", "待办集", "倒数日"),
+                                selectedIndex = todoSegment,
+                                onSelect = onTodoSegmentChange,
+                                backdrop = pageBackdrop,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            if (showTopSearch) {
+                                val searchMatches = remember(todos, searchQuery) {
+                                    val q = searchQuery.trim()
+                                    if (q.isEmpty()) emptyList()
+                                    else todos.filter {
+                                        it.title.contains(q, ignoreCase = true) ||
+                                            it.note.contains(q, ignoreCase = true)
+                                    }.take(6)
+                                }
+                                SearchBar(
+                                    inputField = {
+                                        InputField(
+                                            query = searchQuery,
+                                            onQueryChange = onSearchQueryChange,
+                                            onSearch = { onSearchExpandedChange(false) },
+                                            expanded = searchExpanded,
+                                            onExpandedChange = onSearchExpandedChange,
+                                            label = "搜索待办名称或备注",
+                                            backdrop = pageBackdrop,
+                                            backdropAlpha = 1f,
+                                        )
+                                    },
+                                    expanded = searchExpanded,
+                                    onExpandedChange = onSearchExpandedChange,
+                                    actionIcon = NexioIcons.Basic.Close,
+                                    onActionClick = {
+                                        onSearchExpandedChange(false)
+                                        onSearchVisibleChange(false)
+                                        onSearchQueryChange("")
+                                    },
+                                    backdrop = pageBackdrop,
+                                    backdropAlpha = 1f,
+                                    insideMargin = DpSize(0.dp, 0.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    if (searchQuery.isNotBlank()) {
+                                        Card(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(top = 8.dp),
+                                            insideMargin = PaddingValues(0.dp),
+                                        ) {
+                                            if (searchMatches.isEmpty()) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(vertical = 18.dp),
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    NexioText(
+                                                        text = "未找到匹配待办",
+                                                        style = NexioTheme.textStyles.footnote1,
+                                                        color = scheme.onSurfaceVariantSummary,
+                                                    )
+                                                }
+                                            } else {
+                                                searchMatches.forEach { item ->
+                                                    BasicComponent(
+                                                        title = item.title,
+                                                        summary = item.note.ifBlank { item.type.label },
+                                                        onClick = {
+                                                            onSearchExpandedChange(false)
+                                                            onOpenTodoDetail(item)
+                                                        },
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    GlazeMainTab.TIMELINE -> {
+                        val btnAlpha = topBarMaterial.alpha()
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top))
+                                .height(CollapsibleTopAppBarDefaults.CollapsedHeight)
+                                .padding(start = startPadding, end = endPadding),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            NexioText(
+                                text = "时间轴",
+                                fontSize = 30.sp,
+                                fontWeight = FontWeight.Normal,
+                                color = scheme.onSurface,
+                                maxLines = 1,
+                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                if (timelineSegment == 0) {
+                                    IconButton(
+                                        onClick = { onTimelineToday(LocalDate.now()) },
+                                        backdrop = pageBackdrop,
+                                        icon = NexioIcons.Reset,
+                                        contentDescription = "回到今日",
+                                        backdropAlpha = btnAlpha,
+                                        shadowAlpha = btnAlpha,
+                                    )
+                                    IconButton(
+                                        onClick = onToggleTimelineReverse,
+                                        backdrop = pageBackdrop,
+                                        icon = NexioIcons.Sort,
+                                        contentDescription = "切换正倒序",
+                                        backdropAlpha = btnAlpha,
+                                        shadowAlpha = btnAlpha,
+                                    )
+                                }
+                                IconButton(
+                                    onClick = onOpenManualSession,
+                                    backdrop = pageBackdrop,
+                                    icon = NexioIcons.Add,
+                                    contentDescription = "补录专注",
+                                    backdropAlpha = btnAlpha,
+                                    shadowAlpha = btnAlpha,
+                                )
+                            }
+                        }
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = startPadding, end = endPadding, top = 4.dp),
+                        ) {
+                            SegmentedControl(
+                                options = listOf("时间轴", "周纵览"),
+                                selectedIndex = timelineSegment,
+                                onSelect = onTimelineSegmentChange,
+                                backdrop = pageBackdrop,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+
+                    GlazeMainTab.STATS -> {
+                        key(GlazeMainTab.STATS) {
+                            CollapsibleTopAppBar(
+                                title = "统计",
+                                largeTitle = "统计",
+                                showLargeTitle = !wide,
+                                titleStartAligned = wide,
+                                titleModifier = if (wide && !topBarMode) {
+                                    Modifier.padding(start = navRailInset)
+                                } else {
+                                    Modifier
+                                },
+                                scrollBehavior = statsScrollBehavior,
+                            )
+                        }
+                    }
+
+                    GlazeMainTab.ME -> {
+                        key(GlazeMainTab.ME) {
+                            CollapsibleTopAppBar(
+                                title = "我的",
+                                largeTitle = "我的",
+                                showLargeTitle = !wide,
+                                titleStartAligned = wide,
+                                titleModifier = if (wide && splitLeftFraction < 1f) {
+                                    Modifier
+                                } else if (wide && !topBarMode) {
+                                    Modifier.padding(start = navRailInset)
+                                } else {
+                                    Modifier
+                                },
+                                scrollBehavior = meScrollBehavior,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        if (wide && splitLeftFraction < 1f) {
+            Row(Modifier.fillMaxWidth()) {
+                Box(Modifier.weight(splitLeftFraction)) {
+                    topBarContent()
+                }
+                Spacer(Modifier.weight(1f - splitLeftFraction))
+            }
+        } else {
+            topBarContent()
+        }
+    }
+}

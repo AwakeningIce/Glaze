@@ -87,6 +87,7 @@ fun rememberMeSettingEntries(
     settings: GlazeSettings,
     mottoCount: Int,
     onOpenAppearance: () -> Unit,
+    onOpenInterfaceCustomization: () -> Unit = {},
     onOpenTimerSettings: () -> Unit,
     onOpenAudioSettings: () -> Unit,
     onOpenTodoPreferences: () -> Unit,
@@ -105,6 +106,7 @@ fun rememberMeSettingEntries(
 
     return remember(
         settings.materialLevel,
+        settings.todoCardDensity,
         settings.clockStyle,
         mottoCount,
         wakeStr,
@@ -113,6 +115,7 @@ fun rememberMeSettingEntries(
         scheme.primary,
         semantics.onAccentSurface,
         onOpenAppearance,
+        onOpenInterfaceCustomization,
         onOpenTimerSettings,
         onOpenAudioSettings,
         onOpenTodoPreferences,
@@ -144,6 +147,16 @@ fun rememberMeSettingEntries(
                 group = 0,
                 routeKey = "appearance",
                 onClick = onOpenAppearance,
+            ),
+            MeSettingEntry(
+                title = "界面与交互自定义",
+                summary = "导航排序与启动页、统计图表、待办密度与计时手势",
+                keywords = "自定义 导航 底栏 排序 启动页 统计 图表 隐藏 密度 紧凑 宽松 卡片 手势 单击 双击 工具栏",
+                iconRes = R.drawable.ic_me_customize,
+                trailingText = settings.todoCardDensity.label,
+                group = 0,
+                routeKey = "interface_customization",
+                onClick = onOpenInterfaceCustomization,
             ),
             MeSettingEntry(
                 title = "桌面小组件",

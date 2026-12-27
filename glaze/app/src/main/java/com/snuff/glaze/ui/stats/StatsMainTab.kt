@@ -1,6 +1,7 @@
 ﻿package com.snuff.glaze.ui.stats
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -26,6 +28,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
+import com.haooz.nexioui.icon.NexioIcons
+import com.haooz.nexioui.icon.extended.GridView
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.scrollhaptic.scrollEndHaptic
 import com.haooz.nexioui.smalltitle.SmallTitle
@@ -38,11 +42,13 @@ import com.snuff.glaze.data.model.ClockOnRecord
 import com.snuff.glaze.data.model.ClockOnType
 import com.snuff.glaze.data.model.FocusSession
 import com.snuff.glaze.data.model.FocusStatus
+import com.snuff.glaze.data.model.StatsModuleId
 import com.snuff.glaze.data.model.TodoCollection
 import com.snuff.glaze.data.model.TodoItem
 import com.snuff.glaze.data.model.parseIsoDateOrNull
 import com.snuff.glaze.data.prefs.GlazeSettings
 import com.snuff.glaze.ui.components.GlazeChoiceChip
+import com.snuff.glaze.ui.components.GlazeEmptyCard
 import com.snuff.glaze.ui.theme.glazeSemanticColors
 import com.snuff.glaze.ui.timeline.formatDurationShort
 import java.time.DayOfWeek
@@ -52,7 +58,7 @@ import java.time.YearMonth
 import java.time.ZoneId
 import java.time.temporal.TemporalAdjusters
 
-/** Tab 3 主体：7 项图表（全 G2 圆角、语义嵌套底色与弹簧滚动触感）。 */
+/** Tab 3 主体：10 项可动态排序/显隐的统计图表（全 G2 圆角、语义嵌套底色与弹簧滚动触感）。 */
 @Composable
 fun StatsMainTab(
     focusSessions: List<FocusSession>,
@@ -70,6 +76,7 @@ fun StatsMainTab(
     onOpenClockOnBackfill: (ClockOnType) -> Unit,
     onJumpWeekOverview: () -> Unit,
     onOpenRankingDrillDown: (RankingDrillDownTarget) -> Unit = {},
+    onOpenInterfaceCustomization: () -> Unit = {},
     isWide: Boolean = false,
     listState: LazyListState = rememberLazyListState(),
     scrollBehavior: SharedScrollBehavior = rememberSharedScrollBehavior(),
@@ -428,6 +435,24 @@ fun StatsMainTab(
         }
     }
 
+    val visibleModules = remember(settings.statsModuleOrder, settings.hiddenStatsModules) {
+        settings.visibleStatsModules
+    }
+    val renderModule: @Composable (StatsModuleId) -> Unit = { moduleId ->
+        when (moduleId) {
+            StatsModuleId.OVERVIEW -> overviewCard()
+            StatsModuleId.COMPARE -> compareCard()
+            StatsModuleId.HEATMAP -> heatmapCard()
+            StatsModuleId.HOURLY -> hourlyCard()
+            StatsModuleId.RANKING -> rankingCard()
+            StatsModuleId.DONUT -> donutCard()
+            StatsModuleId.TREND -> trendCard()
+            StatsModuleId.ABANDON -> abandonCard()
+            StatsModuleId.SLEEP_WAKE -> sleepWakeCard()
+            StatsModuleId.WEEK_BAR -> weekBarCard()
+        }
+    }
+
     LazyColumn(
         state = listState,
         modifier = Modifier
@@ -443,69 +468,48 @@ fun StatsMainTab(
         ),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (isWide) {
-            // 平板/横屏宽屏：双列仪表盘网格
-            item(key = "wide_row_1") {
-                Row(
+        if (visibleModules.isEmpty()) {
+            item(key = "stats_empty_hidden") {
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    verticalAlignment = Alignment.Top,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { overviewCard() }
-                    androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { compareCard() }
+                    GlazeEmptyCard(
+                        icon = NexioIcons.GridView,
+                        title = "已隐藏全部统计模块",
+                        subtitle = "可在「界面与交互自定义」中重新开启需要的图表",
+                    )
+                    FlatTextButton(
+                        text = "前往自定义图表",
+                        onClick = onOpenInterfaceCustomization,
+                    )
                 }
             }
-            item(key = "wide_row_2") {
+        } else if (isWide) {
+            // 平板/横屏宽屏：按可见模块顺序动态双列配对渲染
+            val pairs = visibleModules.chunked(2)
+            items(
+                items = pairs,
+                key = { pair -> "wide_" + pair.joinToString("_") { it.name } },
+            ) { pair ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                     verticalAlignment = Alignment.Top,
                 ) {
-                    androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { heatmapCard() }
-                    androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { hourlyCard() }
-                }
-            }
-            item(key = "wide_row_3") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { rankingCard() }
-                    androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { donutCard() }
-                }
-            }
-            item(key = "wide_row_4") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { trendCard() }
-                    androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { abandonCard() }
-                }
-            }
-            item(key = "wide_row_5") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { sleepWakeCard() }
-                    androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { weekBarCard() }
+                    Box(Modifier.weight(1f)) { renderModule(pair[0]) }
+                    if (pair.size > 1) {
+                        Box(Modifier.weight(1f)) { renderModule(pair[1]) }
+                    } else {
+                        Spacer(Modifier.weight(1f))
+                    }
                 }
             }
         } else {
-            item(key = "overview") { overviewCard() }
-            item(key = "compare") { compareCard() }
-            item(key = "heatmap") { heatmapCard() }
-            item(key = "hourly") { hourlyCard() }
-            item(key = "ranking") { rankingCard() }
-            item(key = "donut") { donutCard() }
-            item(key = "trend") { trendCard() }
-            item(key = "abandon") { abandonCard() }
-            item(key = "sleep_wake") { sleepWakeCard() }
-            item(key = "week_bar") { weekBarCard() }
+            items(visibleModules, key = { it.name }) { moduleId ->
+                renderModule(moduleId)
+            }
         }
     }
 }

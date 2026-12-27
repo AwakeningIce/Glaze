@@ -20,7 +20,11 @@ import com.snuff.glaze.data.model.ClockFrameModule
 import com.snuff.glaze.data.model.ClockLayoutModule
 import com.snuff.glaze.data.model.ClockProgressModule
 import com.snuff.glaze.data.model.ClockStyle
+import com.snuff.glaze.data.model.GlazeMainTab
+import com.snuff.glaze.data.model.StatsModuleId
 import com.snuff.glaze.data.model.ThemeMode
+import com.snuff.glaze.data.model.TimerGestureAction
+import com.snuff.glaze.data.model.TodoCardDensity
 import com.snuff.glaze.data.model.TodoGestureMode
 import com.snuff.glaze.data.model.TodoSwipeAction
 import com.snuff.glaze.data.model.WidgetTransparencyStyle
@@ -95,7 +99,69 @@ data class GlazeSettings(
     val todoGestureMode: TodoGestureMode = TodoGestureMode.SWIPE,
     val todoLeftSwipeAction: TodoSwipeAction = TodoSwipeAction.ACTION_MENU,
     val todoRightSwipeAction: TodoSwipeAction = TodoSwipeAction.NONE,
-)
+    // V3-M2 4 维度界面与交互自定义
+    val mainTabOrder: List<GlazeMainTab> = GlazeMainTab.entries,
+    val hiddenMainTabs: Set<GlazeMainTab> = emptySet(),
+    val startupTab: GlazeMainTab = GlazeMainTab.TODO,
+    val statsModuleOrder: List<StatsModuleId> = StatsModuleId.entries,
+    val hiddenStatsModules: Set<StatsModuleId> = emptySet(),
+    val todoCardDensity: TodoCardDensity = TodoCardDensity.STANDARD,
+    val todoCardShowNote: Boolean = true,
+    val todoCardShowTags: Boolean = true,
+    val todoCardShowSubtasks: Boolean = true,
+    val todoCardShowQuickActions: Boolean = true,
+    val timerShowSubtasksBtn: Boolean = true,
+    val timerShowClockStyleBtn: Boolean = true,
+    val timerShowBgmBtn: Boolean = true,
+    val timerShowOrientationBtn: Boolean = true,
+    val timerShowFloatingBtn: Boolean = true,
+    val timerSingleTapAction: TimerGestureAction = TimerGestureAction.NONE,
+    val timerDoubleTapAction: TimerGestureAction = TimerGestureAction.TOGGLE_PAUSE,
+) {
+    /** 规范化后的可见主导航 Tab（TODO 与 ME 强制始终保留）。 */
+    val visibleMainTabs: List<GlazeMainTab>
+        get() {
+            val normalizedOrder = normalizeMainTabOrder(mainTabOrder)
+            val effectiveHidden = hiddenMainTabs.filterNot { it.required }.toSet()
+            return normalizedOrder.filterNot { it in effectiveHidden }.ifEmpty {
+                listOf(GlazeMainTab.TODO, GlazeMainTab.ME)
+            }
+        }
+
+    /** 有效冷启动 Tab（若原定启动页被隐藏则自动回退到首个可见页）。 */
+    val effectiveStartupTab: GlazeMainTab
+        get() = if (startupTab in visibleMainTabs) startupTab else visibleMainTabs.first()
+
+    /** 规范化后的可见统计模块列表。 */
+    val visibleStatsModules: List<StatsModuleId>
+        get() = normalizeStatsModuleOrder(statsModuleOrder).filterNot { it in hiddenStatsModules }
+}
+
+private fun normalizeMainTabOrder(raw: List<GlazeMainTab>): List<GlazeMainTab> {
+    val result = raw.distinct().toMutableList()
+    GlazeMainTab.entries.forEach { if (it !in result) result.add(it) }
+    return result
+}
+
+private fun normalizeStatsModuleOrder(raw: List<StatsModuleId>): List<StatsModuleId> {
+    val result = raw.distinct().toMutableList()
+    StatsModuleId.entries.forEach { if (it !in result) result.add(it) }
+    return result
+}
+
+private inline fun <reified T : Enum<T>> decodeEnumList(raw: String?): List<T> {
+    if (raw.isNullOrBlank()) return emptyList()
+    return raw.split(',')
+        .mapNotNull { token ->
+            val trimmed = token.trim()
+            if (trimmed.isEmpty()) null
+            else runCatching { enumValueOf<T>(trimmed) }.getOrNull()
+        }
+        .distinct()
+}
+
+private fun <T : Enum<T>> encodeEnumList(items: Collection<T>): String =
+    items.joinToString(",") { it.name }
 
 class GlazePreferences(private val context: Context) {
 
@@ -175,6 +241,33 @@ class GlazePreferences(private val context: Context) {
             todoRightSwipeAction = p[Keys.TODO_RIGHT_SWIPE_ACTION]?.let {
                 runCatching { TodoSwipeAction.valueOf(it) }.getOrNull()
             } ?: TodoSwipeAction.NONE,
+            mainTabOrder = normalizeMainTabOrder(decodeEnumList(p[Keys.MAIN_TAB_ORDER])),
+            hiddenMainTabs = decodeEnumList<GlazeMainTab>(p[Keys.HIDDEN_MAIN_TABS])
+                .filterNot { it.required }
+                .toSet(),
+            startupTab = p[Keys.STARTUP_TAB]?.let {
+                runCatching { GlazeMainTab.valueOf(it) }.getOrNull()
+            } ?: GlazeMainTab.TODO,
+            statsModuleOrder = normalizeStatsModuleOrder(decodeEnumList(p[Keys.STATS_MODULE_ORDER])),
+            hiddenStatsModules = decodeEnumList<StatsModuleId>(p[Keys.HIDDEN_STATS_MODULES]).toSet(),
+            todoCardDensity = p[Keys.TODO_CARD_DENSITY]?.let {
+                runCatching { TodoCardDensity.valueOf(it) }.getOrNull()
+            } ?: TodoCardDensity.STANDARD,
+            todoCardShowNote = p[Keys.TODO_CARD_SHOW_NOTE] ?: true,
+            todoCardShowTags = p[Keys.TODO_CARD_SHOW_TAGS] ?: true,
+            todoCardShowSubtasks = p[Keys.TODO_CARD_SHOW_SUBTASKS] ?: true,
+            todoCardShowQuickActions = p[Keys.TODO_CARD_SHOW_QUICK_ACTIONS] ?: true,
+            timerShowSubtasksBtn = p[Keys.TIMER_SHOW_SUBTASKS_BTN] ?: true,
+            timerShowClockStyleBtn = p[Keys.TIMER_SHOW_CLOCK_STYLE_BTN] ?: true,
+            timerShowBgmBtn = p[Keys.TIMER_SHOW_BGM_BTN] ?: true,
+            timerShowOrientationBtn = p[Keys.TIMER_SHOW_ORIENTATION_BTN] ?: true,
+            timerShowFloatingBtn = p[Keys.TIMER_SHOW_FLOATING_BTN] ?: true,
+            timerSingleTapAction = p[Keys.TIMER_SINGLE_TAP_ACTION]?.let {
+                runCatching { TimerGestureAction.valueOf(it) }.getOrNull()
+            } ?: TimerGestureAction.NONE,
+            timerDoubleTapAction = p[Keys.TIMER_DOUBLE_TAP_ACTION]?.let {
+                runCatching { TimerGestureAction.valueOf(it) }.getOrNull()
+            } ?: TimerGestureAction.TOGGLE_PAUSE,
         )
     }
 
@@ -292,6 +385,115 @@ class GlazePreferences(private val context: Context) {
     suspend fun setTodoRightSwipeAction(action: TodoSwipeAction) =
         update { it[Keys.TODO_RIGHT_SWIPE_ACTION] = action.name }
 
+    // V3-M2 导航与启动页自定义
+    suspend fun setMainTabOrder(order: List<GlazeMainTab>) =
+        update { it[Keys.MAIN_TAB_ORDER] = encodeEnumList(normalizeMainTabOrder(order)) }
+
+    suspend fun setMainTabHidden(tab: GlazeMainTab, hidden: Boolean) = update { prefs ->
+        if (tab.required) return@update
+        val order = normalizeMainTabOrder(decodeEnumList(prefs[Keys.MAIN_TAB_ORDER]))
+        val currentHidden = decodeEnumList<GlazeMainTab>(prefs[Keys.HIDDEN_MAIN_TABS])
+            .filterNot { it.required }
+            .toMutableSet()
+        if (hidden) currentHidden.add(tab) else currentHidden.remove(tab)
+        prefs[Keys.HIDDEN_MAIN_TABS] = encodeEnumList(currentHidden)
+        val currentStartup = prefs[Keys.STARTUP_TAB]?.let {
+            runCatching { GlazeMainTab.valueOf(it) }.getOrNull()
+        } ?: GlazeMainTab.TODO
+        if (hidden && currentStartup == tab) {
+            val fallback = order.firstOrNull { it !in currentHidden } ?: GlazeMainTab.TODO
+            prefs[Keys.STARTUP_TAB] = fallback.name
+        }
+    }
+
+    suspend fun setStartupTab(tab: GlazeMainTab) = update { prefs ->
+        val currentHidden = decodeEnumList<GlazeMainTab>(prefs[Keys.HIDDEN_MAIN_TABS])
+            .filterNot { it.required }
+            .toSet()
+        if (tab !in currentHidden) {
+            prefs[Keys.STARTUP_TAB] = tab.name
+        }
+    }
+
+    suspend fun resetMainTabCustomization() = update { prefs ->
+        prefs[Keys.MAIN_TAB_ORDER] = encodeEnumList(GlazeMainTab.entries)
+        prefs[Keys.HIDDEN_MAIN_TABS] = ""
+        prefs[Keys.STARTUP_TAB] = GlazeMainTab.TODO.name
+    }
+
+    // V3-M2 统计图表模块自定义
+    suspend fun setStatsModuleOrder(order: List<StatsModuleId>) =
+        update { it[Keys.STATS_MODULE_ORDER] = encodeEnumList(normalizeStatsModuleOrder(order)) }
+
+    suspend fun setStatsModuleHidden(module: StatsModuleId, hidden: Boolean) = update { prefs ->
+        val currentHidden = decodeEnumList<StatsModuleId>(prefs[Keys.HIDDEN_STATS_MODULES]).toMutableSet()
+        if (hidden) currentHidden.add(module) else currentHidden.remove(module)
+        prefs[Keys.HIDDEN_STATS_MODULES] = encodeEnumList(currentHidden)
+    }
+
+    suspend fun resetStatsModules() = update { prefs ->
+        prefs[Keys.STATS_MODULE_ORDER] = encodeEnumList(StatsModuleId.entries)
+        prefs[Keys.HIDDEN_STATS_MODULES] = ""
+    }
+
+    // V3-M2 待办卡片密度与元素自定义
+    suspend fun setTodoCardDensity(density: TodoCardDensity) =
+        update { it[Keys.TODO_CARD_DENSITY] = density.name }
+
+    suspend fun setTodoCardShowNote(show: Boolean) =
+        update { it[Keys.TODO_CARD_SHOW_NOTE] = show }
+
+    suspend fun setTodoCardShowTags(show: Boolean) =
+        update { it[Keys.TODO_CARD_SHOW_TAGS] = show }
+
+    suspend fun setTodoCardShowSubtasks(show: Boolean) =
+        update { it[Keys.TODO_CARD_SHOW_SUBTASKS] = show }
+
+    suspend fun setTodoCardShowQuickActions(show: Boolean) =
+        update { it[Keys.TODO_CARD_SHOW_QUICK_ACTIONS] = show }
+
+    // V3-M2 专注计时页工具栏与手势自定义
+    suspend fun setTimerShowSubtasksBtn(show: Boolean) =
+        update { it[Keys.TIMER_SHOW_SUBTASKS_BTN] = show }
+
+    suspend fun setTimerShowClockStyleBtn(show: Boolean) =
+        update { it[Keys.TIMER_SHOW_CLOCK_STYLE_BTN] = show }
+
+    suspend fun setTimerShowBgmBtn(show: Boolean) =
+        update { it[Keys.TIMER_SHOW_BGM_BTN] = show }
+
+    suspend fun setTimerShowOrientationBtn(show: Boolean) =
+        update { it[Keys.TIMER_SHOW_ORIENTATION_BTN] = show }
+
+    suspend fun setTimerShowFloatingBtn(show: Boolean) =
+        update { it[Keys.TIMER_SHOW_FLOATING_BTN] = show }
+
+    suspend fun setTimerSingleTapAction(action: TimerGestureAction) =
+        update { it[Keys.TIMER_SINGLE_TAP_ACTION] = action.name }
+
+    suspend fun setTimerDoubleTapAction(action: TimerGestureAction) =
+        update { it[Keys.TIMER_DOUBLE_TAP_ACTION] = action.name }
+
+    suspend fun resetAllInterfaceCustomization() = update { prefs ->
+        prefs[Keys.MAIN_TAB_ORDER] = encodeEnumList(GlazeMainTab.entries)
+        prefs[Keys.HIDDEN_MAIN_TABS] = ""
+        prefs[Keys.STARTUP_TAB] = GlazeMainTab.TODO.name
+        prefs[Keys.STATS_MODULE_ORDER] = encodeEnumList(StatsModuleId.entries)
+        prefs[Keys.HIDDEN_STATS_MODULES] = ""
+        prefs[Keys.TODO_CARD_DENSITY] = TodoCardDensity.STANDARD.name
+        prefs[Keys.TODO_CARD_SHOW_NOTE] = true
+        prefs[Keys.TODO_CARD_SHOW_TAGS] = true
+        prefs[Keys.TODO_CARD_SHOW_SUBTASKS] = true
+        prefs[Keys.TODO_CARD_SHOW_QUICK_ACTIONS] = true
+        prefs[Keys.TIMER_SHOW_SUBTASKS_BTN] = true
+        prefs[Keys.TIMER_SHOW_CLOCK_STYLE_BTN] = true
+        prefs[Keys.TIMER_SHOW_BGM_BTN] = true
+        prefs[Keys.TIMER_SHOW_ORIENTATION_BTN] = true
+        prefs[Keys.TIMER_SHOW_FLOATING_BTN] = true
+        prefs[Keys.TIMER_SINGLE_TAP_ACTION] = TimerGestureAction.NONE.name
+        prefs[Keys.TIMER_DOUBLE_TAP_ACTION] = TimerGestureAction.TOGGLE_PAUSE.name
+    }
+
     private suspend fun update(block: (MutablePreferences) -> Unit) {
         context.glazeDataStore.edit(block)
     }
@@ -348,5 +550,22 @@ class GlazePreferences(private val context: Context) {
         val TODO_GESTURE_MODE = stringPreferencesKey("todo_gesture_mode")
         val TODO_LEFT_SWIPE_ACTION = stringPreferencesKey("todo_left_swipe_action")
         val TODO_RIGHT_SWIPE_ACTION = stringPreferencesKey("todo_right_swipe_action")
+        val MAIN_TAB_ORDER = stringPreferencesKey("main_tab_order")
+        val HIDDEN_MAIN_TABS = stringPreferencesKey("hidden_main_tabs")
+        val STARTUP_TAB = stringPreferencesKey("startup_tab")
+        val STATS_MODULE_ORDER = stringPreferencesKey("stats_module_order")
+        val HIDDEN_STATS_MODULES = stringPreferencesKey("hidden_stats_modules")
+        val TODO_CARD_DENSITY = stringPreferencesKey("todo_card_density")
+        val TODO_CARD_SHOW_NOTE = booleanPreferencesKey("todo_card_show_note")
+        val TODO_CARD_SHOW_TAGS = booleanPreferencesKey("todo_card_show_tags")
+        val TODO_CARD_SHOW_SUBTASKS = booleanPreferencesKey("todo_card_show_subtasks")
+        val TODO_CARD_SHOW_QUICK_ACTIONS = booleanPreferencesKey("todo_card_show_quick_actions")
+        val TIMER_SHOW_SUBTASKS_BTN = booleanPreferencesKey("timer_show_subtasks_btn")
+        val TIMER_SHOW_CLOCK_STYLE_BTN = booleanPreferencesKey("timer_show_clock_style_btn")
+        val TIMER_SHOW_BGM_BTN = booleanPreferencesKey("timer_show_bgm_btn")
+        val TIMER_SHOW_ORIENTATION_BTN = booleanPreferencesKey("timer_show_orientation_btn")
+        val TIMER_SHOW_FLOATING_BTN = booleanPreferencesKey("timer_show_floating_btn")
+        val TIMER_SINGLE_TAP_ACTION = stringPreferencesKey("timer_single_tap_action")
+        val TIMER_DOUBLE_TAP_ACTION = stringPreferencesKey("timer_double_tap_action")
     }
 }

@@ -374,7 +374,7 @@ fun AboutScreen(
                                 },
                                 onClick = {
                                     infoTitle = "隐私与本地数据"
-                                    infoBody = "Glaze 默认完全离线运行，所有待办、目标、习惯、专注记录、作息打卡与设置均保存在你的设备本地。\n\n登录「账号与云同步」后，仅将 8 张业务表同步至你本人指定的 GitHub / Gitee 私有仓库或 WebDAV；应用不包含任何广告、统计埋点或第三方托管服务。"
+                                    infoBody = "Glaze 默认完全离线运行，所有待办、目标、习惯、专注记录、作息打卡与设置均保存在你的设备本地。\n\n登录「账号与云同步」后，仅将 10 张业务表同步至你本人指定的 GitHub / Gitee 私有仓库或 WebDAV；应用不包含任何广告、统计埋点或第三方托管服务。"
                                     showInfoDialog = true
                                 },
                             )
@@ -395,7 +395,7 @@ fun AboutScreen(
                                     color = scheme.onSurface,
                                 )
                                 NexioText(
-                                    text = "${BuildConfig.VERSION_NAME} (V3-M1)：新增待办子步骤 Checklist（列表卡片原地展开勾选、详情管理、计时页快捷勾选）、轻量彩色标签与多标签筛选、可定制左滑/长按快捷手势（默认左滑展开按钮栏，右滑保留给主页切 Tab）。",
+                                    text = "${BuildConfig.VERSION_NAME} (V3-M2)：新增「界面与交互自定义」设置页（导航排序/显隐与冷启动默认页、统计 10 个图表模块动态排序与显隐、待办卡片三档密度与元素显隐、专注计时页顶栏工具按钮显隐与单击/双击手势），并拆分瘦身主应用框架。",
                                     style = NexioTheme.textStyles.footnote1,
                                     color = scheme.onSurfaceVariantSummary,
                                 )

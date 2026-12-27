@@ -74,6 +74,7 @@ import com.snuff.glaze.data.model.FutureCountdown
 import com.snuff.glaze.data.model.HabitCheckIn
 import com.snuff.glaze.data.model.HabitPeriod
 import com.snuff.glaze.data.model.TimerMode
+import com.snuff.glaze.data.model.TodoCardDensity
 import com.snuff.glaze.data.model.TodoCollection
 import com.snuff.glaze.data.model.TodoItem
 import com.snuff.glaze.data.model.TodoSubtask
@@ -305,6 +306,12 @@ private fun TodoListSection(
         }
     }
 
+    val listItemSpacing = when (settings.todoCardDensity) {
+        TodoCardDensity.COMPACT -> 6.dp
+        TodoCardDensity.STANDARD -> 10.dp
+        TodoCardDensity.COMFORTABLE -> 14.dp
+    }
+
     LazyColumn(
         state = listState,
         modifier = modifier
@@ -317,7 +324,7 @@ private fun TodoListSection(
             end = endPadding,
             bottom = bottomPadding,
         ),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(listItemSpacing),
     ) {
         // 类型筛选栏 + 排序入口
         item(key = "filter_row") {
@@ -445,6 +452,11 @@ private fun TodoListSection(
                         habitCheckedToday = checkedToday,
                         habitPeriodProgress = periodProgress,
                         selected = selectedTodoId == item.id,
+                        density = settings.todoCardDensity,
+                        showNote = settings.todoCardShowNote,
+                        showTags = settings.todoCardShowTags,
+                        showSubtasks = settings.todoCardShowSubtasks,
+                        showQuickActions = settings.todoCardShowQuickActions,
                         onClick = onCardClickOverride ?: { onOpenDetail(item) },
                         onLongClick = onCardLongPress,
                         onPrimaryAction = primaryAction,

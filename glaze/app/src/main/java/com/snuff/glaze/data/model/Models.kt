@@ -534,3 +534,45 @@ enum class TodoSwipeAction(val label: String) {
     EDIT("编辑待办"),
     DELETE("删除待办"),
 }
+
+/** 顶层主导航 Tab（TODO 与 ME 为核心必留页）。 */
+@Serializable
+enum class GlazeMainTab(val label: String, val required: Boolean) {
+    TODO("待办", true),
+    TIMELINE("时间轴", false),
+    STATS("统计", false),
+    ME("我的", true),
+}
+
+/** 统计页可独立排序/显隐的图表模块。 */
+@Serializable
+enum class StatsModuleId(val label: String, val summary: String) {
+    OVERVIEW("专注总览", "今日/累计专注、活跃天数与日均"),
+    COMPARE("节奏对比", "本周与上周专注节奏环比"),
+    HEATMAP("月度热力图", "连续专注天数与按月热力网格"),
+    HOURLY("时段分析", "24 小时专注高峰分布"),
+    RANKING("专注排行", "待办与待办集时长排行及下钻"),
+    DONUT("时间分布", "日/周/月/全量环形占比图"),
+    TREND("专注趋势", "7 天 / 30 天专注时长曲线"),
+    ABANDON("打断原因分布", "中途放弃原因频次统计"),
+    SLEEP_WAKE("作息趋势", "近 14 天起床与睡眠打卡曲线"),
+    WEEK_BAR("本周节奏", "周一至周日柱状概览与周纵览入口"),
+}
+
+/** 待办卡片显示密度。 */
+@Serializable
+enum class TodoCardDensity(val label: String, val summary: String) {
+    COMPACT("紧凑", "更小边距与间距，一屏显示更多待办"),
+    STANDARD("标准", "平衡信息量与视觉呼吸感"),
+    COMFORTABLE("宽松", "更大留白与触控区，阅读更舒展"),
+}
+
+/** 专注计时页时钟区域单击/双击手势动作。 */
+@Serializable
+enum class TimerGestureAction(val label: String) {
+    NONE("无动作"),
+    TOGGLE_PAUSE("暂停 / 继续专注"),
+    ENTER_IMMERSE("立即进入全黑沉浸"),
+    CYCLE_CLOCK_STYLE("切换时钟风格"),
+    TOGGLE_BGM_MUTE("静音 / 恢复白噪音"),
+}

@@ -70,6 +70,7 @@ import com.haooz.softglass.shape.ContinuousCapsule
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.haooz.softglass.shape.continuousBackground
 import com.snuff.glaze.data.model.TimerMode
+import com.snuff.glaze.data.model.TodoCardDensity
 import com.snuff.glaze.data.model.TodoGestureMode
 import com.snuff.glaze.data.model.TodoItem
 import com.snuff.glaze.data.model.TodoSubtask
@@ -322,6 +323,11 @@ fun TodoSwipeCardBody(
     habitCheckedToday: Boolean,
     habitPeriodProgress: Double,
     selected: Boolean = false,
+    density: TodoCardDensity = TodoCardDensity.STANDARD,
+    showNote: Boolean = true,
+    showTags: Boolean = true,
+    showSubtasks: Boolean = true,
+    showQuickActions: Boolean = true,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
     onPrimaryAction: () -> Unit,
@@ -335,11 +341,21 @@ fun TodoSwipeCardBody(
     var subtasksExpanded by remember(item.id) { mutableStateOf(false) }
     val subtaskDone = subtasks.count { it.completed }
     val shape = remember { ContinuousRoundedRectangle(18.dp) }
+    val cardMargin = when (density) {
+        TodoCardDensity.COMPACT -> PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+        TodoCardDensity.STANDARD -> PaddingValues(16.dp)
+        TodoCardDensity.COMFORTABLE -> PaddingValues(horizontal = 18.dp, vertical = 20.dp)
+    }
+    val titleBottomGap = when (density) {
+        TodoCardDensity.COMPACT -> 3.dp
+        TodoCardDensity.STANDARD -> 5.dp
+        TodoCardDensity.COMFORTABLE -> 7.dp
+    }
 
     Card(
         onClick = if (onLongClick == null) onClick else null,
         pressFeedbackType = if (onLongClick == null) PressFeedbackType.Sink else PressFeedbackType.None,
-        insideMargin = PaddingValues(16.dp),
+        insideMargin = cardMargin,
         colors = if (selected) {
             CardDefaults.defaultColors(color = scheme.tertiaryContainer)
         } else {
@@ -397,7 +413,7 @@ fun TodoSwipeCardBody(
                     )
                 }
 
-                Spacer(Modifier.height(5.dp))
+                Spacer(Modifier.height(titleBottomGap))
 
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -425,10 +441,12 @@ fun TodoSwipeCardBody(
                             contentColor = scheme.onSurfaceVariant,
                         )
                     }
-                    tags.forEach { tag ->
-                        TodoTagPill(tag = tag, compact = true)
+                    if (showTags) {
+                        tags.forEach { tag ->
+                            TodoTagPill(tag = tag, compact = true)
+                        }
                     }
-                    if (subtasks.isNotEmpty()) {
+                    if (showSubtasks && subtasks.isNotEmpty()) {
                         val badgeInteraction = remember { MutableInteractionSource() }
                         val badgeSink = remember { SinkFeedback() }
                         val allSubDone = subtaskDone == subtasks.size
@@ -467,7 +485,7 @@ fun TodoSwipeCardBody(
                     ProgressBar(progress = item.goalRatio())
                 }
 
-                if (item.note.isNotBlank()) {
+                if (showNote && item.note.isNotBlank()) {
                     Spacer(Modifier.height(4.dp))
                     NexioText(
                         text = item.note,
@@ -479,47 +497,49 @@ fun TodoSwipeCardBody(
                 }
             }
 
-            if (item.timerMode != TimerMode.NO_TIMER) {
-                FlatIconButton(
-                    onClick = onPrimaryAction,
-                    backgroundColor = scheme.tertiaryContainer,
-                ) {
-                    Icon(
-                        imageVector = NexioIcons.Play,
-                        contentDescription = "开始专注",
-                        tint = scheme.primary,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (showQuickActions) {
+                if (item.timerMode != TimerMode.NO_TIMER) {
                     FlatIconButton(
-                        onClick = onTogglePin,
-                        backgroundColor = scheme.secondaryContainer.copy(alpha = 0.6f),
+                        onClick = onPrimaryAction,
+                        backgroundColor = scheme.tertiaryContainer,
                     ) {
                         Icon(
-                            imageVector = NexioIcons.Pin,
-                            contentDescription = "置顶",
-                            tint = if (item.pinned) scheme.primary else scheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp),
+                            imageVector = NexioIcons.Play,
+                            contentDescription = "开始专注",
+                            tint = scheme.primary,
+                            modifier = Modifier.size(18.dp),
                         )
                     }
-                    FlatIconButton(
-                        onClick = onMerge,
-                        backgroundColor = scheme.secondaryContainer.copy(alpha = 0.6f),
-                    ) {
-                        Icon(
-                            imageVector = NexioIcons.Merge,
-                            contentDescription = "合并",
-                            tint = scheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp),
-                        )
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        FlatIconButton(
+                            onClick = onTogglePin,
+                            backgroundColor = scheme.secondaryContainer.copy(alpha = 0.6f),
+                        ) {
+                            Icon(
+                                imageVector = NexioIcons.Pin,
+                                contentDescription = "置顶",
+                                tint = if (item.pinned) scheme.primary else scheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                        FlatIconButton(
+                            onClick = onMerge,
+                            backgroundColor = scheme.secondaryContainer.copy(alpha = 0.6f),
+                        ) {
+                            Icon(
+                                imageVector = NexioIcons.Merge,
+                                contentDescription = "合并",
+                                tint = scheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
                     }
                 }
             }
         }
 
-        CardExpand(visible = subtasksExpanded && subtasks.isNotEmpty()) {
+        CardExpand(visible = showSubtasks && subtasksExpanded && subtasks.isNotEmpty()) {
             TodoSubtaskInlineExpand(
                 subtasks = subtasks,
                 onToggleSubtask = onToggleSubtask,

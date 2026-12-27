@@ -17,6 +17,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -105,6 +106,7 @@ import com.snuff.glaze.data.model.ClockStyle
 import com.snuff.glaze.data.model.FutureCountdown
 import com.snuff.glaze.data.model.GoalUnitType
 import com.snuff.glaze.data.model.MottoItem
+import com.snuff.glaze.data.model.TimerGestureAction
 import com.snuff.glaze.data.model.TodoSubtask
 import com.snuff.glaze.data.model.TodoType
 import com.snuff.glaze.ui.todo.FocusTimerSubtaskDialog
@@ -159,6 +161,8 @@ fun FocusTimerScreen(
     var isLandscape by remember { mutableStateOf(false) }
     var lastTouchAt by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var immersed by remember { mutableStateOf(false) }
+    var manualImmerse by remember { mutableStateOf(false) }
+    var lastWakeFromImmerseAt by remember { mutableLongStateOf(0L) }
     var oledShiftStep by remember { mutableIntStateOf(0) }
 
     var showAbandonDialog by remember { mutableStateOf(false) }
@@ -205,15 +209,67 @@ fun FocusTimerScreen(
         }
     }
 
-    // 3 秒无操作自动全黑沉浸
-    LaunchedEffect(settings.autoImmerseEnabled, lastTouchAt, timerState.phase) {
-        if (!settings.autoImmerseEnabled || timerState.phase != TimerPhase.FOCUSING) {
+    // 3 秒无操作自动全黑沉浸（同时支持手势主动进入全黑沉浸）
+    LaunchedEffect(settings.autoImmerseEnabled, lastTouchAt, timerState.phase, manualImmerse) {
+        if (timerState.phase != TimerPhase.FOCUSING) {
+            immersed = false
+            manualImmerse = false
+            return@LaunchedEffect
+        }
+        if (manualImmerse) {
+            immersed = true
+            return@LaunchedEffect
+        }
+        if (!settings.autoImmerseEnabled) {
             immersed = false
             return@LaunchedEffect
         }
         immersed = false
         delay(3000L)
         immersed = true
+    }
+
+    fun executeTimerGesture(action: TimerGestureAction) {
+        if (action == TimerGestureAction.NONE) return
+        if (System.currentTimeMillis() - lastWakeFromImmerseAt < 350L) return
+        when (action) {
+            TimerGestureAction.NONE -> Unit
+            TimerGestureAction.TOGGLE_PAUSE -> {
+                if (timerState.phase == TimerPhase.FOCUSING) onPause()
+                else if (timerState.phase == TimerPhase.PAUSED) onResume()
+            }
+            TimerGestureAction.ENTER_IMMERSE -> {
+                if (timerState.phase == TimerPhase.FOCUSING) {
+                    manualImmerse = true
+                    immersed = true
+                }
+            }
+            TimerGestureAction.CYCLE_CLOCK_STYLE -> onCycleClockStyle()
+            TimerGestureAction.TOGGLE_BGM_MUTE -> onToggleBgmMute()
+        }
+    }
+
+    val clockStageTapModifier = if (
+        settings.timerSingleTapAction == TimerGestureAction.NONE &&
+        settings.timerDoubleTapAction == TimerGestureAction.NONE
+    ) {
+        Modifier
+    } else {
+        Modifier.pointerInput(
+            settings.timerSingleTapAction,
+            settings.timerDoubleTapAction,
+            timerState.phase,
+            immersed,
+        ) {
+            detectTapGestures(
+                onTap = if (settings.timerSingleTapAction != TimerGestureAction.NONE) {
+                    { if (!immersed) executeTimerGesture(settings.timerSingleTapAction) }
+                } else null,
+                onDoubleTap = if (settings.timerDoubleTapAction != TimerGestureAction.NONE) {
+                    { if (!immersed) executeTimerGesture(settings.timerDoubleTapAction) }
+                } else null,
+            )
+        }
     }
 
     // 8 点安全防烧屏平滑微移（沉浸模式范围更大且 25s 移一格；标题与时钟整体受保护）
@@ -332,8 +388,12 @@ fun FocusTimerScreen(
                 .pointerInput(Unit) {
                     awaitEachGesture {
                         awaitFirstDown(requireUnconsumed = false)
+                        if (immersed) {
+                            lastWakeFromImmerseAt = System.currentTimeMillis()
+                            immersed = false
+                            manualImmerse = false
+                        }
                         lastTouchAt = System.currentTimeMillis()
-                        if (immersed) immersed = false
                     }
                 },
         ) {
@@ -493,7 +553,7 @@ fun FocusTimerScreen(
                                     contentDescription = "后台运行",
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    if (currentTodoSubtasks.isNotEmpty()) {
+                                    if (settings.timerShowSubtasksBtn && currentTodoSubtasks.isNotEmpty()) {
                                         IconButton(
                                             onClick = { showSubtaskDialog = true },
                                             backdrop = timerBackdrop,
@@ -501,49 +561,57 @@ fun FocusTimerScreen(
                                             contentDescription = "子步骤进度",
                                         )
                                     }
-                                    IconButton(
-                                        onClick = onCycleClockStyle,
-                                        backdrop = timerBackdrop,
-                                        icon = NexioIcons.Theme,
-                                        contentDescription = "切换时钟风格",
-                                    )
-                                    IconButton(
-                                        onClick = onToggleBgmMute,
-                                        backdrop = timerBackdrop,
-                                        icon = if (timerState.bgmMutedTemp) NexioIcons.VolumeOff else NexioIcons.VolumeUp,
-                                        contentDescription = if (timerState.bgmMutedTemp) "取消静音" else "静音白噪音",
-                                    )
-                                    IconButton(
-                                        onClick = {
-                                            isLandscape = !isLandscape
-                                            activity?.requestedOrientation = if (isLandscape) {
-                                                ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                                            } else {
-                                                ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                                            }
-                                        },
-                                        backdrop = timerBackdrop,
-                                        icon = NexioIcons.ScreenMirroring,
-                                        contentDescription = "横竖屏切换",
-                                    )
-                                    IconButton(
-                                        onClick = {
-                                            if (!Settings.canDrawOverlays(context)) {
-                                                showOverlayPermDialog = true
-                                            } else {
-                                                val intent = Intent(context, FloatingTimerService::class.java)
-                                                if (timerState.floatingActive) {
-                                                    context.stopService(intent)
+                                    if (settings.timerShowClockStyleBtn) {
+                                        IconButton(
+                                            onClick = onCycleClockStyle,
+                                            backdrop = timerBackdrop,
+                                            icon = NexioIcons.Theme,
+                                            contentDescription = "切换时钟风格",
+                                        )
+                                    }
+                                    if (settings.timerShowBgmBtn) {
+                                        IconButton(
+                                            onClick = onToggleBgmMute,
+                                            backdrop = timerBackdrop,
+                                            icon = if (timerState.bgmMutedTemp) NexioIcons.VolumeOff else NexioIcons.VolumeUp,
+                                            contentDescription = if (timerState.bgmMutedTemp) "取消静音" else "静音白噪音",
+                                        )
+                                    }
+                                    if (settings.timerShowOrientationBtn) {
+                                        IconButton(
+                                            onClick = {
+                                                isLandscape = !isLandscape
+                                                activity?.requestedOrientation = if (isLandscape) {
+                                                    ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                                                 } else {
-                                                    context.startService(intent)
-                                                    onMinimize()
+                                                    ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
                                                 }
-                                            }
-                                        },
-                                        backdrop = timerBackdrop,
-                                        icon = NexioIcons.Layers,
-                                        contentDescription = "迷你悬浮窗",
-                                    )
+                                            },
+                                            backdrop = timerBackdrop,
+                                            icon = NexioIcons.ScreenMirroring,
+                                            contentDescription = "横竖屏切换",
+                                        )
+                                    }
+                                    if (settings.timerShowFloatingBtn) {
+                                        IconButton(
+                                            onClick = {
+                                                if (!Settings.canDrawOverlays(context)) {
+                                                    showOverlayPermDialog = true
+                                                } else {
+                                                    val intent = Intent(context, FloatingTimerService::class.java)
+                                                    if (timerState.floatingActive) {
+                                                        context.stopService(intent)
+                                                    } else {
+                                                        context.startService(intent)
+                                                        onMinimize()
+                                                    }
+                                                }
+                                            },
+                                            backdrop = timerBackdrop,
+                                            icon = NexioIcons.Layers,
+                                            contentDescription = "迷你悬浮窗",
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -563,7 +631,8 @@ fun FocusTimerScreen(
                                 modifier = Modifier
                                     .weight(1.08f)
                                     .fillMaxHeight()
-                                    .offset { shiftOffset },
+                                    .offset { shiftOffset }
+                                    .then(clockStageTapModifier),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 ClockFaceDisplay(
@@ -795,7 +864,11 @@ fun FocusTimerScreen(
                             }
                         }
 
-                        Box(modifier = Modifier.align(Alignment.Center)) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .then(clockStageTapModifier),
+                        ) {
                             ClockFaceDisplay(
                                 style = settings.clockStyle,
                                 seconds = timerState.displaySeconds(),
