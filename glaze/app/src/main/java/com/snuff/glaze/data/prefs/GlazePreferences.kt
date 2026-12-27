@@ -85,6 +85,8 @@ data class GlazeSettings(
     // 桌面小组件设置
     val widgetTransparency: WidgetTransparencyStyle = WidgetTransparencyStyle.GLASS,
     val widgetDailyGoalMinutes: Int = 120,
+    // 宽屏与平板侧边导航栏默认收起为图标轨
+    val tabletNavDefaultCollapsed: Boolean = false,
 )
 
 class GlazePreferences(private val context: Context) {
@@ -155,6 +157,7 @@ class GlazePreferences(private val context: Context) {
                 runCatching { WidgetTransparencyStyle.valueOf(it) }.getOrNull()
             } ?: WidgetTransparencyStyle.GLASS,
             widgetDailyGoalMinutes = (p[Keys.WIDGET_DAILY_GOAL_MIN] ?: 120).coerceIn(15, 600),
+            tabletNavDefaultCollapsed = p[Keys.TABLET_NAV_DEFAULT_COLLAPSED] ?: false,
         )
     }
 
@@ -260,6 +263,9 @@ class GlazePreferences(private val context: Context) {
     suspend fun setWidgetDailyGoalMinutes(minutes: Int) =
         update { it[Keys.WIDGET_DAILY_GOAL_MIN] = minutes.coerceIn(15, 600) }
 
+    suspend fun setTabletNavDefaultCollapsed(collapsed: Boolean) =
+        update { it[Keys.TABLET_NAV_DEFAULT_COLLAPSED] = collapsed }
+
     private suspend fun update(block: (MutablePreferences) -> Unit) {
         context.glazeDataStore.edit(block)
     }
@@ -312,5 +318,6 @@ class GlazePreferences(private val context: Context) {
         val GITEE_RELEASE_REPO = stringPreferencesKey("gitee_release_repo")
         val WIDGET_TRANSPARENCY = stringPreferencesKey("widget_transparency")
         val WIDGET_DAILY_GOAL_MIN = intPreferencesKey("widget_daily_goal_min")
+        val TABLET_NAV_DEFAULT_COLLAPSED = booleanPreferencesKey("tablet_nav_default_collapsed")
     }
 }

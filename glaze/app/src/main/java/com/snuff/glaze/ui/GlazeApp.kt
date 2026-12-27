@@ -19,11 +19,13 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -70,6 +72,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.key as composeKey
 import com.haooz.nexioui.anim.folmeSpring
 import com.haooz.nexioui.background.BgEffectBackground
 import com.haooz.nexioui.basiccomponent.BasicComponent
@@ -88,6 +91,7 @@ import com.haooz.nexioui.icon.extended.Search
 import com.haooz.nexioui.icon.extended.Settings
 import com.haooz.nexioui.icon.extended.Sort
 import com.haooz.nexioui.icon.extended.Stopwatch
+import com.haooz.nexioui.icon.extended.Tasks
 import com.haooz.nexioui.icon.extended.Timer
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.motion.OOBE_HOME_FADE_DELAY_MILLIS
@@ -98,6 +102,7 @@ import com.haooz.nexioui.navstack.MainLayerTransition
 import com.haooz.nexioui.navstack.NavStackDirection
 import com.haooz.nexioui.navstack.NexioNavStack
 import com.haooz.nexioui.navstack.rememberNavTransitionState
+import com.haooz.nexioui.overlaydialog.LocalOverlayDialogBackdrop
 import com.haooz.nexioui.overlaydialog.overlayDialogBackdrop
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
 import com.haooz.nexioui.scaffold.Scaffold
@@ -135,10 +140,12 @@ import com.snuff.glaze.timer.FocusTimerState
 import com.snuff.glaze.timer.TimerPhase
 import com.snuff.glaze.ui.breathe.BreatheScreen
 import com.snuff.glaze.ui.components.GlazeChoiceChip
+import com.snuff.glaze.ui.components.GlazeEmptyCard
 import com.snuff.glaze.ui.components.GlazeFloatingGlassCapsule
 import com.snuff.glaze.ui.components.GlazeSnackbarHost
 import com.snuff.glaze.ui.components.GlazeSnackbarState
 import com.snuff.glaze.ui.components.GlazeStaticAuroraBackground
+import com.snuff.glaze.ui.components.LocalEmbeddedInSplitPane
 import com.snuff.glaze.ui.components.LocalGlazeAuroraBackdrop
 import com.snuff.glaze.ui.components.LocalGlazeSnackbar
 import com.snuff.glaze.ui.components.rememberGlazeSampleBackdrop
@@ -331,9 +338,18 @@ fun GlazeApp(
             var timelineSegment by remember { mutableIntStateOf(0) }
             var timelineSelectedDate by remember { mutableStateOf(LocalDate.now()) }
             var timelineReverseOrder by remember { mutableStateOf(true) }
+            var tabletSelectedTodoId by remember { mutableStateOf<String?>(null) }
+            var tabletSelectedMeRoute by remember { mutableStateOf<GlazeRoute>(GlazeRoute.Appearance) }
+            val currentWideMode = remember { mutableStateOf(false) }
             val pagerState = rememberPagerState(initialPage = 0, pageCount = { 4 })
             var tabSettleTick by remember { mutableIntStateOf(0) }
-            val navState = remember { TabletNavState() }
+            val navState = remember { TabletNavState(expanded = true) }
+
+            LaunchedEffect(settingsReady, settings.tabletNavDefaultCollapsed) {
+                if (settingsReady) {
+                    navState.expanded = !settings.tabletNavDefaultCollapsed
+                }
+            }
 
             var showTodoSheet by remember { mutableStateOf(false) }
             var editingTodo by remember { mutableStateOf<TodoItem?>(null) }
@@ -458,7 +474,12 @@ fun GlazeApp(
             // 小组件深度跳转：直达待办详情
             LaunchedEffect(pendingOpenTodoDetailId, todos) {
                 if (!pendingOpenTodoDetailId.isNullOrBlank() && todos.any { it.id == pendingOpenTodoDetailId }) {
-                    pushRoute(GlazeRoute.TodoDetail(pendingOpenTodoDetailId))
+                    if (currentWideMode.value) {
+                        selectTab(0)
+                        tabletSelectedTodoId = pendingOpenTodoDetailId
+                    } else {
+                        pushRoute(GlazeRoute.TodoDetail(pendingOpenTodoDetailId))
+                    }
                     onConsumeOpenTodoDetailId()
                 }
             }
@@ -484,22 +505,228 @@ fun GlazeApp(
                 }
             }
 
+            fun openSettingRoute(route: GlazeRoute) {
+                if (currentWideMode.value) {
+                    tabletSelectedMeRoute = route
+                } else {
+                    pushRoute(route)
+                }
+            }
+
+            fun openTodoDetail(item: TodoItem) {
+                if (currentWideMode.value) {
+                    tabletSelectedTodoId = item.id
+                } else {
+                    pushRoute(GlazeRoute.TodoDetail(item.id))
+                }
+            }
+
+            val renderSettingRoute: @Composable (GlazeRoute) -> Unit = { route ->
+                when (route) {
+                    GlazeRoute.Appearance -> AppearanceSettingsScreen(
+                        settings = settings,
+                        onSelectThemeMode = { scope.launch { container.preferences.setThemeMode(it) } },
+                        onSelectMaterialLevel = { scope.launch { container.preferences.setMaterialLevel(it) } },
+                        onSelectAccentPreset = { scope.launch { container.preferences.setAccentPreset(it) } },
+                        onSelectCustomAccent = { scope.launch { container.preferences.setCustomAccent(it) } },
+                        onToggleDynamicBg = { scope.launch { container.preferences.setUseDynamicBg(it) } },
+                        onToggleTabletNavDefaultCollapsed = {
+                            scope.launch { container.preferences.setTabletNavDefaultCollapsed(it) }
+                        },
+                        onBack = { popRoute() },
+                    )
+
+                    GlazeRoute.Widgets -> WidgetSettingsScreen(
+                        settings = settings,
+                        todos = todos,
+                        checkIns = checkIns,
+                        focusSessions = focusSessions,
+                        countdowns = countdowns,
+                        onSelectTransparency = {
+                            scope.launch { container.preferences.setWidgetTransparency(it) }
+                        },
+                        onSelectDailyGoalMinutes = {
+                            scope.launch { container.preferences.setWidgetDailyGoalMinutes(it) }
+                        },
+                        onBack = { popRoute() },
+                    )
+
+                    GlazeRoute.TimerSettings -> TimerSettingsScreen(
+                        settings = settings,
+                        prefs = container.preferences,
+                        scope = scope,
+                        onBack = { popRoute() },
+                    )
+
+                    GlazeRoute.AudioSettings -> AudioSettingsScreen(
+                        settings = settings,
+                        prefs = container.preferences,
+                        audioManager = container.audioManager,
+                        scope = scope,
+                        onBack = { popRoute() },
+                    )
+
+                    GlazeRoute.TodoPreferences -> TodoPreferencesScreen(
+                        settings = settings,
+                        onToggleDefaultHideNextDay = {
+                            scope.launch { container.preferences.setDefaultHideNextDay(it) }
+                        },
+                        onToggleFixedSortOrder = {
+                            scope.launch { container.preferences.setFixedSortOrder(it) }
+                        },
+                        onToggleHideStrikethrough = {
+                            scope.launch { container.preferences.setHideStrikethrough(it) }
+                        },
+                        onToggleRememberExpand = {
+                            scope.launch { container.preferences.setRememberCollectionExpand(it) }
+                        },
+                        onBack = { popRoute() },
+                    )
+
+                    GlazeRoute.Mottos -> MottoScreen(
+                        mottos = mottos,
+                        useDynamicBg = settings.useDynamicBg,
+                        onAddMotto = { text -> scope.launch { container.repository.addMotto(text) } },
+                        onDeleteMotto = { id -> scope.launch { container.repository.deleteMotto(id) } },
+                        onBack = { popRoute() },
+                    )
+
+                    GlazeRoute.BackupAndData -> BackupAndDataScreen(
+                        backupManager = container.backupManager,
+                        todosCount = todos.size,
+                        sessions = focusSessions,
+                        clockOnCount = clockOnRecords.size,
+                        checkInCount = checkIns.size,
+                        useDynamicBg = settings.useDynamicBg,
+                        scope = scope,
+                        onBack = { popRoute() },
+                        syncState = syncState,
+                        onOpenCloudSync = { openSettingRoute(GlazeRoute.CloudSync) },
+                    )
+
+                    GlazeRoute.CloudSync -> CloudSyncScreen(
+                        syncManager = container.cloudSyncManager,
+                        syncState = syncState,
+                        useDynamicBg = settings.useDynamicBg,
+                        onBack = { popRoute() },
+                    )
+
+                    GlazeRoute.About -> AboutScreen(
+                        useDynamicBg = settings.useDynamicBg,
+                        onReplayOnboarding = { replayOnboarding = true },
+                        onBack = { popRoute() },
+                        updateChannel = settings.updateChannel,
+                        giteeReleaseRepo = settings.giteeReleaseRepo,
+                        onUpdateChannelChange = { ch, repo ->
+                            scope.launch {
+                                container.preferences.setUpdateChannel(ch)
+                                container.preferences.setGiteeReleaseRepo(repo)
+                            }
+                        },
+                    )
+
+                    else -> Box(Modifier.fillMaxSize().background(scheme.surface))
+                }
+            }
+
+            val renderTodoDetailContent: @Composable (TodoItem) -> Unit = { item ->
+                TodoDetailScreen(
+                    todo = item,
+                    collections = collections,
+                    checkIns = checkIns,
+                    reminders = reminders.filter { it.todoId == item.id },
+                    useDynamicBg = settings.useDynamicBg,
+                    onBack = { popRoute() },
+                    onEdit = {
+                        editingTodo = item
+                        initialCollectionId = item.collectionId
+                        showTodoSheet = true
+                    },
+                    onStartFocus = {
+                        requestNotifPermissionOnce()
+                        container.timerEngine.startTodo(item, settings)
+                    },
+                    onToggleComplete = {
+                        scope.launch { container.repository.toggleTodoCompleted(item.id) }
+                    },
+                    onTogglePin = {
+                        scope.launch { container.repository.toggleTodoPinned(item.id) }
+                    },
+                    onAddGoalProgress = { delta ->
+                        scope.launch { container.repository.addGoalProgress(item.id, delta) }
+                    },
+                    onToggleHabitDate = { date ->
+                        scope.launch { container.repository.toggleHabitCheckInForDate(item.id, date) }
+                    },
+                    onAddReminder = { hour, minute, mask ->
+                        requestNotifPermissionOnce()
+                        val rem = TodoReminder(
+                            todoId = item.id,
+                            hour = hour,
+                            minute = minute,
+                            weekdayMask = mask,
+                            enabled = true,
+                        )
+                        scope.launch {
+                            container.repository.upsertReminder(rem)
+                            ReminderScheduler.schedule(context, rem, item.title)
+                            snackbarState.show("已设定 %02d:%02d 提醒".format(hour, minute))
+                        }
+                    },
+                    onToggleReminder = { id, enabled ->
+                        scope.launch {
+                            container.repository.toggleReminder(id, enabled)
+                            val target = reminders.firstOrNull { it.id == id }
+                            if (target != null) {
+                                if (enabled) {
+                                    ReminderScheduler.schedule(context, target.copy(enabled = true), item.title)
+                                } else {
+                                    ReminderScheduler.cancel(context, id)
+                                }
+                            }
+                        }
+                    },
+                    onDeleteReminder = { id ->
+                        scope.launch {
+                            ReminderScheduler.cancel(context, id)
+                            container.repository.deleteReminder(id)
+                        }
+                    },
+                    onOpenMerge = {
+                        mergeSourceTodo = item
+                        showMergeDialog = true
+                    },
+                    onDelete = {
+                        scope.launch {
+                            container.repository.deleteTodo(item.id)
+                            if (currentWideMode.value) {
+                                if (tabletSelectedTodoId == item.id) {
+                                    tabletSelectedTodoId = null
+                                }
+                            } else {
+                                popRoute()
+                            }
+                        }
+                    },
+                )
+            }
+
             val meEntries = rememberMeSettingEntries(
                 settings = settings,
                 mottoCount = mottos.size,
                 onOpenAppearance = {
                     GlazeDiagnostics.log("ME", "click 外观与玻璃材质")
-                    pushRoute(GlazeRoute.Appearance)
+                    openSettingRoute(GlazeRoute.Appearance)
                 },
-                onOpenTimerSettings = { pushRoute(GlazeRoute.TimerSettings) },
-                onOpenAudioSettings = { pushRoute(GlazeRoute.AudioSettings) },
-                onOpenTodoPreferences = { pushRoute(GlazeRoute.TodoPreferences) },
-                onOpenMottos = { pushRoute(GlazeRoute.Mottos) },
+                onOpenTimerSettings = { openSettingRoute(GlazeRoute.TimerSettings) },
+                onOpenAudioSettings = { openSettingRoute(GlazeRoute.AudioSettings) },
+                onOpenTodoPreferences = { openSettingRoute(GlazeRoute.TodoPreferences) },
+                onOpenMottos = { openSettingRoute(GlazeRoute.Mottos) },
                 onOpenClockOnThresholds = { showClockOnDialog = true },
-                onOpenBackupAndData = { pushRoute(GlazeRoute.BackupAndData) },
-                onOpenAbout = { pushRoute(GlazeRoute.About) },
-                onOpenCloudSync = { pushRoute(GlazeRoute.CloudSync) },
-                onOpenWidgets = { pushRoute(GlazeRoute.Widgets) },
+                onOpenBackupAndData = { openSettingRoute(GlazeRoute.BackupAndData) },
+                onOpenAbout = { openSettingRoute(GlazeRoute.About) },
+                onOpenCloudSync = { openSettingRoute(GlazeRoute.CloudSync) },
+                onOpenWidgets = { openSettingRoute(GlazeRoute.Widgets) },
             )
 
             val bottomItems = remember {
@@ -548,6 +775,7 @@ fun GlazeApp(
 
                         BoxWithConstraints(Modifier.fillMaxSize()) {
                             val wide = maxWidth >= 840.dp
+                            currentWideMode.value = wide
                             val expandedInset = maxOf(
                                 maxWidth * 0.22f,
                                 TabletNavDefaults.ExpandedMinWidth + TabletNavDefaults.SideInset,
@@ -560,6 +788,15 @@ fun GlazeApp(
                                 navState.topBarMode -> 16.dp + insetStart
                                 navState.expanded -> expandedInset + 16.dp
                                 else -> collapsedInset + 16.dp
+                            }
+                            val navRailInset = (startPadding - 16.dp).coerceAtLeast(0.dp)
+                            val splitLeftFraction = when {
+                                wide && activeTab == 0 && todoSegment != 2 -> 0.45f
+                                wide && activeTab == 3 -> 0.38f
+                                else -> 1f
+                            }
+                            val activeTabletTodo = remember(todos, tabletSelectedTodoId) {
+                                todos.firstOrNull { it.id == tabletSelectedTodoId } ?: todos.firstOrNull()
                             }
                             val endPadding = (if (wide) 20.dp else 16.dp) + insetEnd
                             val showTopSearch = activeTab == 0 && todoSegment == 0 && searchVisible
@@ -622,7 +859,6 @@ fun GlazeApp(
                             val activeExtraTop = when (activeTab) {
                                 0 -> animatedTodoExtraTop
                                 1 -> 56.dp
-                                3 -> 62.dp
                                 else -> 0.dp
                             }
                             val extraMiniBarSpace = if (timerShell.isActive && !showTimerOverlay) 88.dp else 0.dp
@@ -674,6 +910,8 @@ fun GlazeApp(
                                 tabSettleTick,
                                 activeTab,
                                 hasOverlayRoute,
+                                tabletSelectedTodoId,
+                                tabletSelectedMeRoute.key,
                             ) {
                                 listOf(
                                     todoSegment,
@@ -705,6 +943,8 @@ fun GlazeApp(
                                     tabSettleTick,
                                     activeTab,
                                     hasOverlayRoute,
+                                    tabletSelectedTodoId,
+                                    tabletSelectedMeRoute.key,
                                 )
                             }
                             val effectiveUseDynamicBg = settingsReady && settings.useDynamicBg
@@ -823,7 +1063,7 @@ fun GlazeApp(
                                                                 horizontalPadding = endPadding,
                                                                 startPadding = startPadding,
                                                                 searchQuery = searchQuery,
-                                                                onOpenDetail = { pushRoute(GlazeRoute.TodoDetail(it.id)) },
+                                                                onOpenDetail = { openTodoDetail(it) },
                                                                 onEditTodo = {
                                                                     editingTodo = it
                                                                     initialCollectionId = it.collectionId
@@ -884,6 +1124,42 @@ fun GlazeApp(
                                                                 onDeleteCountdown = { id ->
                                                                     scope.launch { container.repository.deleteFutureCountdown(id) }
                                                                 },
+                                                                isWide = wide,
+                                                                selectedTodoId = activeTabletTodo?.id,
+                                                                rightDetailPane = if (wide) {
+                                                                    {
+                                                                        Box(
+                                                                            modifier = Modifier
+                                                                                .fillMaxSize()
+                                                                                .padding(top = baseTopInset),
+                                                                        ) {
+                                                                            val detailTodo = activeTabletTodo
+                                                                            if (detailTodo != null) {
+                                                                                CompositionLocalProvider(
+                                                                                    LocalEmbeddedInSplitPane provides true,
+                                                                                    LocalOverlayDialogBackdrop provides pageBackdrop,
+                                                                                ) {
+                                                                                    composeKey(detailTodo.id) {
+                                                                                        renderTodoDetailContent(detailTodo)
+                                                                                    }
+                                                                                }
+                                                                            } else {
+                                                                                Box(
+                                                                                    modifier = Modifier
+                                                                                        .fillMaxSize()
+                                                                                        .padding(24.dp),
+                                                                                    contentAlignment = Alignment.Center,
+                                                                                ) {
+                                                                                    GlazeEmptyCard(
+                                                                                        icon = NexioIcons.Tasks,
+                                                                                        title = "选择一项待办",
+                                                                                        subtitle = "在左侧列表中点选任意待办即可查看详情与提醒",
+                                                                                    )
+                                                                                }
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                } else null,
                                                                 todoListState = todoListState,
                                                                 collectionListState = collectionListState,
                                                                 countdownListState = countdownListState,
@@ -919,6 +1195,7 @@ fun GlazeApp(
                                                                     backfillClockOnType = type
                                                                     showClockOnBackfillDialog = true
                                                                 },
+                                                                isWide = wide,
                                                                 listState = timelineListState,
                                                                 weekListState = weekListState,
                                                                 scrollBehavior = timelineScrollBehavior,
@@ -956,6 +1233,7 @@ fun GlazeApp(
                                                                     activeRankingTarget = target
                                                                     showRankingDrillDown = true
                                                                 },
+                                                                isWide = wide,
                                                                 listState = statsListState,
                                                                 scrollBehavior = statsScrollBehavior,
                                                             )
@@ -972,9 +1250,29 @@ fun GlazeApp(
                                                                 bottomPadding = contentBottomPadding,
                                                                 startPadding = startPadding,
                                                                 endPadding = endPadding,
-                                                                onOpenAbout = { pushRoute(GlazeRoute.About) },
+                                                                onOpenAbout = { openSettingRoute(GlazeRoute.About) },
                                                                 syncState = syncState,
-                                                                onOpenCloudSync = { pushRoute(GlazeRoute.CloudSync) },
+                                                                onOpenCloudSync = { openSettingRoute(GlazeRoute.CloudSync) },
+                                                                selectedRouteKey = tabletSelectedMeRoute.key,
+                                                                isWide = wide,
+                                                                rightSettingPane = if (wide) {
+                                                                    {
+                                                                        Box(
+                                                                            modifier = Modifier
+                                                                                .fillMaxSize()
+                                                                                .padding(top = baseTopInset),
+                                                                        ) {
+                                                                            CompositionLocalProvider(
+                                                                                LocalEmbeddedInSplitPane provides true,
+                                                                                LocalOverlayDialogBackdrop provides pageBackdrop,
+                                                                            ) {
+                                                                                composeKey(tabletSelectedMeRoute.key) {
+                                                                                    renderSettingRoute(tabletSelectedMeRoute)
+                                                                                }
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                } else null,
                                                                 listState = meListState,
                                                                 scrollBehavior = meScrollBehavior,
                                                             )
@@ -997,288 +1295,330 @@ fun GlazeApp(
                                 animationSpec = tween(durationMillis = 180),
                                 label = "TopBlurHeight",
                             )
-                            ProgressiveBlurTopBar(
-                                backdrop = pageBackdrop,
-                                height = animatedTopBlurHeight,
-                                sampleTrack = navSampleTrack,
-                                modifier = Modifier
-                                    .align(Alignment.TopCenter)
-                                    .fillMaxWidth(),
-                            ) {}
+                            if (wide && splitLeftFraction < 1f) {
+                                Row(
+                                    modifier = Modifier
+                                        .align(Alignment.TopCenter)
+                                        .fillMaxWidth()
+                                        .padding(start = navRailInset),
+                                ) {
+                                    ProgressiveBlurTopBar(
+                                        backdrop = pageBackdrop,
+                                        height = animatedTopBlurHeight,
+                                        sampleTrack = navSampleTrack,
+                                        modifier = Modifier.weight(splitLeftFraction),
+                                    ) {}
+                                    Spacer(Modifier.weight(1f - splitLeftFraction))
+                                }
+                            } else {
+                                ProgressiveBlurTopBar(
+                                    backdrop = pageBackdrop,
+                                    height = animatedTopBlurHeight,
+                                    sampleTrack = navSampleTrack,
+                                    modifier = Modifier
+                                        .align(Alignment.TopCenter)
+                                        .fillMaxWidth(),
+                                ) {}
+                            }
 
-                            Column(
-                                modifier = Modifier
+                            val topBarStartPad = if (wide && splitLeftFraction < 1f) 16.dp else startPadding
+                            val topBarEndPad = if (wide && splitLeftFraction < 1f) 10.dp else endPadding
+                            val topBarContainerModifier = if (wide && splitLeftFraction < 1f) {
+                                Modifier
                                     .align(Alignment.TopCenter)
                                     .fillMaxWidth()
-                                    .padding(top = baseTopInset),
-                            ) {
-                                // 按 Tab 彻底拆分顶栏分支：消除 Crossfade 同时挂载 104dp 大标题与 56dp 小标题造成分段栏瞬移闪现
-                                when (activeTab) {
-                                    0 -> {
-                                        val btnAlpha = topBarMaterial.alpha()
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top))
-                                                .height(CollapsibleTopAppBarDefaults.CollapsedHeight)
-                                                .padding(start = startPadding, end = endPadding),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                        ) {
-                                            NexioText(
-                                                text = "Glaze",
-                                                fontSize = 30.sp,
-                                                fontWeight = FontWeight.Normal,
-                                                color = scheme.onSurface,
-                                                maxLines = 1,
-                                            )
-                                            Row(
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                            ) {
-                                                if (todoSegment == 0) {
-                                                    IconButton(
-                                                        onClick = {
-                                                            searchVisible = !searchVisible
-                                                            if (!searchVisible) {
-                                                                searchExpanded = false
-                                                                searchQuery = ""
-                                                            }
-                                                        },
-                                                        backdrop = pageBackdrop,
-                                                        icon = NexioIcons.Search,
-                                                        contentDescription = "搜索待办",
-                                                        backdropAlpha = btnAlpha,
-                                                        shadowAlpha = btnAlpha,
+                                    .padding(top = baseTopInset, start = navRailInset)
+                            } else {
+                                Modifier
+                                    .align(Alignment.TopCenter)
+                                    .fillMaxWidth()
+                                    .padding(top = baseTopInset)
+                            }
+
+                            Box(modifier = topBarContainerModifier) {
+                                val topBarContent: @Composable () -> Unit = {
+                                    Column(modifier = Modifier.fillMaxWidth()) {
+                                        // 按 Tab 彻底拆分顶栏分支：消除 Crossfade 同时挂载 104dp 大标题与 56dp 小标题造成分段栏瞬移闪现
+                                        when (activeTab) {
+                                            0 -> {
+                                                val btnAlpha = topBarMaterial.alpha()
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top))
+                                                        .height(CollapsibleTopAppBarDefaults.CollapsedHeight)
+                                                        .padding(start = topBarStartPad, end = topBarEndPad),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                ) {
+                                                    NexioText(
+                                                        text = "Glaze",
+                                                        fontSize = 30.sp,
+                                                        fontWeight = FontWeight.Normal,
+                                                        color = scheme.onSurface,
+                                                        maxLines = 1,
                                                     )
-                                                }
-                                                IconButton(
-                                                    onClick = { pushRoute(GlazeRoute.Breathe) },
-                                                    backdrop = pageBackdrop,
-                                                    icon = NexioIcons.Stopwatch,
-                                                    contentDescription = "小憩呼吸",
-                                                    backdropAlpha = btnAlpha,
-                                                    shadowAlpha = btnAlpha,
-                                                )
-                                                IconButton(
-                                                    onClick = { showClockOnDialog = true },
-                                                    backdrop = pageBackdrop,
-                                                    icon = NexioIcons.Alarm,
-                                                    contentDescription = "作息打卡",
-                                                    backdropAlpha = btnAlpha,
-                                                    shadowAlpha = btnAlpha,
-                                                )
-                                                IconButton(
-                                                    onClick = {
-                                                        when (todoSegment) {
-                                                            0 -> {
-                                                                editingTodo = null
-                                                                initialCollectionId = null
-                                                                showTodoSheet = true
-                                                            }
-                                                            1 -> {
-                                                                editingCollection = null
-                                                                showCollectionSheet = true
-                                                            }
-                                                            else -> {
-                                                                editingCountdown = null
-                                                                showCountdownSheet = true
-                                                            }
+                                                    Row(
+                                                        horizontalArrangement = Arrangement.spacedBy(if (wide && splitLeftFraction < 1f) 6.dp else 8.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                    ) {
+                                                        if (todoSegment == 0) {
+                                                            IconButton(
+                                                                onClick = {
+                                                                    searchVisible = !searchVisible
+                                                                    if (!searchVisible) {
+                                                                        searchExpanded = false
+                                                                        searchQuery = ""
+                                                                    }
+                                                                },
+                                                                backdrop = pageBackdrop,
+                                                                icon = NexioIcons.Search,
+                                                                contentDescription = "搜索待办",
+                                                                backdropAlpha = btnAlpha,
+                                                                shadowAlpha = btnAlpha,
+                                                            )
                                                         }
-                                                    },
-                                                    backdrop = pageBackdrop,
-                                                    icon = NexioIcons.Add,
-                                                    contentDescription = "新建",
-                                                    backdropAlpha = btnAlpha,
-                                                    shadowAlpha = btnAlpha,
-                                                )
-                                            }
-                                        }
-                                        Column(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(start = startPadding, end = endPadding, top = 4.dp),
-                                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                                        ) {
-                                            SegmentedControl(
-                                                options = listOf("待办", "待办集", "倒数日"),
-                                                selectedIndex = todoSegment,
-                                                onSelect = { todoSegment = it },
-                                                backdrop = pageBackdrop,
-                                                modifier = Modifier.fillMaxWidth(),
-                                            )
-                                            if (showTopSearch) {
-                                                val searchMatches = remember(todos, searchQuery) {
-                                                    val q = searchQuery.trim()
-                                                    if (q.isEmpty()) emptyList()
-                                                    else todos.filter {
-                                                        it.title.contains(q, ignoreCase = true) ||
-                                                            it.note.contains(q, ignoreCase = true)
-                                                    }.take(6)
+                                                        IconButton(
+                                                            onClick = { pushRoute(GlazeRoute.Breathe) },
+                                                            backdrop = pageBackdrop,
+                                                            icon = NexioIcons.Stopwatch,
+                                                            contentDescription = "小憩呼吸",
+                                                            backdropAlpha = btnAlpha,
+                                                            shadowAlpha = btnAlpha,
+                                                        )
+                                                        IconButton(
+                                                            onClick = { showClockOnDialog = true },
+                                                            backdrop = pageBackdrop,
+                                                            icon = NexioIcons.Alarm,
+                                                            contentDescription = "作息打卡",
+                                                            backdropAlpha = btnAlpha,
+                                                            shadowAlpha = btnAlpha,
+                                                        )
+                                                        IconButton(
+                                                            onClick = {
+                                                                when (todoSegment) {
+                                                                    0 -> {
+                                                                        editingTodo = null
+                                                                        initialCollectionId = null
+                                                                        showTodoSheet = true
+                                                                    }
+                                                                    1 -> {
+                                                                        editingCollection = null
+                                                                        showCollectionSheet = true
+                                                                    }
+                                                                    else -> {
+                                                                        editingCountdown = null
+                                                                        showCountdownSheet = true
+                                                                    }
+                                                                }
+                                                            },
+                                                            backdrop = pageBackdrop,
+                                                            icon = NexioIcons.Add,
+                                                            contentDescription = "新建",
+                                                            backdropAlpha = btnAlpha,
+                                                            shadowAlpha = btnAlpha,
+                                                        )
+                                                    }
                                                 }
-                                                SearchBar(
-                                                    inputField = {
-                                                        InputField(
-                                                            query = searchQuery,
-                                                            onQueryChange = { searchQuery = it },
-                                                            onSearch = { searchExpanded = false },
+                                                Column(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(start = topBarStartPad, end = topBarEndPad, top = 4.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                                ) {
+                                                    SegmentedControl(
+                                                        options = listOf("待办", "待办集", "倒数日"),
+                                                        selectedIndex = todoSegment,
+                                                        onSelect = { todoSegment = it },
+                                                        backdrop = pageBackdrop,
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                    )
+                                                    if (showTopSearch) {
+                                                        val searchMatches = remember(todos, searchQuery) {
+                                                            val q = searchQuery.trim()
+                                                            if (q.isEmpty()) emptyList()
+                                                            else todos.filter {
+                                                                it.title.contains(q, ignoreCase = true) ||
+                                                                    it.note.contains(q, ignoreCase = true)
+                                                            }.take(6)
+                                                        }
+                                                        SearchBar(
+                                                            inputField = {
+                                                                InputField(
+                                                                    query = searchQuery,
+                                                                    onQueryChange = { searchQuery = it },
+                                                                    onSearch = { searchExpanded = false },
+                                                                    expanded = searchExpanded,
+                                                                    onExpandedChange = { searchExpanded = it },
+                                                                    label = "搜索待办名称或备注",
+                                                                    backdrop = pageBackdrop,
+                                                                    backdropAlpha = 1f,
+                                                                )
+                                                            },
                                                             expanded = searchExpanded,
                                                             onExpandedChange = { searchExpanded = it },
-                                                            label = "搜索待办名称或备注",
+                                                            actionIcon = NexioIcons.Basic.Close,
+                                                            onActionClick = {
+                                                                searchExpanded = false
+                                                                searchVisible = false
+                                                                searchQuery = ""
+                                                            },
                                                             backdrop = pageBackdrop,
                                                             backdropAlpha = 1f,
-                                                        )
-                                                    },
-                                                    expanded = searchExpanded,
-                                                    onExpandedChange = { searchExpanded = it },
-                                                    actionIcon = NexioIcons.Basic.Close,
-                                                    onActionClick = {
-                                                        searchExpanded = false
-                                                        searchVisible = false
-                                                        searchQuery = ""
-                                                    },
-                                                    backdrop = pageBackdrop,
-                                                    backdropAlpha = 1f,
-                                                    insideMargin = DpSize(0.dp, 0.dp),
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                ) {
-                                                    if (searchQuery.isNotBlank()) {
-                                                        Card(
-                                                            modifier = Modifier
-                                                                .fillMaxWidth()
-                                                                .padding(top = 8.dp),
-                                                            insideMargin = PaddingValues(0.dp),
+                                                            insideMargin = DpSize(0.dp, 0.dp),
+                                                            modifier = Modifier.fillMaxWidth(),
                                                         ) {
-                                                            if (searchMatches.isEmpty()) {
-                                                                Box(
+                                                            if (searchQuery.isNotBlank()) {
+                                                                Card(
                                                                     modifier = Modifier
                                                                         .fillMaxWidth()
-                                                                        .padding(vertical = 18.dp),
-                                                                    contentAlignment = Alignment.Center,
+                                                                        .padding(top = 8.dp),
+                                                                    insideMargin = PaddingValues(0.dp),
                                                                 ) {
-                                                                    NexioText(
-                                                                        text = "未找到匹配待办",
-                                                                        style = NexioTheme.textStyles.footnote1,
-                                                                        color = scheme.onSurfaceVariantSummary,
-                                                                    )
-                                                                }
-                                                            } else {
-                                                                searchMatches.forEachIndexed { idx, item ->
-                                                                    BasicComponent(
-                                                                        title = item.title,
-                                                                        summary = item.note.ifBlank { item.type.label },
-                                                                        onClick = {
-                                                                            searchExpanded = false
-                                                                            pushRoute(GlazeRoute.TodoDetail(item.id))
-                                                                        },
-                                                                    )
+                                                                    if (searchMatches.isEmpty()) {
+                                                                        Box(
+                                                                            modifier = Modifier
+                                                                                .fillMaxWidth()
+                                                                                .padding(vertical = 18.dp),
+                                                                            contentAlignment = Alignment.Center,
+                                                                        ) {
+                                                                            NexioText(
+                                                                                text = "未找到匹配待办",
+                                                                                style = NexioTheme.textStyles.footnote1,
+                                                                                color = scheme.onSurfaceVariantSummary,
+                                                                            )
+                                                                        }
+                                                                    } else {
+                                                                        searchMatches.forEach { item ->
+                                                                            BasicComponent(
+                                                                                title = item.title,
+                                                                                summary = item.note.ifBlank { item.type.label },
+                                                                                onClick = {
+                                                                                    searchExpanded = false
+                                                                                    openTodoDetail(item)
+                                                                                },
+                                                                            )
+                                                                        }
+                                                                    }
                                                                 }
                                                             }
                                                         }
                                                     }
                                                 }
                                             }
-                                        }
-                                    }
 
-                                    1 -> {
-                                        val btnAlpha = topBarMaterial.alpha()
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top))
-                                                .height(CollapsibleTopAppBarDefaults.CollapsedHeight)
-                                                .padding(start = startPadding, end = endPadding),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                        ) {
-                                            NexioText(
-                                                text = "时间轴",
-                                                fontSize = 30.sp,
-                                                fontWeight = FontWeight.Normal,
-                                                color = scheme.onSurface,
-                                                maxLines = 1,
-                                            )
-                                            Row(
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                            ) {
-                                                if (timelineSegment == 0) {
-                                                    IconButton(
-                                                        onClick = { timelineSelectedDate = LocalDate.now() },
-                                                        backdrop = pageBackdrop,
-                                                        icon = NexioIcons.Reset,
-                                                        contentDescription = "回到今日",
-                                                        backdropAlpha = btnAlpha,
-                                                        shadowAlpha = btnAlpha,
+                                            1 -> {
+                                                val btnAlpha = topBarMaterial.alpha()
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top))
+                                                        .height(CollapsibleTopAppBarDefaults.CollapsedHeight)
+                                                        .padding(start = startPadding, end = endPadding),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                ) {
+                                                    NexioText(
+                                                        text = "时间轴",
+                                                        fontSize = 30.sp,
+                                                        fontWeight = FontWeight.Normal,
+                                                        color = scheme.onSurface,
+                                                        maxLines = 1,
                                                     )
-                                                    IconButton(
-                                                        onClick = { timelineReverseOrder = !timelineReverseOrder },
+                                                    Row(
+                                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                    ) {
+                                                        if (timelineSegment == 0) {
+                                                            IconButton(
+                                                                onClick = { timelineSelectedDate = LocalDate.now() },
+                                                                backdrop = pageBackdrop,
+                                                                icon = NexioIcons.Reset,
+                                                                contentDescription = "回到今日",
+                                                                backdropAlpha = btnAlpha,
+                                                                shadowAlpha = btnAlpha,
+                                                            )
+                                                            IconButton(
+                                                                onClick = { timelineReverseOrder = !timelineReverseOrder },
+                                                                backdrop = pageBackdrop,
+                                                                icon = NexioIcons.Sort,
+                                                                contentDescription = "切换正倒序",
+                                                                backdropAlpha = btnAlpha,
+                                                                shadowAlpha = btnAlpha,
+                                                            )
+                                                        }
+                                                        IconButton(
+                                                            onClick = { showManualSessionDialog = true },
+                                                            backdrop = pageBackdrop,
+                                                            icon = NexioIcons.Add,
+                                                            contentDescription = "补录专注",
+                                                            backdropAlpha = btnAlpha,
+                                                            shadowAlpha = btnAlpha,
+                                                        )
+                                                    }
+                                                }
+                                                Column(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(start = startPadding, end = endPadding, top = 4.dp),
+                                                ) {
+                                                    SegmentedControl(
+                                                        options = listOf("时间轴", "周纵览"),
+                                                        selectedIndex = timelineSegment,
+                                                        onSelect = { timelineSegment = it },
                                                         backdrop = pageBackdrop,
-                                                        icon = NexioIcons.Sort,
-                                                        contentDescription = "切换正倒序",
-                                                        backdropAlpha = btnAlpha,
-                                                        shadowAlpha = btnAlpha,
+                                                        modifier = Modifier.fillMaxWidth(),
                                                     )
                                                 }
-                                                IconButton(
-                                                    onClick = { showManualSessionDialog = true },
-                                                    backdrop = pageBackdrop,
-                                                    icon = NexioIcons.Add,
-                                                    contentDescription = "补录专注",
-                                                    backdropAlpha = btnAlpha,
-                                                    shadowAlpha = btnAlpha,
-                                                )
+                                            }
+
+                                            2 -> {
+                                                key(2) {
+                                                    CollapsibleTopAppBar(
+                                                        title = "统计",
+                                                        largeTitle = "统计",
+                                                        showLargeTitle = !wide,
+                                                        titleStartAligned = wide,
+                                                        titleModifier = if (wide && !navState.topBarMode) {
+                                                            Modifier.padding(start = navRailInset)
+                                                        } else {
+                                                            Modifier
+                                                        },
+                                                        scrollBehavior = statsScrollBehavior,
+                                                    )
+                                                }
+                                            }
+
+                                            else -> {
+                                                key(3) {
+                                                    CollapsibleTopAppBar(
+                                                        title = "我的",
+                                                        largeTitle = "我的",
+                                                        showLargeTitle = !wide,
+                                                        titleStartAligned = wide,
+                                                        titleModifier = if (wide && splitLeftFraction < 1f) {
+                                                            Modifier
+                                                        } else if (wide && !navState.topBarMode) {
+                                                            Modifier.padding(start = navRailInset)
+                                                        } else {
+                                                            Modifier
+                                                        },
+                                                        scrollBehavior = meScrollBehavior,
+                                                    )
+                                                }
                                             }
                                         }
-                                        Column(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(start = startPadding, end = endPadding, top = 4.dp),
-                                        ) {
-                                            SegmentedControl(
-                                                options = listOf("时间轴", "周纵览"),
-                                                selectedIndex = timelineSegment,
-                                                onSelect = { timelineSegment = it },
-                                                backdrop = pageBackdrop,
-                                                modifier = Modifier.fillMaxWidth(),
-                                            )
-                                        }
                                     }
-
-                                    2 -> {
-                                        key(2) {
-                                            CollapsibleTopAppBar(
-                                                title = "统计",
-                                                largeTitle = "统计",
-                                                showLargeTitle = !wide,
-                                                titleStartAligned = wide,
-                                                titleModifier = if (wide && !navState.topBarMode) {
-                                                    Modifier.padding(start = (startPadding - 16.dp).coerceAtLeast(0.dp))
-                                                } else {
-                                                    Modifier
-                                                },
-                                                scrollBehavior = statsScrollBehavior,
-                                            )
+                                }
+                                if (wide && splitLeftFraction < 1f) {
+                                    Row(Modifier.fillMaxWidth()) {
+                                        Box(Modifier.weight(splitLeftFraction)) {
+                                            topBarContent()
                                         }
+                                        Spacer(Modifier.weight(1f - splitLeftFraction))
                                     }
-
-                                    else -> {
-                                        key(3) {
-                                            CollapsibleTopAppBar(
-                                                title = "我的",
-                                                largeTitle = "我的",
-                                                showLargeTitle = !wide,
-                                                titleStartAligned = wide,
-                                                titleModifier = if (wide && !navState.topBarMode) {
-                                                    Modifier.padding(start = (startPadding - 16.dp).coerceAtLeast(0.dp))
-                                                } else {
-                                                    Modifier
-                                                },
-                                                scrollBehavior = meScrollBehavior,
-                                            )
-                                        }
-                                    }
+                                } else {
+                                    topBarContent()
                                 }
                             }
 
@@ -1352,79 +1692,7 @@ fun GlazeApp(
                             is GlazeRoute.TodoDetail -> {
                                 val item = todos.firstOrNull { it.id == route.todoId }
                                 if (item != null) {
-                                    TodoDetailScreen(
-                                        todo = item,
-                                        collections = collections,
-                                        checkIns = checkIns,
-                                        reminders = reminders.filter { it.todoId == item.id },
-                                        useDynamicBg = settings.useDynamicBg,
-                                        onBack = { popRoute() },
-                                        onEdit = {
-                                            editingTodo = item
-                                            initialCollectionId = item.collectionId
-                                            showTodoSheet = true
-                                        },
-                                        onStartFocus = {
-                                            requestNotifPermissionOnce()
-                                            container.timerEngine.startTodo(item, settings)
-                                        },
-                                        onToggleComplete = {
-                                            scope.launch { container.repository.toggleTodoCompleted(item.id) }
-                                        },
-                                        onTogglePin = {
-                                            scope.launch { container.repository.toggleTodoPinned(item.id) }
-                                        },
-                                        onAddGoalProgress = { delta ->
-                                            scope.launch { container.repository.addGoalProgress(item.id, delta) }
-                                        },
-                                        onToggleHabitDate = { date ->
-                                            scope.launch { container.repository.toggleHabitCheckInForDate(item.id, date) }
-                                        },
-                                        onAddReminder = { hour, minute, mask ->
-                                            requestNotifPermissionOnce()
-                                            val rem = TodoReminder(
-                                                todoId = item.id,
-                                                hour = hour,
-                                                minute = minute,
-                                                weekdayMask = mask,
-                                                enabled = true,
-                                            )
-                                            scope.launch {
-                                                container.repository.upsertReminder(rem)
-                                                ReminderScheduler.schedule(context, rem, item.title)
-                                                snackbarState.show("已设定 %02d:%02d 提醒".format(hour, minute))
-                                            }
-                                        },
-                                        onToggleReminder = { id, enabled ->
-                                            scope.launch {
-                                                container.repository.toggleReminder(id, enabled)
-                                                val target = reminders.firstOrNull { it.id == id }
-                                                if (target != null) {
-                                                    if (enabled) {
-                                                        ReminderScheduler.schedule(context, target.copy(enabled = true), item.title)
-                                                    } else {
-                                                        ReminderScheduler.cancel(context, id)
-                                                    }
-                                                }
-                                            }
-                                        },
-                                        onDeleteReminder = { id ->
-                                            scope.launch {
-                                                ReminderScheduler.cancel(context, id)
-                                                container.repository.deleteReminder(id)
-                                            }
-                                        },
-                                        onOpenMerge = {
-                                            mergeSourceTodo = item
-                                            showMergeDialog = true
-                                        },
-                                        onDelete = {
-                                            scope.launch {
-                                                container.repository.deleteTodo(item.id)
-                                                popRoute()
-                                            }
-                                        },
-                                    )
+                                    renderTodoDetailContent(item)
                                 } else {
                                     Box(Modifier.fillMaxSize().background(scheme.surface))
                                 }
@@ -1442,110 +1710,11 @@ fun GlazeApp(
                                 onBack = { popRoute() },
                             )
 
-                            GlazeRoute.Appearance -> {
-                                AppearanceSettingsScreen(
-                                    settings = settings,
-                                    onSelectThemeMode = { scope.launch { container.preferences.setThemeMode(it) } },
-                                    onSelectMaterialLevel = { scope.launch { container.preferences.setMaterialLevel(it) } },
-                                    onSelectAccentPreset = { scope.launch { container.preferences.setAccentPreset(it) } },
-                                    onSelectCustomAccent = { scope.launch { container.preferences.setCustomAccent(it) } },
-                                    onToggleDynamicBg = { scope.launch { container.preferences.setUseDynamicBg(it) } },
-                                    onBack = { popRoute() },
-                                )
-                            }
-
-                            GlazeRoute.Widgets -> WidgetSettingsScreen(
-                                settings = settings,
-                                todos = todos,
-                                checkIns = checkIns,
-                                focusSessions = focusSessions,
-                                countdowns = countdowns,
-                                onSelectTransparency = {
-                                    scope.launch { container.preferences.setWidgetTransparency(it) }
-                                },
-                                onSelectDailyGoalMinutes = {
-                                    scope.launch { container.preferences.setWidgetDailyGoalMinutes(it) }
-                                },
-                                onBack = { popRoute() },
-                            )
-
-                            GlazeRoute.TimerSettings -> TimerSettingsScreen(
-                                settings = settings,
-                                prefs = container.preferences,
-                                scope = scope,
-                                onBack = { popRoute() },
-                            )
-
-                            GlazeRoute.AudioSettings -> AudioSettingsScreen(
-                                settings = settings,
-                                prefs = container.preferences,
-                                audioManager = container.audioManager,
-                                scope = scope,
-                                onBack = { popRoute() },
-                            )
-
-                            GlazeRoute.TodoPreferences -> TodoPreferencesScreen(
-                                settings = settings,
-                                onToggleDefaultHideNextDay = {
-                                    scope.launch { container.preferences.setDefaultHideNextDay(it) }
-                                },
-                                onToggleFixedSortOrder = {
-                                    scope.launch { container.preferences.setFixedSortOrder(it) }
-                                },
-                                onToggleHideStrikethrough = {
-                                    scope.launch { container.preferences.setHideStrikethrough(it) }
-                                },
-                                onToggleRememberExpand = {
-                                    scope.launch { container.preferences.setRememberCollectionExpand(it) }
-                                },
-                                onBack = { popRoute() },
-                            )
-
-                            GlazeRoute.Mottos -> MottoScreen(
-                                mottos = mottos,
-                                useDynamicBg = settings.useDynamicBg,
-                                onAddMotto = { text -> scope.launch { container.repository.addMotto(text) } },
-                                onDeleteMotto = { id -> scope.launch { container.repository.deleteMotto(id) } },
-                                onBack = { popRoute() },
-                            )
-
-                            GlazeRoute.BackupAndData -> BackupAndDataScreen(
-                                backupManager = container.backupManager,
-                                todosCount = todos.size,
-                                sessions = focusSessions,
-                                clockOnCount = clockOnRecords.size,
-                                checkInCount = checkIns.size,
-                                useDynamicBg = settings.useDynamicBg,
-                                scope = scope,
-                                onBack = { popRoute() },
-                                syncState = syncState,
-                                onOpenCloudSync = { pushRoute(GlazeRoute.CloudSync) },
-                            )
-
-                            GlazeRoute.CloudSync -> CloudSyncScreen(
-                                syncManager = container.cloudSyncManager,
-                                syncState = syncState,
-                                useDynamicBg = settings.useDynamicBg,
-                                onBack = { popRoute() },
-                            )
-
                             GlazeRoute.Breathe -> BreatheScreen(
                                 onBack = { popRoute() },
                             )
 
-                            GlazeRoute.About -> AboutScreen(
-                                useDynamicBg = settings.useDynamicBg,
-                                onReplayOnboarding = { replayOnboarding = true },
-                                onBack = { popRoute() },
-                                updateChannel = settings.updateChannel,
-                                giteeReleaseRepo = settings.giteeReleaseRepo,
-                                onUpdateChannelChange = { ch, repo ->
-                                    scope.launch {
-                                        container.preferences.setUpdateChannel(ch)
-                                        container.preferences.setGiteeReleaseRepo(repo)
-                                    }
-                                },
-                            )
+                            else -> renderSettingRoute(route)
                         }
                     }
 

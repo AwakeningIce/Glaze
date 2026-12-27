@@ -387,6 +387,8 @@ class GlazeSnackbarState(context: Context) {
 
 val LocalGlazeSnackbar = staticCompositionLocalOf<GlazeSnackbarState?> { null }
 val LocalGlazeAuroraBackdrop = staticCompositionLocalOf<GlassBackdrop?> { null }
+/** 标记页面正嵌入平板宽屏双栏右侧容器直展，自动隐藏左上角冗余返回按钮。 */
+val LocalEmbeddedInSplitPane = staticCompositionLocalOf { false }
 
 /** 兼容保留空宿主：轻提示已切换为系统原生 Toast。 */
 @Composable

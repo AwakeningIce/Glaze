@@ -76,6 +76,7 @@ import com.snuff.glaze.data.model.AppMaterialLevel
 import com.snuff.glaze.data.model.ThemeMode
 import com.snuff.glaze.data.prefs.GlazeSettings
 import com.snuff.glaze.diag.GlazeDiagnostics
+import com.snuff.glaze.ui.components.LocalEmbeddedInSplitPane
 import com.snuff.glaze.ui.components.rememberGlazeSampleBackdrop
 import com.snuff.glaze.ui.components.rememberScrollSettleTick
 import com.snuff.glaze.ui.theme.GlazeAccentPresets
@@ -98,6 +99,7 @@ fun AppearanceSettingsScreen(
     onSelectAccentPreset: (Int) -> Unit,
     onSelectCustomAccent: (Long) -> Unit,
     onToggleDynamicBg: (Boolean) -> Unit,
+    onToggleTabletNavDefaultCollapsed: (Boolean) -> Unit = {},
     onBack: () -> Unit,
 ) {
     val scheme = NexioTheme.colorScheme
@@ -142,6 +144,7 @@ fun AppearanceSettingsScreen(
         settings.customAccentArgb,
         settings.materialLevel,
         settings.themeMode,
+        settings.tabletNavDefaultCollapsed,
         showCustomPalette,
         settleTick,
     ) {
@@ -152,6 +155,7 @@ fun AppearanceSettingsScreen(
             settings.customAccentArgb,
             settings.materialLevel,
             settings.themeMode,
+            settings.tabletNavDefaultCollapsed,
             showCustomPalette,
             settleTick,
         )
@@ -443,6 +447,24 @@ fun AppearanceSettingsScreen(
                             }
                         }
                     }
+
+                    // 宽屏与平板侧边导航栏默认形态
+                    item {
+                        Column(Modifier.fillMaxWidth()) {
+                            SmallTitle("宽屏与平板")
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                insideMargin = PaddingValues(0.dp),
+                            ) {
+                                SwitchPreference(
+                                    checked = settings.tabletNavDefaultCollapsed,
+                                    onCheckedChange = onToggleTabletNavDefaultCollapsed,
+                                    title = "侧栏默认收起为图标轨",
+                                    summary = "开启后进入宽屏或横屏时默认收起侧边导航栏，留出更多内容空间",
+                                )
+                            }
+                        }
+                    }
                 }
             }
             }
@@ -458,7 +480,7 @@ fun AppearanceSettingsScreen(
                 largeTitle = "外观与材质",
                 titleStartAligned = isTabletWidth(),
                 scrollBehavior = scrollBehavior,
-                startAction = { backdropAlpha, shadowAlpha ->
+                startAction = if (LocalEmbeddedInSplitPane.current) null else { backdropAlpha, shadowAlpha ->
                     IconButton(
                         onClick = onBack,
                         backdrop = pageBackdrop,

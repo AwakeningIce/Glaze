@@ -78,6 +78,7 @@ import com.snuff.glaze.BuildConfig
 import com.snuff.glaze.R
 import com.snuff.glaze.ui.components.GlazeMarkdownText
 import com.snuff.glaze.ui.components.GlazeTag
+import com.snuff.glaze.ui.components.LocalEmbeddedInSplitPane
 import com.snuff.glaze.ui.components.LocalGlazeSnackbar
 import com.snuff.glaze.ui.components.rememberGlazeSampleBackdrop
 import com.snuff.glaze.ui.components.rememberScrollSettleTick
@@ -109,6 +110,7 @@ fun AboutScreen(
 ) {
     val scheme = NexioTheme.colorScheme
     val isDark = NexioTheme.isDark
+    val embedded = LocalEmbeddedInSplitPane.current
     val context = LocalContext.current
     val snackbar = LocalGlazeSnackbar.current
     val layoutDirection = LocalLayoutDirection.current
@@ -393,7 +395,7 @@ fun AboutScreen(
                                     color = scheme.onSurface,
                                 )
                                 NexioText(
-                                    text = "${BuildConfig.VERSION_NAME}：应用内更新弹窗支持完整 Markdown 排版渲染，整合 10 套 SoftGlass 液态玻璃时钟与 6 维自由 DIY 工坊、主题极光平滑切换、主页左右滑页与横屏专注沉浸体验。",
+                                    text = "${BuildConfig.VERSION_NAME}：更新检测改用 /releases 列表并统一按 versionCode 精确比对（支持检测最新 Beta 预发布版与正式版）；新增全 4 Tab 平板宽屏双栏适配（待办、时间轴、统计、我的）。",
                                     style = NexioTheme.textStyles.footnote1,
                                     color = scheme.onSurfaceVariantSummary,
                                 )
@@ -421,7 +423,7 @@ fun AboutScreen(
                 materialState = topBarMaterial,
                 titleStartAligned = isTabletWidth(),
                 scrollBehavior = scrollBehavior,
-                startAction = { backdropAlpha, shadowAlpha ->
+                startAction = if (embedded) null else { backdropAlpha, shadowAlpha ->
                     IconButton(
                         onClick = onBack,
                         backdrop = pageBackdrop,
@@ -599,7 +601,16 @@ fun AboutScreen(
                                         style = NexioTheme.textStyles.footnote1,
                                         color = scheme.onSurfaceVariantSummary,
                                     )
-                                    GlazeTag(text = rel.tagName)
+                                    GlazeTag(
+                                        text = if (rel.versionCode != null) {
+                                            "${rel.tagName} (${rel.versionCode})"
+                                        } else {
+                                            rel.tagName
+                                        },
+                                    )
+                                    if (rel.isPrerelease) {
+                                        GlazeTag(text = "Beta")
+                                    }
                                     Spacer(Modifier.weight(1f))
                                     val sizeLabel = AppUpdater.formatBytes(rel.apkSizeBytes)
                                     if (sizeLabel.isNotBlank()) {
@@ -682,16 +693,18 @@ fun AboutScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                GlazeTag(text = BuildConfig.VERSION_NAME)
+                                GlazeTag(text = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
                                 NexioText(
-                                    text = "当前已是最新发行版",
+                                    text = "当前已是最新版本",
                                     style = NexioTheme.textStyles.body2,
                                     color = scheme.onSurface,
                                 )
                             }
                             if (rel != null && rel.tagName.isNotBlank()) {
+                                val vcText = if (rel.versionCode != null) " (${rel.versionCode})" else ""
+                                val typeText = if (rel.isPrerelease) " · Beta" else " · 正式版"
                                 NexioText(
-                                    text = "远端最新标签：${rel.tagName}",
+                                    text = "远端最新：${rel.tagName}$vcText$typeText",
                                     style = NexioTheme.textStyles.footnote1,
                                     color = scheme.onSurfaceVariantSummary,
                                 )

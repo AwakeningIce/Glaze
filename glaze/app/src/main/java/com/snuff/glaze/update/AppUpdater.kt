@@ -12,6 +12,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -27,13 +28,13 @@ enum class UpdateChannel(val label: String) {
     GITHUB("GitHub"),
 }
 
-/** GitHub / Gitee 双渠道 Releases 应用内更新器。 */
+/** GitHub / Gitee 双渠道 Releases 应用内更新器（统一按 versionCode 比较，支持检测最新 Beta 与正式版）。 */
 object AppUpdater {
     const val DEFAULT_GITHUB_REPO = "AwakeningIce/Glaze"
     const val DEFAULT_GITEE_REPO = "AwakeningIce/Glaze"
     const val GITHUB_RELEASES_URL = "https://github.com/AwakeningIce/Glaze/releases"
-    private const val GITHUB_LATEST_API_URL =
-        "https://api.github.com/repos/$DEFAULT_GITHUB_REPO/releases/latest"
+    private const val GITHUB_RELEASES_API_URL =
+        "https://api.github.com/repos/$DEFAULT_GITHUB_REPO/releases?per_page=15"
 
     fun releasesPageUrl(
         channel: UpdateChannel,
@@ -54,16 +55,57 @@ object AppUpdater {
         val apkSizeBytes: Long,
         val hasNewVersion: Boolean,
         val channel: UpdateChannel = UpdateChannel.GITEE,
+        val versionCode: Int? = null,
+        val isPrerelease: Boolean = false,
     )
+
+    private val EXPLICIT_VC_REGEX = Regex("(?i)(?:versionCode|version_code|code|vc)\\s*[:=：]\\s*(\\d+)")
+    private val APK_VC_REGEX = Regex("(?i)(?:vc|code)[-_]?(\\d+)\\.apk")
+    private val PAREN_VC_REGEX = Regex("(?i)(?:beta|re)-[\\d.]+\\s*[(\\（]\\s*(\\d+)\\s*[)\\）]")
+
+    /** 从 Release 标题、正文或 APK 文件名中提取整数 versionCode。 */
+    fun extractVersionCode(
+        tagName: String,
+        releaseName: String,
+        body: String,
+        apkName: String,
+    ): Int? {
+        fun parseValid(raw: String?): Int? {
+            val v = raw?.toIntOrNull() ?: return null
+            return if (v in 1..999_999) v else null
+        }
+
+        EXPLICIT_VC_REGEX.find(releaseName)?.groupValues?.getOrNull(1)?.let { m ->
+            parseValid(m)?.let { return it }
+        }
+        EXPLICIT_VC_REGEX.find(body)?.groupValues?.getOrNull(1)?.let { m ->
+            parseValid(m)?.let { return it }
+        }
+        APK_VC_REGEX.find(apkName)?.groupValues?.getOrNull(1)?.let { m ->
+            parseValid(m)?.let { return it }
+        }
+        PAREN_VC_REGEX.find(releaseName)?.groupValues?.getOrNull(1)?.let { m ->
+            parseValid(m)?.let { return it }
+        }
+        val firstLine = body.lineSequence().firstOrNull().orEmpty()
+        PAREN_VC_REGEX.find(firstLine)?.groupValues?.getOrNull(1)?.let { m ->
+            parseValid(m)?.let { return it }
+        }
+        PAREN_VC_REGEX.find(tagName)?.groupValues?.getOrNull(1)?.let { m ->
+            parseValid(m)?.let { return it }
+        }
+        return null
+    }
 
     suspend fun fetchLatestRelease(
         channel: UpdateChannel = UpdateChannel.GITEE,
         giteeRepo: String = DEFAULT_GITEE_REPO,
     ): ReleaseInfo = withContext(Dispatchers.IO) {
         val cleanGiteeRepo = giteeRepo.trim().trim('/').ifEmpty { DEFAULT_GITEE_REPO }
+        // 改用 /releases 列表接口，确保包含预发布 Beta 与正式版全部 Release
         val apiUrl = when (channel) {
-            UpdateChannel.GITHUB -> GITHUB_LATEST_API_URL
-            UpdateChannel.GITEE -> "https://gitee.com/api/v5/repos/$cleanGiteeRepo/releases/latest"
+            UpdateChannel.GITHUB -> GITHUB_RELEASES_API_URL
+            UpdateChannel.GITEE -> "https://gitee.com/api/v5/repos/$cleanGiteeRepo/releases?per_page=15&direction=desc"
         }
         val fallbackPageUrl = releasesPageUrl(channel, cleanGiteeRepo)
         val conn = (URL(apiUrl).openConnection() as HttpURLConnection).apply {
@@ -93,42 +135,95 @@ object AppUpdater {
                 throw IllegalStateException("HTTP $code")
             }
             val text = conn.inputStream.bufferedReader().use { it.readText() }
-            val obj = Json.parseToJsonElement(text).jsonObject
-            val tagName = obj["tag_name"]?.jsonPrimitive?.content?.trim().orEmpty()
-            val htmlUrl = obj["html_url"]?.jsonPrimitive?.content?.trim()
-                ?.takeIf { it.isNotEmpty() }
-                ?: if (channel == UpdateChannel.GITEE && tagName.isNotEmpty()) {
-                    "https://gitee.com/$cleanGiteeRepo/releases/tag/$tagName"
-                } else {
-                    fallbackPageUrl
-                }
-            val notes = obj["body"]?.jsonPrimitive?.content?.trim().orEmpty()
+            val array = Json.parseToJsonElement(text).jsonArray
 
-            var apkUrl: String? = null
-            var apkSize = 0L
-            val assets = obj["assets"]?.jsonArray
-            if (assets != null) {
-                for (element in assets) {
-                    val assetObj = element.jsonObject
-                    val name = assetObj["name"]?.jsonPrimitive?.content.orEmpty()
-                    // 跳过 Gitee 自动附带的源码压缩包，仅选择 .apk 资产
-                    if (name.endsWith(".apk", ignoreCase = true)) {
-                        apkUrl = assetObj["browser_download_url"]?.jsonPrimitive?.content?.trim()
-                        apkSize = assetObj["size"]?.jsonPrimitive?.longOrNull ?: 0L
-                        break
+            val candidates = ArrayList<ReleaseInfo>()
+            for (elem in array) {
+                val obj = elem.jsonObject
+                val isDraft = obj["draft"]?.jsonPrimitive?.booleanOrNull == true
+                if (isDraft) continue
+
+                val tagName = obj["tag_name"]?.jsonPrimitive?.content?.trim().orEmpty()
+                val releaseName = obj["name"]?.jsonPrimitive?.content?.trim().orEmpty()
+                val isPrerelease = obj["prerelease"]?.jsonPrimitive?.booleanOrNull == true ||
+                    tagName.contains("beta", ignoreCase = true)
+                val htmlUrl = obj["html_url"]?.jsonPrimitive?.content?.trim()
+                    ?.takeIf { it.isNotEmpty() }
+                    ?: if (channel == UpdateChannel.GITEE && tagName.isNotEmpty()) {
+                        "https://gitee.com/$cleanGiteeRepo/releases/tag/$tagName"
+                    } else {
+                        fallbackPageUrl
+                    }
+                val notes = obj["body"]?.jsonPrimitive?.content?.trim().orEmpty()
+
+                var apkUrl: String? = null
+                var apkName = ""
+                var apkSize = 0L
+                val assets = obj["assets"]?.jsonArray
+                if (assets != null) {
+                    for (assetElem in assets) {
+                        val assetObj = assetElem.jsonObject
+                        val name = assetObj["name"]?.jsonPrimitive?.content.orEmpty()
+                        // 跳过 Gitee 自动附带的源码压缩包，仅选择 .apk 资产
+                        if (name.endsWith(".apk", ignoreCase = true)) {
+                            apkName = name
+                            apkUrl = assetObj["browser_download_url"]?.jsonPrimitive?.content?.trim()
+                            apkSize = assetObj["size"]?.jsonPrimitive?.longOrNull ?: 0L
+                            break
+                        }
                     }
                 }
+
+                val parsedVc = extractVersionCode(tagName, releaseName, notes, apkName)
+                candidates.add(
+                    ReleaseInfo(
+                        tagName = tagName,
+                        releasePageUrl = htmlUrl,
+                        notes = notes,
+                        apkDownloadUrl = apkUrl,
+                        apkSizeBytes = apkSize,
+                        hasNewVersion = false,
+                        channel = channel,
+                        versionCode = parsedVc,
+                        isPrerelease = isPrerelease,
+                    ),
+                )
             }
 
-            ReleaseInfo(
-                tagName = tagName,
-                releasePageUrl = htmlUrl,
-                notes = notes,
-                apkDownloadUrl = apkUrl,
-                apkSizeBytes = apkSize,
-                hasNewVersion = isRemoteVersionNewer(tagName, BuildConfig.VERSION_NAME),
-                channel = channel,
+            if (candidates.isEmpty()) {
+                return@withContext ReleaseInfo(
+                    tagName = "",
+                    releasePageUrl = fallbackPageUrl,
+                    notes = "当前 ${channel.label} 仓库尚未发布任何可用版本。",
+                    apkDownloadUrl = null,
+                    apkSizeBytes = 0L,
+                    hasNewVersion = false,
+                    channel = channel,
+                )
+            }
+
+            // 优先选出 versionCode 最大且带 APK 的候选；若有未标注 versionCode 且按版本号更新的条目则作为回退保护
+            val withVc = candidates.filter { it.versionCode != null }
+            val bestWithVc = withVc.maxWithOrNull(
+                compareBy<ReleaseInfo> { it.versionCode ?: 0 }
+                    .thenBy { if (it.apkDownloadUrl != null) 1 else 0 },
             )
+            val newestWithoutVc = candidates.firstOrNull { it.versionCode == null }
+            val best = when {
+                bestWithVc == null -> candidates.first()
+                newestWithoutVc != null &&
+                    bestWithVc.versionCode!! <= BuildConfig.VERSION_CODE &&
+                    isRemoteVersionNewer(newestWithoutVc.tagName, BuildConfig.VERSION_NAME) -> newestWithoutVc
+                else -> bestWithVc
+            }
+
+            val hasNew = if (best.versionCode != null) {
+                best.versionCode > BuildConfig.VERSION_CODE
+            } else {
+                isRemoteVersionNewer(best.tagName, BuildConfig.VERSION_NAME)
+            }
+
+            best.copy(hasNewVersion = hasNew)
         } finally {
             conn.disconnect()
         }
@@ -218,13 +313,12 @@ object AppUpdater {
         return String.format(java.util.Locale.US, "%.2f MB", mb)
     }
 
+    /** 历史未标注 versionCode 时的兜底比较逻辑。 */
     fun isRemoteVersionNewer(remote: String, local: String): Boolean {
         fun parseParts(v: String): Pair<Boolean, List<Int>> {
             val lower = v.lowercase().removePrefix("v")
             val isRelease = !lower.contains("beta")
             val rawNums = Regex("\\d+").findAll(lower).map { it.value.toIntOrNull() ?: 0 }.toList()
-            // 规范化两段 beta 版本号（如 beta-0.01 / beta-0.27 / beta-0.31 → [0, 0, x]），
-            // 避免被误判为高于 re-0.1.0x（[0, 1, x]）。
             val nums = if (!isRelease && rawNums.size == 2 && rawNums[0] == 0) {
                 listOf(0, 0, rawNums[1])
             } else {

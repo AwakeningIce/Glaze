@@ -92,6 +92,7 @@ import com.snuff.glaze.ui.components.GlazeChoiceChip
 import com.snuff.glaze.ui.components.GlazeStaticAuroraBackground
 import com.snuff.glaze.ui.components.GlazeTag
 import com.snuff.glaze.ui.components.glazeContinuousBorder
+import com.snuff.glaze.ui.components.LocalEmbeddedInSplitPane
 import com.snuff.glaze.ui.components.rememberGlazeSampleBackdrop
 import com.snuff.glaze.ui.components.rememberScrollSettleTick
 import com.snuff.glaze.ui.theme.glazeSemanticColors
@@ -835,7 +836,7 @@ fun TimerSettingsScreen(
                 largeTitle = "专注计时与时钟",
                 titleStartAligned = isTabletWidth(),
                 scrollBehavior = scrollBehavior,
-                startAction = { backdropAlpha, shadowAlpha ->
+                startAction = if (LocalEmbeddedInSplitPane.current) null else { backdropAlpha, shadowAlpha ->
                     IconButton(
                         onClick = onBack,
                         backdrop = pageBackdrop,

@@ -57,6 +57,7 @@ import com.haooz.nexioui.window.isTabletWidth
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.snuff.glaze.data.model.MottoItem
 import com.snuff.glaze.ui.components.GlazeTag
+import com.snuff.glaze.ui.components.LocalEmbeddedInSplitPane
 import com.snuff.glaze.ui.components.rememberGlazeSampleBackdrop
 import com.snuff.glaze.ui.components.rememberScrollSettleTick
 import com.snuff.glaze.ui.theme.glazeSemanticColors
@@ -203,7 +204,7 @@ fun MottoScreen(
                 largeTitle = "格言管理",
                 titleStartAligned = isTabletWidth(),
                 scrollBehavior = scrollBehavior,
-                startAction = { backdropAlpha, shadowAlpha ->
+                startAction = if (LocalEmbeddedInSplitPane.current) null else { backdropAlpha, shadowAlpha ->
                     IconButton(
                         onClick = onBack,
                         backdrop = pageBackdrop,

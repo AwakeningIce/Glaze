@@ -69,6 +69,7 @@ fun StatsMainTab(
     onOpenClockOnBackfill: (ClockOnType) -> Unit,
     onJumpWeekOverview: () -> Unit,
     onOpenRankingDrillDown: (RankingDrillDownTarget) -> Unit = {},
+    isWide: Boolean = false,
     listState: LazyListState = rememberLazyListState(),
     scrollBehavior: SharedScrollBehavior = rememberSharedScrollBehavior(),
 ) {
@@ -187,6 +188,245 @@ fun StatsMainTab(
     }
     val todayIndexInWeek = (today.dayOfWeek.value - 1).coerceIn(0, 6)
 
+    val overviewCard: @Composable () -> Unit = {
+        Column(Modifier.fillMaxWidth()) {
+            SmallTitle("专注总览")
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                insideMargin = PaddingValues(16.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    StatHighlightTile(
+                        label = "今日专注",
+                        value = formatDurationShort(todaySeconds),
+                        sub = "$todayCount 次",
+                        accent = scheme.primary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    StatHighlightTile(
+                        label = "累计专注",
+                        value = formatDurationShort(totalAllSeconds),
+                        sub = "$totalAllCount 次",
+                        accent = semantics.positive,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    StatHighlightTile(
+                        label = "活跃天数",
+                        value = "${activeDaysCount}天",
+                        sub = "坚持记录",
+                        accent = semantics.sleepAccent,
+                        modifier = Modifier.weight(1f),
+                    )
+                    StatHighlightTile(
+                        label = "日均专注",
+                        value = formatDurationShort(avgDailySeconds),
+                        sub = "活跃日均值",
+                        accent = semantics.warning,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+    }
+
+    val compareCard: @Composable () -> Unit = {
+        Column(Modifier.fillMaxWidth()) {
+            SmallTitle("节奏对比")
+            PeriodCompareCard(validSessions = validSessions)
+        }
+    }
+
+    val heatmapCard: @Composable () -> Unit = {
+        Column(Modifier.fillMaxWidth()) {
+            SmallTitle("热力图")
+            StreakAndYearHeatmapCard(
+                month = heatmapMonth,
+                secondsByDate = secondsByDate,
+                onPrevMonth = { heatmapMonth = heatmapMonth.minusMonths(1) },
+                onNextMonth = {
+                    val next = heatmapMonth.plusMonths(1)
+                    if (!next.isAfter(YearMonth.from(today))) heatmapMonth = next
+                },
+            )
+        }
+    }
+
+    val hourlyCard: @Composable () -> Unit = {
+        Column(Modifier.fillMaxWidth()) {
+            SmallTitle("时段分析")
+            HourlyDistributionCard(validSessions = validSessions)
+        }
+    }
+
+    val rankingCard: @Composable () -> Unit = {
+        Column(Modifier.fillMaxWidth()) {
+            SmallTitle("专注排行")
+            DeepRankingCard(
+                allSessions = focusSessions,
+                todos = todos,
+                collections = collections,
+                onSelectDrillDown = onOpenRankingDrillDown,
+            )
+        }
+    }
+
+    val donutCard: @Composable () -> Unit = {
+        Column(Modifier.fillMaxWidth()) {
+            SmallTitle("时间分布")
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                insideMargin = PaddingValues(16.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("日", "周", "月", "全").forEachIndexed { idx, label ->
+                            GlazeChoiceChip(
+                                label = label,
+                                selected = donutRange == idx,
+                                onClick = { donutRange = idx },
+                            )
+                        }
+                    }
+                    GlazeChoiceChip(
+                        label = if (groupByCollection) "按待办集" else "按待办",
+                        selected = true,
+                        onClick = { groupByCollection = !groupByCollection },
+                    )
+                }
+                Spacer(Modifier.height(14.dp))
+                FocusDonutChart(slices = donutSlices, totalSeconds = donutTotalSeconds)
+            }
+        }
+    }
+
+    val trendCard: @Composable () -> Unit = {
+        Column(Modifier.fillMaxWidth()) {
+            SmallTitle("专注趋势")
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                insideMargin = PaddingValues(16.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        GlazeChoiceChip(
+                            label = "7天",
+                            selected = trendRangeDays == 7,
+                            onClick = { onChangeTrendRange(7) },
+                        )
+                        GlazeChoiceChip(
+                            label = "30天",
+                            selected = trendRangeDays == 30,
+                            onClick = { onChangeTrendRange(30) },
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        GlazeChoiceChip(
+                            label = if (settings.statsTrendCurved) "曲线" else "折线",
+                            selected = settings.statsTrendCurved,
+                            onClick = { onToggleTrendCurved(!settings.statsTrendCurved) },
+                        )
+                        GlazeChoiceChip(
+                            label = if (settings.statsUnitHours) "小时" else "分钟",
+                            selected = settings.statsUnitHours,
+                            onClick = { onToggleStatsUnitHours(!settings.statsUnitHours) },
+                        )
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                FocusTrendChart(
+                    points = trendPoints,
+                    curved = settings.statsTrendCurved,
+                    useHours = settings.statsUnitHours,
+                )
+            }
+        }
+    }
+
+    val abandonCard: @Composable () -> Unit = {
+        Column(Modifier.fillMaxWidth()) {
+            SmallTitle("打断原因分布")
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                insideMargin = PaddingValues(16.dp),
+            ) {
+                AbandonReasonChart(reasons = abandonReasons)
+            }
+        }
+    }
+
+    val sleepWakeCard: @Composable () -> Unit = {
+        Column(Modifier.fillMaxWidth()) {
+            SmallTitle("近 14 天作息趋势")
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                insideMargin = PaddingValues(16.dp),
+            ) {
+                SleepWakeTrendChart(
+                    title = "起床时间",
+                    points = wakePoints,
+                    thresholdMinutes = settings.wakeUpThresholdMinutes,
+                    accentColor = semantics.positive,
+                    minMinute = 5 * 60,
+                    maxMinute = 11 * 60,
+                )
+                Spacer(Modifier.height(14.dp))
+                SleepWakeTrendChart(
+                    title = "睡眠时间",
+                    points = sleepPoints,
+                    thresholdMinutes = settings.sleepThresholdMinutes,
+                    accentColor = semantics.sleepAccent,
+                    minMinute = 21 * 60,
+                    maxMinute = 27 * 60,
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    FlatTextButton(
+                        text = "补录起床",
+                        onClick = { onOpenClockOnBackfill(ClockOnType.WAKE_UP) },
+                        modifier = Modifier.weight(1f),
+                    )
+                    FlatTextButton(
+                        text = "补录睡眠",
+                        onClick = { onOpenClockOnBackfill(ClockOnType.SLEEP) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+    }
+
+    val weekBarCard: @Composable () -> Unit = {
+        Column(Modifier.fillMaxWidth()) {
+            if (isWide) SmallTitle("本周节奏")
+            WeekMiniBarCard(
+                labels = weekLabels,
+                daySeconds = weekDaySeconds,
+                todayIndex = todayIndexInWeek,
+                onJumpWeekOverview = onJumpWeekOverview,
+            )
+        }
+    }
+
     LazyColumn(
         state = listState,
         modifier = Modifier
@@ -202,250 +442,69 @@ fun StatsMainTab(
         ),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // ① 累计与当日概览（清晰可见的嵌套子块）
-        item(key = "overview") {
-            Column(Modifier.fillMaxWidth()) {
-                SmallTitle("专注总览")
-                Card(
+        if (isWide) {
+            // 平板/横屏宽屏：双列仪表盘网格
+            item(key = "wide_row_1") {
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    insideMargin = PaddingValues(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalAlignment = Alignment.Top,
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        StatHighlightTile(
-                            label = "今日专注",
-                            value = formatDurationShort(todaySeconds),
-                            sub = "$todayCount 次",
-                            accent = scheme.primary,
-                            modifier = Modifier.weight(1f),
-                        )
-                        StatHighlightTile(
-                            label = "累计专注",
-                            value = formatDurationShort(totalAllSeconds),
-                            sub = "$totalAllCount 次",
-                            accent = semantics.positive,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        StatHighlightTile(
-                            label = "活跃天数",
-                            value = "${activeDaysCount}天",
-                            sub = "坚持记录",
-                            accent = semantics.sleepAccent,
-                            modifier = Modifier.weight(1f),
-                        )
-                        StatHighlightTile(
-                            label = "日均专注",
-                            value = formatDurationShort(avgDailySeconds),
-                            sub = "活跃日均值",
-                            accent = semantics.warning,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
+                    androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { overviewCard() }
+                    androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { compareCard() }
                 }
             }
-        }
-
-        // ② 周 / 月环比对比（V2-M3）
-        item(key = "compare") {
-            Column(Modifier.fillMaxWidth()) {
-                SmallTitle("节奏对比")
-                PeriodCompareCard(validSessions = validSessions)
-            }
-        }
-
-        // ③ 连胜统计 + 月度 / 年度 52 周热力图（V2-M3）
-        item(key = "heatmap") {
-            Column(Modifier.fillMaxWidth()) {
-                SmallTitle("热力图")
-                StreakAndYearHeatmapCard(
-                    month = heatmapMonth,
-                    secondsByDate = secondsByDate,
-                    onPrevMonth = { heatmapMonth = heatmapMonth.minusMonths(1) },
-                    onNextMonth = {
-                        val next = heatmapMonth.plusMonths(1)
-                        if (!next.isAfter(YearMonth.from(today))) heatmapMonth = next
-                    },
-                )
-            }
-        }
-
-        // ④ 24 小时高效时段分布（V2-M3）
-        item(key = "hourly") {
-            Column(Modifier.fillMaxWidth()) {
-                SmallTitle("时段分析")
-                HourlyDistributionCard(validSessions = validSessions)
-            }
-        }
-
-        // ⑤ 待办 / 待办集深度排行（点击下钻历史心得，V2-M3）
-        item(key = "ranking") {
-            Column(Modifier.fillMaxWidth()) {
-                SmallTitle("专注排行")
-                DeepRankingCard(
-                    allSessions = focusSessions,
-                    todos = todos,
-                    collections = collections,
-                    onSelectDrillDown = onOpenRankingDrillDown,
-                )
-            }
-        }
-
-        // ⑥ 专注分布环图
-        item(key = "donut") {
-            Column(Modifier.fillMaxWidth()) {
-                SmallTitle("时间分布")
-                Card(
+            item(key = "wide_row_2") {
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    insideMargin = PaddingValues(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalAlignment = Alignment.Top,
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf("日", "周", "月", "全").forEachIndexed { idx, label ->
-                                GlazeChoiceChip(
-                                    label = label,
-                                    selected = donutRange == idx,
-                                    onClick = { donutRange = idx },
-                                )
-                            }
-                        }
-                        GlazeChoiceChip(
-                            label = if (groupByCollection) "按待办集" else "按待办",
-                            selected = true,
-                            onClick = { groupByCollection = !groupByCollection },
-                        )
-                    }
-                    Spacer(Modifier.height(14.dp))
-                    FocusDonutChart(slices = donutSlices, totalSeconds = donutTotalSeconds)
+                    androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { heatmapCard() }
+                    androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { hourlyCard() }
                 }
             }
-        }
-
-        // ⑦ 专注趋势图
-        item(key = "trend") {
-            Column(Modifier.fillMaxWidth()) {
-                SmallTitle("专注趋势")
-                Card(
+            item(key = "wide_row_3") {
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    insideMargin = PaddingValues(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalAlignment = Alignment.Top,
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            GlazeChoiceChip(
-                                label = "7天",
-                                selected = trendRangeDays == 7,
-                                onClick = { onChangeTrendRange(7) },
-                            )
-                            GlazeChoiceChip(
-                                label = "30天",
-                                selected = trendRangeDays == 30,
-                                onClick = { onChangeTrendRange(30) },
-                            )
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            GlazeChoiceChip(
-                                label = if (settings.statsTrendCurved) "曲线" else "折线",
-                                selected = settings.statsTrendCurved,
-                                onClick = { onToggleTrendCurved(!settings.statsTrendCurved) },
-                            )
-                            GlazeChoiceChip(
-                                label = if (settings.statsUnitHours) "小时" else "分钟",
-                                selected = settings.statsUnitHours,
-                                onClick = { onToggleStatsUnitHours(!settings.statsUnitHours) },
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    FocusTrendChart(
-                        points = trendPoints,
-                        curved = settings.statsTrendCurved,
-                        useHours = settings.statsUnitHours,
-                    )
+                    androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { rankingCard() }
+                    androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { donutCard() }
                 }
             }
-        }
-
-        // ⑧ 打断原因分布
-        item(key = "abandon") {
-            Column(Modifier.fillMaxWidth()) {
-                SmallTitle("打断原因分布")
-                Card(
+            item(key = "wide_row_4") {
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    insideMargin = PaddingValues(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalAlignment = Alignment.Top,
                 ) {
-                    AbandonReasonChart(reasons = abandonReasons)
+                    androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { trendCard() }
+                    androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { abandonCard() }
                 }
             }
-        }
-
-        // ⑥ 作息趋势分布（起床 / 睡眠 + 快捷补录）
-        item(key = "sleep_wake") {
-            Column(Modifier.fillMaxWidth()) {
-                SmallTitle("近 14 天作息趋势")
-                Card(
+            item(key = "wide_row_5") {
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    insideMargin = PaddingValues(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalAlignment = Alignment.Top,
                 ) {
-                    SleepWakeTrendChart(
-                        title = "起床时间",
-                        points = wakePoints,
-                        thresholdMinutes = settings.wakeUpThresholdMinutes,
-                        accentColor = semantics.positive,
-                        minMinute = 5 * 60,
-                        maxMinute = 11 * 60,
-                    )
-                    Spacer(Modifier.height(14.dp))
-                    SleepWakeTrendChart(
-                        title = "睡眠时间",
-                        points = sleepPoints,
-                        thresholdMinutes = settings.sleepThresholdMinutes,
-                        accentColor = semantics.sleepAccent,
-                        minMinute = 21 * 60,
-                        maxMinute = 27 * 60,
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        FlatTextButton(
-                            text = "补录起床",
-                            onClick = { onOpenClockOnBackfill(ClockOnType.WAKE_UP) },
-                            modifier = Modifier.weight(1f),
-                        )
-                        FlatTextButton(
-                            text = "补录睡眠",
-                            onClick = { onOpenClockOnBackfill(ClockOnType.SLEEP) },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
+                    androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { sleepWakeCard() }
+                    androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { weekBarCard() }
                 }
             }
-        }
-
-        // ⑦ 本周 7 天柱状图 + 一键跳转「周纵览」
-        item(key = "week_bar") {
-            WeekMiniBarCard(
-                labels = weekLabels,
-                daySeconds = weekDaySeconds,
-                todayIndex = todayIndexInWeek,
-                onJumpWeekOverview = onJumpWeekOverview,
-            )
+        } else {
+            item(key = "overview") { overviewCard() }
+            item(key = "compare") { compareCard() }
+            item(key = "heatmap") { heatmapCard() }
+            item(key = "hourly") { hourlyCard() }
+            item(key = "ranking") { rankingCard() }
+            item(key = "donut") { donutCard() }
+            item(key = "trend") { trendCard() }
+            item(key = "abandon") { abandonCard() }
+            item(key = "sleep_wake") { sleepWakeCard() }
+            item(key = "week_bar") { weekBarCard() }
         }
     }
 }

@@ -62,6 +62,7 @@ import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.snuff.glaze.audio.GlazeAudioManager
 import com.snuff.glaze.data.prefs.GlazePreferences
 import com.snuff.glaze.data.prefs.GlazeSettings
+import com.snuff.glaze.ui.components.LocalEmbeddedInSplitPane
 import com.snuff.glaze.ui.components.rememberGlazeSampleBackdrop
 import com.snuff.glaze.ui.components.rememberScrollSettleTick
 import kotlinx.coroutines.CoroutineScope
@@ -302,7 +303,7 @@ fun AudioSettingsScreen(
                 largeTitle = "白噪音与提示音",
                 titleStartAligned = isTabletWidth(),
                 scrollBehavior = scrollBehavior,
-                startAction = { backdropAlpha, shadowAlpha ->
+                startAction = if (LocalEmbeddedInSplitPane.current) null else { backdropAlpha, shadowAlpha ->
                     IconButton(
                         onClick = {
                             audioManager.stopRing()

@@ -28,18 +28,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import com.haooz.nexioui.button.FlatIconButton
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
@@ -120,6 +115,7 @@ fun TimelineMainTab(
     onEditSession: (FocusSession) -> Unit,
     onEditClockOn: (ClockOnRecord) -> Unit,
     onBackfillClockOn: (ClockOnType) -> Unit,
+    isWide: Boolean = false,
     listState: LazyListState = rememberLazyListState(),
     weekListState: LazyListState = rememberLazyListState(),
     scrollBehavior: SharedScrollBehavior = rememberSharedScrollBehavior(),
@@ -180,6 +176,231 @@ fun TimelineMainTab(
     val wakeRecord = dayClockOns.firstOrNull { it.type == ClockOnType.WAKE_UP }
     val sleepRecord = dayClockOns.firstOrNull { it.type == ClockOnType.SLEEP }
 
+    val calendarCard: @Composable () -> Unit = {
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .animateContentSize(),
+            insideMargin = PaddingValues(16.dp),
+        ) {
+            GlazeCalendarHeader(
+                title = displayMonth.format(MONTH_TITLE_FMT),
+                onPrev = {
+                    if (monthExpanded) {
+                        displayMonth = displayMonth.minusMonths(1)
+                    } else {
+                        onSelectDate(selectedDate.minusWeeks(1))
+                    }
+                },
+                onNext = {
+                    if (monthExpanded) {
+                        displayMonth = displayMonth.plusMonths(1)
+                    } else {
+                        onSelectDate(selectedDate.plusWeeks(1))
+                    }
+                },
+                trailing = {
+                    GlazeChoiceChip(
+                        label = if (monthExpanded) "本周" else "全月",
+                        selected = monthExpanded,
+                        onClick = { monthExpanded = !monthExpanded },
+                    )
+                },
+            )
+
+            Spacer(Modifier.height(10.dp))
+            GlazeCalendarWeekRow()
+            Spacer(Modifier.height(4.dp))
+
+            if (monthExpanded) {
+                val firstDay = displayMonth.atDay(1)
+                val leadingEmpty = firstDay.dayOfWeek.value - 1
+                val daysInMonth = displayMonth.lengthOfMonth()
+                val rows = (leadingEmpty + daysInMonth + 6) / 7
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    for (r in 0 until rows) {
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            for (c in 0..6) {
+                                val index = r * 7 + c - leadingEmpty + 1
+                                if (index in 1..daysInMonth) {
+                                    val date = displayMonth.atDay(index)
+                                    GlazeCalendarDayCell(
+                                        dayNumber = date.dayOfMonth,
+                                        isSelected = date == selectedDate,
+                                        isToday = date == today,
+                                        hasIndicator = date in datesWithRecords,
+                                        onClick = { onSelectDate(date) },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                } else {
+                                    Spacer(Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                val weekStart = selectedDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    for (d in 0..6) {
+                        val date = weekStart.plusDays(d.toLong())
+                        GlazeCalendarDayCell(
+                            dayNumber = date.dayOfMonth,
+                            isSelected = date == selectedDate,
+                            isToday = date == today,
+                            hasIndicator = date in datesWithRecords,
+                            onClick = {
+                                onSelectDate(date)
+                                displayMonth = YearMonth.from(date)
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    val summaryCard: @Composable () -> Unit = {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            insideMargin = PaddingValues(16.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                NexioText(
+                    text = selectedDate.format(SELECTED_DATE_FMT),
+                    style = NexioTheme.textStyles.headline2,
+                    color = scheme.onSurface,
+                )
+                if (selectedDate == today) {
+                    GlazeTag(text = "今天")
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                SummaryMetric(
+                    label = "有效专注",
+                    value = formatDurationShort(validSeconds),
+                    modifier = Modifier.weight(1f),
+                )
+                SummaryMetric(
+                    label = "完成/中断",
+                    value = "${daySessions.size - abandonedCount} / $abandonedCount",
+                    modifier = Modifier.weight(1f),
+                )
+                SummaryMetric(
+                    label = "作息打卡",
+                    value = "${if (wakeRecord != null) "起" else "—"}/${if (sleepRecord != null) "睡" else "—"}",
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FlatTextButton(
+                    text = if (wakeRecord == null) "补录起床" else "修改起床",
+                    onClick = {
+                        if (wakeRecord != null) onEditClockOn(wakeRecord)
+                        else onBackfillClockOn(ClockOnType.WAKE_UP)
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+                FlatTextButton(
+                    text = if (sleepRecord == null) "补录睡眠" else "修改睡眠",
+                    onClick = {
+                        if (sleepRecord != null) onEditClockOn(sleepRecord)
+                        else onBackfillClockOn(ClockOnType.SLEEP)
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+                FlatTextButton(
+                    text = "补录专注",
+                    onClick = onOpenManualAdd,
+                    textColor = scheme.primary,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+
+    if (isWide) {
+        // 平板/横屏宽屏双栏：左栏月历与当日汇总，右栏独立可滚动记录流
+        Row(
+            modifier = Modifier.fillMaxSize(),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            LazyColumn(
+                modifier = Modifier
+                    .weight(0.43f)
+                    .fillMaxSize()
+                    .scrollEndHaptic(),
+                contentPadding = PaddingValues(
+                    top = topPadding,
+                    start = startPadding,
+                    end = 0.dp,
+                    bottom = bottomPadding,
+                ),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                item(key = "wide_cal") { calendarCard() }
+                item(key = "wide_summary") { summaryCard() }
+            }
+
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .weight(0.57f)
+                    .fillMaxSize()
+                    .nestedScroll(scrollBehavior.nestedScrollConnection)
+                    .scrollEdge(listState, scrollBehavior)
+                    .scrollEndHaptic(),
+                contentPadding = PaddingValues(
+                    top = topPadding,
+                    start = 0.dp,
+                    end = endPadding,
+                    bottom = bottomPadding,
+                ),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                item(key = "wide_tl_header") {
+                    SmallTitle(if (reverseOrder) "时间轴（最新在前）" else "时间轴（正序）")
+                }
+                if (timelineEntries.isEmpty()) {
+                    item(key = "wide_tl_empty") {
+                        GlazeEmptyCard(
+                            icon = NexioIcons.Recent,
+                            title = "当日暂无记录",
+                            subtitle = "完成一次专注计时，或点击左侧「补录专注」添加记录",
+                        )
+                    }
+                } else {
+                    items(timelineEntries, key = { it.key }) { entry ->
+                        when (entry) {
+                            is TimelineEntry.Session -> SessionTimelineCard(
+                                session = entry.data,
+                                onClick = { onEditSession(entry.data) },
+                            )
+                            is TimelineEntry.ClockOn -> ClockOnTimelineCard(
+                                record = entry.data,
+                                onClick = { onEditClockOn(entry.data) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
+
     LazyColumn(
         state = listState,
         modifier = Modifier
@@ -195,164 +416,8 @@ fun TimelineMainTab(
         ),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // 统一现代日历卡（可折叠周历 / 月历 + 平滑展开）
-        item {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .animateContentSize(),
-                insideMargin = PaddingValues(16.dp),
-            ) {
-                GlazeCalendarHeader(
-                    title = displayMonth.format(MONTH_TITLE_FMT),
-                    onPrev = {
-                        if (monthExpanded) {
-                            displayMonth = displayMonth.minusMonths(1)
-                        } else {
-                            onSelectDate(selectedDate.minusWeeks(1))
-                        }
-                    },
-                    onNext = {
-                        if (monthExpanded) {
-                            displayMonth = displayMonth.plusMonths(1)
-                        } else {
-                            onSelectDate(selectedDate.plusWeeks(1))
-                        }
-                    },
-                    trailing = {
-                        GlazeChoiceChip(
-                            label = if (monthExpanded) "本周" else "全月",
-                            selected = monthExpanded,
-                            onClick = { monthExpanded = !monthExpanded },
-                        )
-                    },
-                )
-
-                Spacer(Modifier.height(10.dp))
-                GlazeCalendarWeekRow()
-                Spacer(Modifier.height(4.dp))
-
-                if (monthExpanded) {
-                    val firstDay = displayMonth.atDay(1)
-                    val leadingEmpty = firstDay.dayOfWeek.value - 1
-                    val daysInMonth = displayMonth.lengthOfMonth()
-                    val rows = (leadingEmpty + daysInMonth + 6) / 7
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        for (r in 0 until rows) {
-                            Row(modifier = Modifier.fillMaxWidth()) {
-                                for (c in 0..6) {
-                                    val index = r * 7 + c - leadingEmpty + 1
-                                    if (index in 1..daysInMonth) {
-                                        val date = displayMonth.atDay(index)
-                                        GlazeCalendarDayCell(
-                                            dayNumber = date.dayOfMonth,
-                                            isSelected = date == selectedDate,
-                                            isToday = date == today,
-                                            hasIndicator = date in datesWithRecords,
-                                            onClick = { onSelectDate(date) },
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                    } else {
-                                        Spacer(Modifier.weight(1f))
-                                    }
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    val weekStart = selectedDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-                    Row(modifier = Modifier.fillMaxWidth()) {
-                        for (d in 0..6) {
-                            val date = weekStart.plusDays(d.toLong())
-                            GlazeCalendarDayCell(
-                                dayNumber = date.dayOfMonth,
-                                isSelected = date == selectedDate,
-                                isToday = date == today,
-                                hasIndicator = date in datesWithRecords,
-                                onClick = {
-                                    onSelectDate(date)
-                                    displayMonth = YearMonth.from(date)
-                                },
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // 当日摘要卡（嵌套子块使用语义 nestedSurface，对比清晰）
-        item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                insideMargin = PaddingValues(16.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    NexioText(
-                        text = selectedDate.format(SELECTED_DATE_FMT),
-                        style = NexioTheme.textStyles.headline2,
-                        color = scheme.onSurface,
-                    )
-                    if (selectedDate == today) {
-                        GlazeTag(text = "今天")
-                    }
-                }
-                Spacer(Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    SummaryMetric(
-                        label = "有效专注",
-                        value = formatDurationShort(validSeconds),
-                        modifier = Modifier.weight(1f),
-                    )
-                    SummaryMetric(
-                        label = "完成/中断",
-                        value = "${daySessions.size - abandonedCount} / $abandonedCount",
-                        modifier = Modifier.weight(1f),
-                    )
-                    SummaryMetric(
-                        label = "作息打卡",
-                        value = "${if (wakeRecord != null) "起" else "—"}/${if (sleepRecord != null) "睡" else "—"}",
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                Spacer(Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    // 统一复用库官方 FlatTextButton（对齐统计页补录按钮写法）
-                    FlatTextButton(
-                        text = if (wakeRecord == null) "补录起床" else "修改起床",
-                        onClick = {
-                            if (wakeRecord != null) onEditClockOn(wakeRecord)
-                            else onBackfillClockOn(ClockOnType.WAKE_UP)
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
-                    FlatTextButton(
-                        text = if (sleepRecord == null) "补录睡眠" else "修改睡眠",
-                        onClick = {
-                            if (sleepRecord != null) onEditClockOn(sleepRecord)
-                            else onBackfillClockOn(ClockOnType.SLEEP)
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
-                    FlatTextButton(
-                        text = "补录专注",
-                        onClick = onOpenManualAdd,
-                        textColor = scheme.primary,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-        }
+        item { calendarCard() }
+        item { summaryCard() }
 
         // 混排时间轴
         item {

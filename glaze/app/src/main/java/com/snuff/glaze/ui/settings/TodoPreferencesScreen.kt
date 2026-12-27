@@ -35,6 +35,7 @@ import com.haooz.nexioui.topappbar.topBarContentTopPadding
 import com.haooz.nexioui.window.isTabletWidth
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.snuff.glaze.data.prefs.GlazeSettings
+import com.snuff.glaze.ui.components.LocalEmbeddedInSplitPane
 import com.snuff.glaze.ui.components.rememberGlazeSampleBackdrop
 import com.snuff.glaze.ui.components.rememberScrollSettleTick
 
@@ -166,7 +167,7 @@ fun TodoPreferencesScreen(
                 largeTitle = "待办列表偏好",
                 titleStartAligned = isTabletWidth(),
                 scrollBehavior = scrollBehavior,
-                startAction = { backdropAlpha, shadowAlpha ->
+                startAction = if (LocalEmbeddedInSplitPane.current) null else { backdropAlpha, shadowAlpha ->
                     IconButton(
                         onClick = onBack,
                         backdrop = pageBackdrop,

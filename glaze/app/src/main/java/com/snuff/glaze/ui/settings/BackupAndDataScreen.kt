@@ -75,6 +75,7 @@ import com.snuff.glaze.sync.CloudSyncManager
 import com.snuff.glaze.sync.CloudSyncUiState
 import com.snuff.glaze.ui.components.GlazeTag
 import com.snuff.glaze.ui.components.LocalGlazeSnackbar
+import com.snuff.glaze.ui.components.LocalEmbeddedInSplitPane
 import com.snuff.glaze.ui.components.rememberGlazeSampleBackdrop
 import com.snuff.glaze.ui.components.rememberScrollSettleTick
 import com.snuff.glaze.ui.theme.glazeSemanticColors
@@ -489,7 +490,7 @@ fun BackupAndDataScreen(
                 largeTitle = "数据备份与导出",
                 titleStartAligned = isTabletWidth(),
                 scrollBehavior = scrollBehavior,
-                startAction = { backdropAlpha, shadowAlpha ->
+                startAction = if (LocalEmbeddedInSplitPane.current) null else { backdropAlpha, shadowAlpha ->
                     IconButton(
                         onClick = onBack,
                         backdrop = pageBackdrop,

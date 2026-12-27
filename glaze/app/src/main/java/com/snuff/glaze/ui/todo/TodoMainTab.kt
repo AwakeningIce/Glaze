@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,22 +29,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import com.haooz.nexioui.basiccomponent.BasicComponent
 import com.haooz.nexioui.button.FlatIconButton
 import com.haooz.nexioui.card.Card
+import com.haooz.nexioui.card.CardDefaults
 import com.haooz.nexioui.card.PressFeedbackType
 import com.haooz.nexioui.cardexpand.CardExpand
 import com.haooz.nexioui.cardexpand.cardContentSize
@@ -92,7 +87,6 @@ import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
 import androidx.compose.ui.state.ToggleableState
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 
 @Composable
 fun TodoMainTabContent(
@@ -125,66 +119,104 @@ fun TodoMainTabContent(
     onToggleCountdownShowOnTimer: (String) -> Unit,
     onToggleCountdownDone: (String) -> Unit,
     onDeleteCountdown: (String) -> Unit,
+    isWide: Boolean = false,
+    selectedTodoId: String? = null,
+    rightDetailPane: (@Composable () -> Unit)? = null,
     todoListState: LazyListState = rememberLazyListState(),
     collectionListState: LazyListState = rememberLazyListState(),
     countdownListState: LazyListState = rememberLazyListState(),
     scrollBehavior: SharedScrollBehavior = rememberSharedScrollBehavior(),
     dataLoaded: Boolean = true,
 ) {
-    when (segmentIndex) {
-        0 -> TodoListSection(
-            todos = todos,
-            collections = collections,
-            checkIns = checkIns,
-            settings = settings,
-            topPadding = topPadding,
-            bottomPadding = bottomPadding,
-            startPadding = startPadding,
-            endPadding = horizontalPadding,
-            searchQuery = searchQuery,
-            onOpenDetail = onOpenDetail,
-            onToggleComplete = onToggleComplete,
-            onToggleHabitToday = onToggleHabitToday,
-            onTogglePin = onTogglePin,
-            onRequestMerge = onRequestMerge,
-            onOpenSort = onOpenSort,
-            onStartTimerHint = onStartTimerHint,
-            listState = todoListState,
-            scrollBehavior = scrollBehavior,
-            dataLoaded = dataLoaded,
-        )
-        1 -> CollectionListSection(
-            collections = collections,
-            todos = todos,
-            settings = settings,
-            topPadding = topPadding,
-            bottomPadding = bottomPadding,
-            startPadding = startPadding,
-            endPadding = horizontalPadding,
-            onOpenDetail = onOpenDetail,
-            onStartCollectionFocus = onStartCollectionFocus,
-            onAddTodoInCollection = onAddTodoInCollection,
-            onToggleExpand = onToggleCollectionExpand,
-            onEditCollection = onEditCollection,
-            onDeleteCollection = onDeleteCollection,
-            listState = collectionListState,
-            scrollBehavior = scrollBehavior,
-            dataLoaded = dataLoaded,
-        )
-        else -> FutureCountdownSection(
-            countdowns = countdowns,
-            topPadding = topPadding,
-            bottomPadding = bottomPadding,
-            startPadding = startPadding,
-            endPadding = horizontalPadding,
-            onEdit = onEditCountdown,
-            onToggleShowOnTimer = onToggleCountdownShowOnTimer,
-            onToggleDone = onToggleCountdownDone,
-            onDelete = onDeleteCountdown,
-            listState = countdownListState,
-            scrollBehavior = scrollBehavior,
-            dataLoaded = dataLoaded,
-        )
+    val splitMode = isWide && rightDetailPane != null && segmentIndex != 2
+    val navRailInset = (startPadding - 16.dp).coerceAtLeast(0.dp)
+    val paneStartPadding = if (splitMode) 16.dp else startPadding
+    val paneEndPadding = if (splitMode) 10.dp else horizontalPadding
+
+    val leftListContent: @Composable (Modifier) -> Unit = { listModifier ->
+        when (segmentIndex) {
+            0 -> TodoListSection(
+                todos = todos,
+                collections = collections,
+                checkIns = checkIns,
+                settings = settings,
+                topPadding = topPadding,
+                bottomPadding = bottomPadding,
+                startPadding = paneStartPadding,
+                endPadding = paneEndPadding,
+                searchQuery = searchQuery,
+                selectedTodoId = if (splitMode) selectedTodoId else null,
+                onOpenDetail = onOpenDetail,
+                onToggleComplete = onToggleComplete,
+                onToggleHabitToday = onToggleHabitToday,
+                onTogglePin = onTogglePin,
+                onRequestMerge = onRequestMerge,
+                onOpenSort = onOpenSort,
+                onStartTimerHint = onStartTimerHint,
+                listState = todoListState,
+                scrollBehavior = scrollBehavior,
+                dataLoaded = dataLoaded,
+                modifier = listModifier,
+            )
+            1 -> CollectionListSection(
+                collections = collections,
+                todos = todos,
+                settings = settings,
+                topPadding = topPadding,
+                bottomPadding = bottomPadding,
+                startPadding = paneStartPadding,
+                endPadding = paneEndPadding,
+                selectedTodoId = if (splitMode) selectedTodoId else null,
+                onOpenDetail = onOpenDetail,
+                onStartCollectionFocus = onStartCollectionFocus,
+                onAddTodoInCollection = onAddTodoInCollection,
+                onToggleExpand = onToggleCollectionExpand,
+                onEditCollection = onEditCollection,
+                onDeleteCollection = onDeleteCollection,
+                listState = collectionListState,
+                scrollBehavior = scrollBehavior,
+                dataLoaded = dataLoaded,
+                modifier = listModifier,
+            )
+            else -> FutureCountdownSection(
+                countdowns = countdowns,
+                topPadding = topPadding,
+                bottomPadding = bottomPadding,
+                startPadding = startPadding,
+                endPadding = horizontalPadding,
+                isWide = isWide,
+                onEdit = onEditCountdown,
+                onToggleShowOnTimer = onToggleCountdownShowOnTimer,
+                onToggleDone = onToggleCountdownDone,
+                onDelete = onDeleteCountdown,
+                listState = countdownListState,
+                scrollBehavior = scrollBehavior,
+                dataLoaded = dataLoaded,
+            )
+        }
+    }
+
+    if (splitMode) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(start = navRailInset),
+        ) {
+            leftListContent(
+                Modifier
+                    .weight(0.45f)
+                    .fillMaxHeight(),
+            )
+            Box(
+                modifier = Modifier
+                    .weight(0.55f)
+                    .fillMaxHeight(),
+            ) {
+                rightDetailPane()
+            }
+        }
+    } else {
+        leftListContent(Modifier.fillMaxSize())
     }
 }
 
@@ -199,6 +231,7 @@ private fun TodoListSection(
     startPadding: Dp,
     endPadding: Dp,
     searchQuery: String,
+    selectedTodoId: String? = null,
     onOpenDetail: (TodoItem) -> Unit,
     onToggleComplete: (String) -> Unit,
     onToggleHabitToday: (String) -> Unit,
@@ -209,6 +242,7 @@ private fun TodoListSection(
     listState: LazyListState,
     scrollBehavior: SharedScrollBehavior,
     dataLoaded: Boolean = true,
+    modifier: Modifier = Modifier.fillMaxSize(),
 ) {
     val scheme = NexioTheme.colorScheme
     val today = LocalDate.now()
@@ -242,8 +276,7 @@ private fun TodoListSection(
 
     LazyColumn(
         state = listState,
-        modifier = Modifier
-            .fillMaxSize()
+        modifier = modifier
             .nestedScroll(scrollBehavior.nestedScrollConnection)
             .scrollEdge(listState, scrollBehavior)
             .scrollEndHaptic(),
@@ -323,6 +356,7 @@ private fun TodoListSection(
                     hideStrikethrough = settings.hideStrikethrough,
                     habitCheckedToday = checkedToday,
                     habitPeriodProgress = periodProgress,
+                    selected = selectedTodoId == item.id,
                     onClick = { onOpenDetail(item) },
                     onPrimaryAction = {
                         when {
@@ -348,6 +382,7 @@ private fun TodoItemCard(
     hideStrikethrough: Boolean,
     habitCheckedToday: Boolean,
     habitPeriodProgress: Double,
+    selected: Boolean = false,
     onClick: () -> Unit,
     onPrimaryAction: () -> Unit,
     onTogglePin: () -> Unit,
@@ -360,6 +395,11 @@ private fun TodoItemCard(
         onClick = onClick,
         pressFeedbackType = PressFeedbackType.Sink,
         insideMargin = PaddingValues(16.dp),
+        colors = if (selected) {
+            CardDefaults.defaultColors(color = scheme.tertiaryContainer)
+        } else {
+            CardDefaults.defaultColors()
+        },
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
@@ -500,6 +540,7 @@ private fun CollectionListSection(
     bottomPadding: Dp,
     startPadding: Dp,
     endPadding: Dp,
+    selectedTodoId: String? = null,
     onOpenDetail: (TodoItem) -> Unit,
     onStartCollectionFocus: (TodoCollection, List<TodoItem>) -> Unit,
     onAddTodoInCollection: (String) -> Unit,
@@ -509,6 +550,7 @@ private fun CollectionListSection(
     listState: LazyListState,
     scrollBehavior: SharedScrollBehavior,
     dataLoaded: Boolean = true,
+    modifier: Modifier = Modifier.fillMaxSize(),
 ) {
     val scheme = NexioTheme.colorScheme
     val semantics = glazeSemanticColors()
@@ -516,8 +558,7 @@ private fun CollectionListSection(
 
     LazyColumn(
         state = listState,
-        modifier = Modifier
-            .fillMaxSize()
+        modifier = modifier
             .nestedScroll(scrollBehavior.nestedScrollConnection)
             .scrollEdge(listState, scrollBehavior)
             .scrollEndHaptic(),
@@ -658,21 +699,34 @@ private fun CollectionListSection(
                                     modifier = Modifier.padding(vertical = 8.dp),
                                 )
                             } else {
-                                children.forEachIndexed { idx, child ->
-                                    BasicComponent(
-                                        title = child.title,
-                                        insideMargin = PaddingValues(horizontal = 4.dp, vertical = 10.dp),
-                                        onClick = { onOpenDetail(child) },
-                                        endActions = {
-                                            NexioText(
-                                                text = if (child.timerMode == TimerMode.COUNTDOWN) {
-                                                    "${child.durationMinutes}m"
-                                                } else child.timerMode.label,
-                                                style = NexioTheme.textStyles.footnote2,
-                                                color = scheme.onSurfaceVariantActions,
-                                            )
-                                        },
-                                    )
+                                children.forEach { child ->
+                                    val childSelected = selectedTodoId == child.id
+                                    val childModifier = if (childSelected) {
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .continuousBackground(scheme.tertiaryContainer, 10.dp)
+                                    } else {
+                                        Modifier.fillMaxWidth()
+                                    }
+                                    Box(modifier = childModifier) {
+                                        BasicComponent(
+                                            title = child.title,
+                                            insideMargin = PaddingValues(
+                                                horizontal = if (childSelected) 8.dp else 4.dp,
+                                                vertical = 10.dp,
+                                            ),
+                                            onClick = { onOpenDetail(child) },
+                                            endActions = {
+                                                NexioText(
+                                                    text = if (child.timerMode == TimerMode.COUNTDOWN) {
+                                                        "${child.durationMinutes}m"
+                                                    } else child.timerMode.label,
+                                                    style = NexioTheme.textStyles.footnote2,
+                                                    color = if (childSelected) scheme.primary else scheme.onSurfaceVariantActions,
+                                                )
+                                            },
+                                        )
+                                    }
                                 }
                             }
                             Row(
@@ -706,6 +760,7 @@ private fun FutureCountdownSection(
     bottomPadding: Dp,
     startPadding: Dp,
     endPadding: Dp,
+    isWide: Boolean = false,
     onEdit: (FutureCountdown) -> Unit,
     onToggleShowOnTimer: (String) -> Unit,
     onToggleDone: (String) -> Unit,
@@ -714,8 +769,6 @@ private fun FutureCountdownSection(
     scrollBehavior: SharedScrollBehavior,
     dataLoaded: Boolean = true,
 ) {
-    val scheme = NexioTheme.colorScheme
-    val semantics = glazeSemanticColors()
     val today = LocalDate.now()
 
     LazyColumn(
@@ -745,100 +798,149 @@ private fun FutureCountdownSection(
             }
         } else {
             item { SmallTitle("重要日子") }
-            items(countdowns, key = { it.id }) { item ->
-                val target = runCatching { LocalDate.parse(item.targetDate) }.getOrNull()
-                val diff = if (target != null) ChronoUnit.DAYS.between(today, target) else 0L
-                val statusText = when {
-                    item.completed -> "已完成"
-                    diff > 0 -> "还剩 $diff 天"
-                    diff == 0L -> "就是今天"
-                    else -> "已过去 ${-diff} 天"
+            if (isWide) {
+                items(
+                    items = countdowns.chunked(2),
+                    key = { row -> row.joinToString("_") { it.id } },
+                ) { pair ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        pair.forEach { item ->
+                            Box(modifier = Modifier.weight(1f)) {
+                                CountdownCardItem(
+                                    item = item,
+                                    today = today,
+                                    onEdit = onEdit,
+                                    onToggleShowOnTimer = onToggleShowOnTimer,
+                                    onToggleDone = onToggleDone,
+                                    onDelete = onDelete,
+                                )
+                            }
+                        }
+                        if (pair.size == 1) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
                 }
+            } else {
+                items(countdowns, key = { it.id }) { item ->
+                    CountdownCardItem(
+                        item = item,
+                        today = today,
+                        onEdit = onEdit,
+                        onToggleShowOnTimer = onToggleShowOnTimer,
+                        onToggleDone = onToggleDone,
+                        onDelete = onDelete,
+                    )
+                }
+            }
+        }
+    }
+}
 
-                Card(
-                    onClick = { onEdit(item) },
-                    pressFeedbackType = PressFeedbackType.Sink,
-                    insideMargin = PaddingValues(16.dp),
-                    modifier = Modifier.fillMaxWidth(),
+@Composable
+private fun CountdownCardItem(
+    item: FutureCountdown,
+    today: LocalDate,
+    onEdit: (FutureCountdown) -> Unit,
+    onToggleShowOnTimer: (String) -> Unit,
+    onToggleDone: (String) -> Unit,
+    onDelete: (String) -> Unit,
+) {
+    val scheme = NexioTheme.colorScheme
+    val semantics = glazeSemanticColors()
+    val target = runCatching { LocalDate.parse(item.targetDate) }.getOrNull()
+    val diff = if (target != null) ChronoUnit.DAYS.between(today, target) else 0L
+    val statusText = when {
+        item.completed -> "已完成"
+        diff > 0 -> "还剩 $diff 天"
+        diff == 0L -> "就是今天"
+        else -> "已过去 ${-diff} 天"
+    }
+
+    Card(
+        onClick = { onEdit(item) },
+        pressFeedbackType = PressFeedbackType.Sink,
+        insideMargin = PaddingValues(16.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                NexioText(
+                    text = item.title,
+                    style = NexioTheme.textStyles.headline2,
+                    color = if (item.completed) scheme.onSurfaceVariant else scheme.onSurface,
+                    maxLines = 1,
+                )
+                Spacer(Modifier.height(4.dp))
+                NexioText(
+                    text = item.targetDate + if (item.description.isNotBlank()) " · ${item.description}" else "",
+                    style = NexioTheme.textStyles.footnote2,
+                    color = scheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+            GlazeTag(
+                text = statusText,
+                containerColor = if (diff in 0..7 && !item.completed) {
+                    scheme.primary
+                } else scheme.tertiaryContainer,
+                contentColor = if (diff in 0..7 && !item.completed) {
+                    scheme.onPrimary
+                } else scheme.onTertiaryContainer,
+            )
+        }
+
+        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(8.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                NexioText(
+                    text = "显示于计时页",
+                    style = NexioTheme.textStyles.footnote1,
+                    color = scheme.onSurfaceVariant,
+                )
+                Switch(
+                    checked = item.showOnTimer,
+                    onCheckedChange = { onToggleShowOnTimer(item.id) },
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlatIconButton(
+                    onClick = { onToggleDone(item.id) },
+                    backgroundColor = semantics.nestedSurface,
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            NexioText(
-                                text = item.title,
-                                style = NexioTheme.textStyles.headline2,
-                                color = if (item.completed) scheme.onSurfaceVariant else scheme.onSurface,
-                                maxLines = 1,
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            NexioText(
-                                text = item.targetDate + if (item.description.isNotBlank()) " · ${item.description}" else "",
-                                style = NexioTheme.textStyles.footnote2,
-                                color = scheme.onSurfaceVariant,
-                                maxLines = 1,
-                            )
-                        }
-                        GlazeTag(
-                            text = statusText,
-                            containerColor = if (diff in 0..7 && !item.completed) {
-                                scheme.primary
-                            } else scheme.tertiaryContainer,
-                            contentColor = if (diff in 0..7 && !item.completed) {
-                                scheme.onPrimary
-                            } else scheme.onTertiaryContainer,
-                        )
-                    }
-
-                    Spacer(Modifier.height(10.dp))
-                    Spacer(Modifier.height(8.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            NexioText(
-                                text = "显示于计时页",
-                                style = NexioTheme.textStyles.footnote1,
-                                color = scheme.onSurfaceVariant,
-                            )
-                            Switch(
-                                checked = item.showOnTimer,
-                                onCheckedChange = { onToggleShowOnTimer(item.id) },
-                            )
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            FlatIconButton(
-                                onClick = { onToggleDone(item.id) },
-                                backgroundColor = semantics.nestedSurface,
-                            ) {
-                                Icon(
-                                    imageVector = NexioIcons.Basic.Check,
-                                    contentDescription = if (item.completed) "重新激活" else "标记完成",
-                                    tint = if (item.completed) scheme.primary else scheme.onSurfaceSecondary,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            }
-                            FlatIconButton(
-                                onClick = { onDelete(item.id) },
-                                backgroundColor = semantics.nestedSurface,
-                            ) {
-                                Icon(
-                                    imageVector = NexioIcons.Delete,
-                                    contentDescription = "删除",
-                                    tint = scheme.error,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            }
-                        }
-                    }
+                    Icon(
+                        imageVector = NexioIcons.Basic.Check,
+                        contentDescription = if (item.completed) "重新激活" else "标记完成",
+                        tint = if (item.completed) scheme.primary else scheme.onSurfaceSecondary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+                FlatIconButton(
+                    onClick = { onDelete(item.id) },
+                    backgroundColor = semantics.nestedSurface,
+                ) {
+                    Icon(
+                        imageVector = NexioIcons.Delete,
+                        contentDescription = "删除",
+                        tint = scheme.error,
+                        modifier = Modifier.size(16.dp),
+                    )
                 }
             }
         }

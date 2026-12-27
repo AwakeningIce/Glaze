@@ -11,11 +11,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -74,6 +76,7 @@ data class MeSettingEntry(
     @DrawableRes val iconRes: Int,
     val trailingText: String? = null,
     val group: Int = 0, // 0=核心体验, 1=待办与日程, 2=数据与关于
+    val routeKey: String? = null,
     val onClick: () -> Unit,
 )
 
@@ -126,16 +129,18 @@ fun rememberMeSettingEntries(
                 keywords = "账号 云同步 同步 github webdav 登录 注册 头像 昵称 口令",
                 iconRes = R.drawable.ic_me_backup,
                 group = -1,
+                routeKey = "cloud_sync",
                 onClick = onOpenCloudSync,
             ),
             // 分组 0：核心体验（直接选用参考图片中的对应类别图标）
             MeSettingEntry(
                 title = "外观与玻璃材质",
                 summary = "四档材质、深浅色与主题配色",
-                keywords = "外观 材质 玻璃 柔光 液态 磨砂 纯色 深色 浅色 主题 颜色 背景",
+                keywords = "外观 材质 玻璃 柔光 液态 磨砂 纯色 深色 浅色 主题 颜色 背景 平板 宽屏 侧栏 图标轨 收起 展开",
                 iconRes = R.drawable.ic_me_appearance,
                 trailingText = settings.materialLevel.label,
                 group = 0,
+                routeKey = "appearance",
                 onClick = onOpenAppearance,
             ),
             MeSettingEntry(
@@ -145,6 +150,7 @@ fun rememberMeSettingEntries(
                 iconRes = R.drawable.ic_me_widgets,
                 trailingText = "3 款",
                 group = 0,
+                routeKey = "widgets",
                 onClick = onOpenWidgets,
             ),
             MeSettingEntry(
@@ -154,6 +160,7 @@ fun rememberMeSettingEntries(
                 iconRes = R.drawable.ic_me_timer,
                 trailingText = settings.clockStyle.label,
                 group = 0,
+                routeKey = "timer_settings",
                 onClick = onOpenTimerSettings,
             ),
             MeSettingEntry(
@@ -162,6 +169,7 @@ fun rememberMeSettingEntries(
                 keywords = "白噪音 音频 声音 提示音 铃声 音量 震动 导入 音乐",
                 iconRes = R.drawable.ic_me_audio,
                 group = 0,
+                routeKey = "audio_settings",
                 onClick = onOpenAudioSettings,
             ),
             // 分组 1：待办与日程
@@ -171,6 +179,7 @@ fun rememberMeSettingEntries(
                 keywords = "待办 列表 偏好 排序 固定排序 划横线 次日不显示 待办集 展开",
                 iconRes = R.drawable.ic_me_todo,
                 group = 1,
+                routeKey = "todo_preferences",
                 onClick = onOpenTodoPreferences,
             ),
             MeSettingEntry(
@@ -180,6 +189,7 @@ fun rememberMeSettingEntries(
                 iconRes = R.drawable.ic_me_motto,
                 trailingText = "$mottoCount 条",
                 group = 1,
+                routeKey = "mottos",
                 onClick = onOpenMottos,
             ),
             MeSettingEntry(
@@ -189,6 +199,7 @@ fun rememberMeSettingEntries(
                 iconRes = R.drawable.ic_me_clockon,
                 trailingText = "$wakeStr / $sleepStr",
                 group = 1,
+                routeKey = "clock_on",
                 onClick = onOpenClockOnThresholds,
             ),
             // 分组 2：数据与关于
@@ -198,6 +209,7 @@ fun rememberMeSettingEntries(
                 keywords = "数据 备份 恢复 导出 导入 json csv 同步",
                 iconRes = R.drawable.ic_me_backup,
                 group = 2,
+                routeKey = "backup_and_data",
                 onClick = onOpenBackupAndData,
             ),
             MeSettingEntry(
@@ -207,6 +219,7 @@ fun rememberMeSettingEntries(
                 iconRes = R.drawable.ic_me_about,
                 trailingText = BuildConfig.VERSION_NAME,
                 group = 2,
+                routeKey = "about",
                 onClick = onOpenAbout,
             ),
         )
@@ -229,6 +242,9 @@ fun MeMainTab(
     onOpenAbout: () -> Unit,
     syncState: CloudSyncUiState = CloudSyncUiState(),
     onOpenCloudSync: () -> Unit = {},
+    selectedRouteKey: String? = null,
+    isWide: Boolean = false,
+    rightSettingPane: (@Composable () -> Unit)? = null,
     listState: LazyListState = rememberLazyListState(),
     scrollBehavior: SharedScrollBehavior = rememberSharedScrollBehavior(),
 ) {
@@ -256,177 +272,241 @@ fun MeMainTab(
         }
     }
 
-    // 原地一体化 SearchBar：与列表同处同一背景与滚动流，展开时原生水滴按钮滑出，下方直接过渡为搜索结果，彻底消除两套页面割裂感。
-    LazyColumn(
-        state = listState,
-        modifier = Modifier
-            .fillMaxSize()
-            .nestedScroll(scrollBehavior.nestedScrollConnection)
-            .scrollEdge(listState, scrollBehavior)
-            .scrollEndHaptic(),
-        contentPadding = PaddingValues(
-            top = topPadding,
-            start = startPadding,
-            end = endPadding,
-            bottom = bottomPadding,
-        ),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item(key = "me_search_bar") {
-            SearchBar(
-                inputField = {
-                    InputField(
-                        query = searchQuery,
-                        onQueryChange = onSearchQueryChange,
-                        onSearch = {},
-                        expanded = searchExpanded,
-                        onExpandedChange = onSearchExpandedChange,
-                        label = "搜索设置项",
-                        backdrop = searchBackdrop,
-                        backdropAlpha = searchBackdropAlpha,
-                        shadowAlpha = 0.15f,
-                    )
-                },
-                expanded = searchExpanded,
-                onExpandedChange = onSearchExpandedChange,
-                actionIcon = NexioIcons.Basic.Close,
-                onActionClick = {
-                    onSearchExpandedChange(false)
-                    onSearchQueryChange("")
-                },
-                backdrop = searchBackdrop,
-                backdropAlpha = searchBackdropAlpha,
-                insideMargin = DpSize(0.dp, 6.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {}
-        }
+    val splitMode = isWide && rightSettingPane != null
+    val listStartPadding = if (splitMode) 16.dp else startPadding
+    val listEndPadding = if (splitMode) 10.dp else endPadding
+    val navRailInset = (startPadding - 16.dp).coerceAtLeast(0.dp)
 
-        if (searchExpanded) {
-            item(key = "me_search_results") {
-                AnimatedVisibility(
-                    visible = searchExpanded,
-                    enter = fadeIn(),
-                    exit = fadeOut(),
-                ) {
-                    if (searchQuery.isBlank()) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 40.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            NexioText(
-                                text = "输入设置项名称或关键词",
-                                style = NexioTheme.textStyles.body2,
-                                color = scheme.onSurfaceVariantSummary,
-                            )
+    val menuList: @Composable (Modifier) -> Unit = { listModifier ->
+        // 原地一体化 SearchBar：与列表同处同一背景与滚动流，展开时原生水滴按钮滑出，下方直接过渡为搜索结果，彻底消除两套页面割裂感。
+        LazyColumn(
+            state = listState,
+            modifier = listModifier
+                .nestedScroll(scrollBehavior.nestedScrollConnection)
+                .scrollEdge(listState, scrollBehavior)
+                .scrollEndHaptic(),
+            contentPadding = PaddingValues(
+                top = topPadding,
+                start = listStartPadding,
+                end = listEndPadding,
+                bottom = bottomPadding,
+            ),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item(key = "me_search_bar") {
+                SearchBar(
+                    inputField = {
+                        InputField(
+                            query = searchQuery,
+                            onQueryChange = onSearchQueryChange,
+                            onSearch = {},
+                            expanded = searchExpanded,
+                            onExpandedChange = onSearchExpandedChange,
+                            label = "搜索设置项",
+                            backdrop = searchBackdrop,
+                            backdropAlpha = searchBackdropAlpha,
+                            shadowAlpha = 0.15f,
+                        )
+                    },
+                    expanded = searchExpanded,
+                    onExpandedChange = onSearchExpandedChange,
+                    actionIcon = NexioIcons.Basic.Close,
+                    onActionClick = {
+                        onSearchExpandedChange(false)
+                        onSearchQueryChange("")
+                    },
+                    backdrop = searchBackdrop,
+                    backdropAlpha = searchBackdropAlpha,
+                    insideMargin = DpSize(0.dp, 6.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {}
+            }
+
+            if (searchExpanded) {
+                item(key = "me_search_results") {
+                    AnimatedVisibility(
+                        visible = searchExpanded,
+                        enter = fadeIn(),
+                        exit = fadeOut(),
+                    ) {
+                        if (searchQuery.isBlank()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 40.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                NexioText(
+                                    text = "输入设置项名称或关键词",
+                                    style = NexioTheme.textStyles.body2,
+                                    color = scheme.onSurfaceVariantSummary,
+                                )
+                            }
+                        } else if (searchHits.isEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 40.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                NexioText(
+                                    text = "未找到相关设置项",
+                                    style = NexioTheme.textStyles.body2,
+                                    color = scheme.onSurfaceVariantSummary,
+                                )
+                            }
+                        } else {
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                insideMargin = PaddingValues(vertical = 2.dp),
+                            ) {
+                                searchHits.forEach { entry ->
+                                    MeSettingCategoryRow(
+                                        entry = entry,
+                                        selected = splitMode && entry.routeKey != null && entry.routeKey == selectedRouteKey,
+                                        onClick = {
+                                            onSearchExpandedChange(false)
+                                            onSearchQueryChange("")
+                                            entry.onClick()
+                                        },
+                                    )
+                                }
+                            }
                         }
-                    } else if (searchHits.isEmpty()) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 40.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            NexioText(
-                                text = "未找到相关设置项",
-                                style = NexioTheme.textStyles.body2,
-                                color = scheme.onSurfaceVariantSummary,
-                            )
-                        }
-                    } else {
+                    }
+                }
+            } else {
+                // 第一张卡片：最顶行为 HyperOS 风格账号与云同步入口，无分割线紧接核心体验（「外观与玻璃材质」等）
+                groupedEntries.forEachIndexed { groupIdx, groupItems ->
+                    item(key = "group_$groupIdx") {
                         Card(
                             modifier = Modifier.fillMaxWidth(),
                             insideMargin = PaddingValues(vertical = 2.dp),
                         ) {
-                            searchHits.forEachIndexed { idx, entry ->
+                            if (groupIdx == 0) {
+                                val displayName = if (syncState.loggedIn) {
+                                    syncState.nickname.ifBlank { syncState.username }
+                                } else {
+                                    "登录 Glaze 账号"
+                                }
+                                val syncSummary = when {
+                                    !syncState.loggedIn -> "账号、云同步与多端数据管理"
+                                    syncState.syncing -> "正在与云端双向同步…"
+                                    syncState.lastSyncError.isNotBlank() -> "同步异常，点此查看详情"
+                                    syncState.lastSyncAt > 0L -> "${syncState.backend.label} · ${CloudSyncManager.formatSyncTime(syncState.lastSyncAt)}"
+                                    else -> "${syncState.backend.label} · 已连接"
+                                }
+                                val cloudSelected = splitMode && selectedRouteKey == "cloud_sync"
+                                val cloudModifier = if (cloudSelected) {
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                        .continuousBackground(scheme.tertiaryContainer, 12.dp)
+                                } else {
+                                    Modifier.fillMaxWidth()
+                                }
+                                Box(modifier = cloudModifier) {
+                                    ArrowPreference(
+                                        title = displayName,
+                                        summary = syncSummary,
+                                        insideMargin = PaddingValues(
+                                            horizontal = if (cloudSelected) 10.dp else 16.dp,
+                                            vertical = 14.dp,
+                                        ),
+                                        startAction = {
+                                            CloudAccountAvatar(
+                                                avatarBase64 = if (syncState.loggedIn) syncState.avatarBase64 else "",
+                                                displayName = if (syncState.loggedIn) displayName else "",
+                                                sizeDp = 48,
+                                            )
+                                        },
+                                        onClick = onOpenCloudSync,
+                                    )
+                                }
+                            }
+                            groupItems.forEach { entry ->
                                 MeSettingCategoryRow(
                                     entry = entry,
-                                    onClick = {
-                                        onSearchExpandedChange(false)
-                                        onSearchQueryChange("")
-                                        entry.onClick()
-                                    },
+                                    selected = splitMode && entry.routeKey != null && entry.routeKey == selectedRouteKey,
+                                    onClick = entry.onClick,
                                 )
                             }
                         }
                     }
                 }
             }
-        } else {
-            // 第一张卡片：最顶行为 HyperOS 风格账号与云同步入口，无分割线紧接核心体验（「外观与玻璃材质」等）
-            groupedEntries.forEachIndexed { groupIdx, groupItems ->
-                item(key = "group_$groupIdx") {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        insideMargin = PaddingValues(vertical = 2.dp),
-                    ) {
-                        if (groupIdx == 0) {
-                            val displayName = if (syncState.loggedIn) {
-                                syncState.nickname.ifBlank { syncState.username }
-                            } else {
-                                "登录 Glaze 账号"
-                            }
-                            val syncSummary = when {
-                                !syncState.loggedIn -> "账号、云同步与多端数据管理"
-                                syncState.syncing -> "正在与云端双向同步…"
-                                syncState.lastSyncError.isNotBlank() -> "同步异常，点此查看详情"
-                                syncState.lastSyncAt > 0L -> "${syncState.backend.label} · ${CloudSyncManager.formatSyncTime(syncState.lastSyncAt)}"
-                                else -> "${syncState.backend.label} · 已连接"
-                            }
-                            ArrowPreference(
-                                title = displayName,
-                                summary = syncSummary,
-                                insideMargin = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-                                startAction = {
-                                    CloudAccountAvatar(
-                                        avatarBase64 = if (syncState.loggedIn) syncState.avatarBase64 else "",
-                                        displayName = if (syncState.loggedIn) displayName else "",
-                                        sizeDp = 48,
-                                    )
-                                },
-                                onClick = onOpenCloudSync,
-                            )
-                        }
-                        groupItems.forEach { entry ->
-                            MeSettingCategoryRow(entry = entry, onClick = entry.onClick)
-                        }
-                    }
-                }
+        }
+    }
+
+    if (splitMode) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(start = navRailInset),
+        ) {
+            menuList(
+                Modifier
+                    .weight(0.38f)
+                    .fillMaxHeight(),
+            )
+            Box(
+                modifier = Modifier
+                    .weight(0.62f)
+                    .fillMaxHeight(),
+            ) {
+                rightSettingPane()
             }
         }
+    } else {
+        menuList(Modifier.fillMaxSize())
     }
 }
 
-/** 分类设置行（单行清爽布局：30.dp 连续圆角图片图标 + 标题 + 轻尾值与箭头）。 */
+/** 分类设置行（单行清爽布局：32.dp 连续圆角图片图标 + 标题 + 轻尾值与箭头，宽屏分栏支持选中态高亮）。 */
 @Composable
 fun MeSettingCategoryRow(
     entry: MeSettingEntry,
+    selected: Boolean = false,
     onClick: () -> Unit,
 ) {
     val scheme = NexioTheme.colorScheme
-    ArrowPreference(
-        title = entry.title,
-        summary = null,
-        startAction = {
-            Image(
-                painter = painterResource(id = entry.iconRes),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .size(32.dp)
-                    .clip(ContinuousRoundedRectangle(9.dp)),
-            )
-        },
-        endActions = {
-            if (entry.trailingText != null) {
-                NexioText(
-                    text = entry.trailingText,
-                    style = NexioTheme.textStyles.footnote1,
-                    color = scheme.onSurfaceVariantActions,
+    val rowModifier = if (selected) {
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 6.dp, vertical = 2.dp)
+            .continuousBackground(scheme.tertiaryContainer, 12.dp)
+    } else {
+        Modifier.fillMaxWidth()
+    }
+    Box(modifier = rowModifier) {
+        ArrowPreference(
+            title = entry.title,
+            summary = null,
+            insideMargin = if (selected) {
+                PaddingValues(horizontal = 10.dp, vertical = 14.dp)
+            } else {
+                PaddingValues(horizontal = 16.dp, vertical = 16.dp)
+            },
+            startAction = {
+                Image(
+                    painter = painterResource(id = entry.iconRes),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(ContinuousRoundedRectangle(9.dp)),
                 )
-            }
-        },
-        onClick = onClick,
-    )
+            },
+            endActions = {
+                if (entry.trailingText != null) {
+                    NexioText(
+                        text = entry.trailingText,
+                        style = NexioTheme.textStyles.footnote1,
+                        color = if (selected) scheme.primary else scheme.onSurfaceVariantActions,
+                    )
+                }
+            },
+            onClick = onClick,
+        )
+    }
 }
