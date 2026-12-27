@@ -21,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -32,9 +33,8 @@ import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.checkbox.Checkbox
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.Add
+import com.haooz.nexioui.icon.extended.ChevronForward
 import com.haooz.nexioui.icon.extended.Delete
-import com.haooz.nexioui.icon.extended.ExpandLess
-import com.haooz.nexioui.icon.extended.ExpandMore
 import com.haooz.nexioui.overlaydialog.OverlayDialog
 import com.haooz.nexioui.progressbar.ProgressBar
 import com.haooz.nexioui.smalltitle.SmallTitle
@@ -191,10 +191,12 @@ fun TodoSubtaskCardSection(
                                     modifier = Modifier.size(30.dp),
                                 ) {
                                     Icon(
-                                        imageVector = NexioIcons.ExpandLess,
+                                        imageVector = NexioIcons.ChevronForward,
                                         contentDescription = "上移",
                                         tint = if (idx > 0) scheme.onSurfaceSecondary else scheme.onSurfaceVariant.copy(alpha = 0.3f),
-                                        modifier = Modifier.size(16.dp),
+                                        modifier = Modifier
+                                            .size(16.dp)
+                                            .rotate(-90f),
                                     )
                                 }
                                 FlatIconButton(
@@ -204,10 +206,12 @@ fun TodoSubtaskCardSection(
                                     modifier = Modifier.size(30.dp),
                                 ) {
                                     Icon(
-                                        imageVector = NexioIcons.ExpandMore,
+                                        imageVector = NexioIcons.ChevronForward,
                                         contentDescription = "下移",
                                         tint = if (idx < subtasks.lastIndex) scheme.onSurfaceSecondary else scheme.onSurfaceVariant.copy(alpha = 0.3f),
-                                        modifier = Modifier.size(16.dp),
+                                        modifier = Modifier
+                                            .size(16.dp)
+                                            .rotate(90f),
                                     )
                                 }
                             }

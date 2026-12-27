@@ -19,21 +19,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.basiccomponent.BasicComponent
 import com.haooz.nexioui.basiccomponent.BasicComponentColors
 import com.haooz.nexioui.button.FlatIconButton
-import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.dropdown.DropdownEntry
 import com.haooz.nexioui.dropdown.DropdownItem
 import com.haooz.nexioui.dropdown.OptionDropdownMenu
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.ChevronBackward
-import com.haooz.nexioui.icon.extended.ExpandLess
-import com.haooz.nexioui.icon.extended.ExpandMore
+import com.haooz.nexioui.icon.extended.ChevronForward
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.overlaydialog.overlayDialogBackdrop
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
@@ -226,20 +225,17 @@ fun InterfaceCustomizationScreen(
                                             },
                                         )
                                     }
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                                        contentAlignment = Alignment.CenterEnd,
-                                    ) {
-                                        FlatTextButton(
-                                            text = "恢复默认导航",
-                                            onClick = {
-                                                scope.launch { prefs.resetMainTabCustomization() }
-                                                snackbar?.show("已恢复默认导航")
-                                            },
-                                        )
-                                    }
+                                    BasicComponent(
+                                        title = "恢复默认导航",
+                                        titleColor = BasicComponentColors(
+                                            color = scheme.primary,
+                                            disabledColor = scheme.primary.copy(alpha = 0.4f),
+                                        ),
+                                        onClick = {
+                                            scope.launch { prefs.resetMainTabCustomization() }
+                                            snackbar?.show("已恢复默认导航")
+                                        },
+                                    )
                                 }
                             }
                         }
@@ -276,20 +272,17 @@ fun InterfaceCustomizationScreen(
                                             },
                                         )
                                     }
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                                        contentAlignment = Alignment.CenterEnd,
-                                    ) {
-                                        FlatTextButton(
-                                            text = "恢复默认图表",
-                                            onClick = {
-                                                scope.launch { prefs.resetStatsModules() }
-                                                snackbar?.show("已恢复默认统计图表")
-                                            },
-                                        )
-                                    }
+                                    BasicComponent(
+                                        title = "恢复默认图表",
+                                        titleColor = BasicComponentColors(
+                                            color = scheme.primary,
+                                            disabledColor = scheme.primary.copy(alpha = 0.4f),
+                                        ),
+                                        onClick = {
+                                            scope.launch { prefs.resetStatsModules() }
+                                            snackbar?.show("已恢复默认统计图表")
+                                        },
+                                    )
                                 }
                             }
                         }
@@ -304,10 +297,11 @@ fun InterfaceCustomizationScreen(
                                 ) {
                                     OptionDropdownMenu(
                                         title = "卡片显示密度",
+                                        summary = settings.todoCardDensity.summary,
                                         entry = DropdownEntry(
                                             items = TodoCardDensity.entries.map { d ->
                                                 DropdownItem(
-                                                    text = "${d.label} · ${d.summary}",
+                                                    text = d.label,
                                                     selected = settings.todoCardDensity == d,
                                                     onClick = { scope.launch { prefs.setTodoCardDensity(d) } },
                                                 )
@@ -513,10 +507,12 @@ private fun ReorderToggleRow(
             backgroundColor = scheme.secondaryContainer.copy(alpha = if (canMoveUp) 0.7f else 0.25f),
         ) {
             Icon(
-                imageVector = NexioIcons.ExpandLess,
+                imageVector = NexioIcons.ChevronForward,
                 contentDescription = "上移",
                 tint = if (canMoveUp) scheme.onSurfaceSecondary else scheme.onSurfaceVariant.copy(alpha = 0.35f),
-                modifier = Modifier.size(16.dp),
+                modifier = Modifier
+                    .size(16.dp)
+                    .rotate(-90f),
             )
         }
         FlatIconButton(
@@ -525,10 +521,12 @@ private fun ReorderToggleRow(
             backgroundColor = scheme.secondaryContainer.copy(alpha = if (canMoveDown) 0.7f else 0.25f),
         ) {
             Icon(
-                imageVector = NexioIcons.ExpandMore,
+                imageVector = NexioIcons.ChevronForward,
                 contentDescription = "下移",
                 tint = if (canMoveDown) scheme.onSurfaceSecondary else scheme.onSurfaceVariant.copy(alpha = 0.35f),
-                modifier = Modifier.size(16.dp),
+                modifier = Modifier
+                    .size(16.dp)
+                    .rotate(90f),
             )
         }
         Switch(

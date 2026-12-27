@@ -19,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -31,8 +32,7 @@ import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.basic.Check
 import com.haooz.nexioui.icon.extended.ChevronBackward
-import com.haooz.nexioui.icon.extended.ExpandLess
-import com.haooz.nexioui.icon.extended.ExpandMore
+import com.haooz.nexioui.icon.extended.ChevronForward
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.navstack.LocalContentFrozen
 import com.haooz.nexioui.navstack.LocalPageVisible
@@ -160,9 +160,10 @@ fun SortTodoScreen(
                                         backgroundColor = semantics.nestedSurface,
                                     ) {
                                         androidx.compose.material3.Icon(
-                                            NexioIcons.ExpandLess,
+                                            NexioIcons.ChevronForward,
                                             contentDescription = "上移",
                                             tint = if (index > 0) scheme.onSurface else scheme.onSurfaceVariant,
+                                            modifier = Modifier.rotate(-90f),
                                         )
                                     }
                                     FlatIconButton(
@@ -176,9 +177,10 @@ fun SortTodoScreen(
                                         backgroundColor = semantics.nestedSurface,
                                     ) {
                                         androidx.compose.material3.Icon(
-                                            NexioIcons.ExpandMore,
+                                            NexioIcons.ChevronForward,
                                             contentDescription = "下移",
                                             tint = if (index < items.lastIndex) scheme.onSurface else scheme.onSurfaceVariant,
+                                            modifier = Modifier.rotate(90f),
                                         )
                                     }
                                 }

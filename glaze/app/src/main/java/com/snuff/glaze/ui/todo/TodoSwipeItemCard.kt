@@ -33,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -52,10 +53,9 @@ import com.haooz.nexioui.cardexpand.CardExpand
 import com.haooz.nexioui.cardexpand.cardContentSize
 import com.haooz.nexioui.checkbox.Checkbox
 import com.haooz.nexioui.icon.NexioIcons
+import com.haooz.nexioui.icon.extended.ChevronForward
 import com.haooz.nexioui.icon.extended.Delete
 import com.haooz.nexioui.icon.extended.Edit
-import com.haooz.nexioui.icon.extended.ExpandLess
-import com.haooz.nexioui.icon.extended.ExpandMore
 import com.haooz.nexioui.icon.extended.Merge
 import com.haooz.nexioui.icon.extended.Pin
 import com.haooz.nexioui.icon.extended.Play
@@ -471,10 +471,12 @@ fun TodoSwipeCardBody(
                                 color = if (allSubDone) scheme.primary else scheme.onSurfaceSecondary,
                             )
                             Icon(
-                                imageVector = if (subtasksExpanded) NexioIcons.ExpandLess else NexioIcons.ExpandMore,
+                                imageVector = NexioIcons.ChevronForward,
                                 contentDescription = if (subtasksExpanded) "收起子步骤" else "展开子步骤",
                                 tint = if (allSubDone) scheme.primary else scheme.onSurfaceVariant,
-                                modifier = Modifier.size(13.dp),
+                                modifier = Modifier
+                                    .size(12.dp)
+                                    .rotate(if (subtasksExpanded) -90f else 90f),
                             )
                         }
                     }

@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -47,10 +48,9 @@ import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.basic.Check
 import com.haooz.nexioui.icon.extended.Add
 import com.haooz.nexioui.icon.extended.Alarm
+import com.haooz.nexioui.icon.extended.ChevronForward
 import com.haooz.nexioui.icon.extended.Delete
 import com.haooz.nexioui.icon.extended.Edit
-import com.haooz.nexioui.icon.extended.ExpandLess
-import com.haooz.nexioui.icon.extended.ExpandMore
 import com.haooz.nexioui.icon.extended.Folder
 import com.haooz.nexioui.icon.extended.Merge
 import com.haooz.nexioui.icon.extended.Pin
@@ -618,10 +618,12 @@ private fun CollectionListSection(
                             )
                         }
                         Icon(
-                            imageVector = if (expanded) NexioIcons.ExpandLess else NexioIcons.ExpandMore,
+                            imageVector = NexioIcons.ChevronForward,
                             contentDescription = if (expanded) "收起" else "展开",
                             tint = scheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp),
+                            modifier = Modifier
+                                .size(18.dp)
+                                .rotate(if (expanded) -90f else 90f),
                         )
                     }
 
