@@ -428,7 +428,7 @@
     });
   }
 
-  // 自动同步 GitHub Releases 最新版本号与 APK 下载链接（优先读取同源构建产物 version.json，规避浏览器端 GitHub API 403 限流）
+  // 自动同步 GitHub / Gitee Releases 最新版本号与 APK 下载链接（优先读取同源构建产物 version.json）
   function applyReleaseInfo(info) {
     if (!info || !info.tag) return;
     document.querySelectorAll('[data-glaze-version]').forEach(function (el) {
@@ -438,11 +438,14 @@
     if (factEl) {
       factEl.textContent = info.versionCode ? info.tag + ' (v' + info.versionCode + ')' : info.tag;
     }
-    if (info.downloadUrl) {
-      document.querySelectorAll('[data-glaze-download]').forEach(function (link) {
+    document.querySelectorAll('[data-glaze-download]').forEach(function (link) {
+      const channel = link.getAttribute('data-glaze-download');
+      if (channel === 'gitee' && info.giteeDownloadUrl) {
+        link.setAttribute('href', info.giteeDownloadUrl);
+      } else if (channel !== 'gitee' && info.downloadUrl) {
         link.setAttribute('href', info.downloadUrl);
-      });
-    }
+      }
+    });
   }
 
   function syncLatestRelease() {
@@ -450,6 +453,7 @@
 
     let currentTag = '';
     let currentCode = null;
+    let currentGiteeUrl = '';
 
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' })
       .then(function (res) {
@@ -460,16 +464,18 @@
         if (localInfo && localInfo.tag) {
           currentTag = String(localInfo.tag).trim();
           currentCode = localInfo.versionCode || null;
+          currentGiteeUrl = localInfo.giteeDownloadUrl || '';
           applyReleaseInfo({
             tag: currentTag,
             versionCode: currentCode,
-            downloadUrl: localInfo.downloadUrl || ''
+            downloadUrl: localInfo.downloadUrl || '',
+            giteeDownloadUrl: currentGiteeUrl
           });
         }
       })
       .catch(function () {})
       .finally(function () {
-        const CACHE_KEY = 'glaze_latest_release_v2';
+        const CACHE_KEY = 'glaze_latest_release_v3';
         const CACHE_TTL = 5 * 60 * 1000;
         try {
           const cached = sessionStorage.getItem(CACHE_KEY);
@@ -501,7 +507,8 @@
             const info = {
               tag: tag,
               versionCode: tag === currentTag ? currentCode : null,
-              downloadUrl: (apkAsset && apkAsset.browser_download_url) || release.html_url || ''
+              downloadUrl: (apkAsset && apkAsset.browser_download_url) || release.html_url || '',
+              giteeDownloadUrl: tag === currentTag ? currentGiteeUrl : ''
             };
             applyReleaseInfo(info);
             try {

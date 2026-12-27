@@ -61,6 +61,7 @@ jobs:
 
           tag = version_name or "re-0.2.0"
           download_url = f"https://github.com/{repo}/releases"
+          gitee_download_url = f"https://gitee.com/{repo}/releases"
 
           req = urllib.request.Request(
               f"https://api.github.com/repos/{repo}/releases/latest",
@@ -88,10 +89,40 @@ jobs:
           except Exception as exc:
               print(f"Latest release lookup fallback ({exc}); using {tag}")
 
+          try:
+              g_req = urllib.request.Request(
+                  f"https://gitee.com/api/v5/repos/{repo}/releases?per_page=10&direction=desc",
+                  headers={
+                      "Accept": "application/json",
+                      "User-Agent": "Glaze-Pages-Deploy",
+                  },
+              )
+              with urllib.request.urlopen(g_req, timeout=15) as resp:
+                  g_list = json.loads(resp.read().decode("utf-8"))
+                  matched = next((r for r in g_list if str(r.get("tag_name", "")).strip() == tag), None)
+                  target_rel = matched or (g_list[0] if g_list else None)
+                  if target_rel:
+                      g_apk = next(
+                          (
+                              a for a in target_rel.get("assets", [])
+                              if isinstance(a.get("name"), str)
+                              and a["name"].lower().endswith(".apk")
+                              and a.get("browser_download_url")
+                          ),
+                          None,
+                      )
+                      gitee_download_url = (
+                          (g_apk and g_apk["browser_download_url"])
+                          or f"https://gitee.com/{repo}/releases/tag/{target_rel.get('tag_name', tag)}"
+                      )
+          except Exception as exc:
+              print(f"Gitee release lookup fallback ({exc}); using {gitee_download_url}")
+
           payload = {
               "tag": tag,
               "versionCode": version_code if tag == version_name else None,
               "downloadUrl": download_url,
+              "giteeDownloadUrl": gitee_download_url,
           }
           with open("docs/version.json", "w", encoding="utf-8") as f:
               json.dump(payload, f, ensure_ascii=False, indent=2)
@@ -111,13 +142,18 @@ jobs:
               html,
           )
           html = re.sub(
-              r'(href=")[^"]*("[^>]*data-glaze-download)',
+              r'(href=")[^"]*("[^>]*data-glaze-download="github")',
               rf'\g<1>{download_url}\g<2>',
+              html,
+          )
+          html = re.sub(
+              r'(href=")[^"]*("[^>]*data-glaze-download="gitee")',
+              rf'\g<1>{gitee_download_url}\g<2>',
               html,
           )
           with open(index_path, "w", encoding="utf-8") as f:
               f.write(html)
-          print(f"Synced docs to {fact_str} -> {download_url}")
+          print(f"Synced docs to {fact_str} -> GitHub: {download_url} | Gitee: {gitee_download_url}")
           PY
 
       - name: Setup Pages
