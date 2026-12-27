@@ -98,6 +98,7 @@ import com.haooz.nexioui.navstack.MainLayerTransition
 import com.haooz.nexioui.navstack.NavStackDirection
 import com.haooz.nexioui.navstack.NexioNavStack
 import com.haooz.nexioui.navstack.rememberNavTransitionState
+import com.haooz.nexioui.overlaydialog.overlayDialogBackdrop
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
 import com.haooz.nexioui.scaffold.Scaffold
 import com.haooz.nexioui.searchbar.InputField
@@ -155,6 +156,8 @@ import com.snuff.glaze.ui.settings.TimerSettingsScreen
 import com.snuff.glaze.ui.settings.TodoPreferencesScreen
 import com.snuff.glaze.ui.settings.WidgetSettingsScreen
 import com.snuff.glaze.ui.settings.rememberMeSettingEntries
+import com.snuff.glaze.ui.stats.RankingDrillDownDialog
+import com.snuff.glaze.ui.stats.RankingDrillDownTarget
 import com.snuff.glaze.ui.stats.StatsMainTab
 import com.snuff.glaze.ui.theme.GlazeTheme
 import com.snuff.glaze.ui.theme.readScreenCornerRadiiPx
@@ -352,6 +355,8 @@ fun GlazeApp(
             var showClockOnBackfillDialog by remember { mutableStateOf(false) }
             var backfillClockOnType by remember { mutableStateOf(ClockOnType.WAKE_UP) }
             var editingClockOnRecord by remember { mutableStateOf<ClockOnRecord?>(null) }
+            var showRankingDrillDown by remember { mutableStateOf(false) }
+            var activeRankingTarget by remember { mutableStateOf<RankingDrillDownTarget?>(null) }
 
             var searchVisible by remember { mutableStateOf(false) }
             var searchExpanded by remember { mutableStateOf(false) }
@@ -946,6 +951,10 @@ fun GlazeApp(
                                                                 onJumpWeekOverview = {
                                                                     timelineSegment = 1
                                                                     selectTab(1)
+                                                                },
+                                                                onOpenRankingDrillDown = { target ->
+                                                                    activeRankingTarget = target
+                                                                    showRankingDrillDown = true
                                                                 },
                                                                 listState = statsListState,
                                                                 scrollBehavior = statsScrollBehavior,
@@ -1808,6 +1817,15 @@ fun GlazeApp(
                         },
                         onDismiss = { showClockOnBackfillDialog = false },
                         onDismissFinished = { editingClockOnRecord = null },
+                    )
+
+                    val rankingDialogBackdrop = overlayDialogBackdrop(pageBackdrop)
+                    RankingDrillDownDialog(
+                        show = showRankingDrillDown,
+                        target = activeRankingTarget,
+                        dialogBackdrop = rankingDialogBackdrop,
+                        onDismiss = { showRankingDrillDown = false },
+                        onDismissFinished = { activeRankingTarget = null },
                     )
                 }
             }

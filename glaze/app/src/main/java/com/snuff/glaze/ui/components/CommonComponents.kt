@@ -5,6 +5,7 @@ import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -418,11 +420,14 @@ fun GlazeTag(
 }
 
 /**
- * G2 可选中胶囊筛选芯片（仅用于紧凑筛选与图表范围切换）。
+ * G2 无边框柔和胶囊筛选芯片（统一对齐 NexioUI + SoftGlass 体系）。
  *
  * - 当存在 [backdrop]（或 [LocalGlazeAuroraBackdrop]）且当前材质开启玻璃效果时，
- *   使用 SoftGlass `drawBackdrop` + `applySoftGlass` + [InteractiveHighlight] 渲染真实液态玻璃质感；
- * - 否则（纯色档或弹窗/白底内部）回退为 `continuousBackground` + `SinkFeedback`。
+ *   使用 SoftGlass `drawBackdrop` + `applySoftGlass` + [InteractiveHighlight] 渲染无描边液态玻璃胶囊；
+ * - 否则（纯色底或白卡/弹窗内部）使用平滑过渡的无边框纯色胶囊：
+ *   - 选中态：`tertiaryContainer` 柔和主题底 + `primary` 半粗字；
+ *   - 未选中且 [elevated]=true（落于页面灰底 `scheme.surface`）：`surfaceContainer` 洁净白卡底；
+ *   - 未选中且 [elevated]=false（落于白色 `Card`/弹窗内）：`secondaryVariant` 官方次级柔和底。
  */
 @Composable
 fun GlazeChoiceChip(
@@ -430,18 +435,25 @@ fun GlazeChoiceChip(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = 14.dp,
+    cornerRadius: Dp? = null,
+    elevated: Boolean = false,
     backdrop: GlassBackdrop? = null,
 ) {
     val scheme = NexioTheme.colorScheme
     val isDark = NexioTheme.isDark
-    val semantics = glazeSemanticColors()
     val effectiveBackdrop = backdrop ?: LocalGlazeAuroraBackdrop.current
     val materialLevel = NexioMaterial.level
-    val glassEffectsOn = NexioMaterial.glassEffectsEnabled() && effectiveBackdrop != null
-    val fg = if (selected) scheme.primary else scheme.onSurfaceSecondary
+    val targetFg = if (selected) scheme.primary else scheme.onSurfaceSecondary
+    val animatedFg by animateColorAsState(
+        targetValue = targetFg,
+        animationSpec = tween(durationMillis = 180),
+        label = "GlazeChoiceChipFg",
+    )
+    val fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
     val interactionSource = remember { MutableInteractionSource() }
-    val chipShape: Shape = remember(cornerRadius) { ContinuousRoundedRectangle(cornerRadius) }
+    val chipShape: Shape = remember(cornerRadius) {
+        if (cornerRadius == null) ContinuousCapsule() else ContinuousRoundedRectangle(cornerRadius)
+    }
 
     if (NexioMaterial.glassEffectsEnabled() && effectiveBackdrop != null) {
         val animationScope = rememberCoroutineScope()
@@ -467,19 +479,21 @@ fun GlazeChoiceChip(
                     shaderString = SOFT_GLASS_LIVE_SHADER,
                     uniformShaderName = "content",
                 ) {
+                    val maxR = minOf(size.width, size.height) * 0.5f
+                    val r = cornerRadius?.toPx()?.coerceAtMost(maxR) ?: maxR
                     applySoftGlass(
                         style = glassStyle,
                         width = size.width,
                         height = size.height,
-                        radiusPx = cornerRadius.toPx().coerceAtMost(minOf(size.width, size.height) * 0.5f),
+                        radiusPx = r,
                     )
                 }
             }
         }
-        val tintSurface: DrawScope.() -> Unit = remember(selected, scheme.primary) {
+        val tintSurface: DrawScope.() -> Unit = remember(selected, isDark, scheme.primary) {
             {
                 if (selected) {
-                    drawRect(scheme.primary.copy(alpha = 0.14f))
+                    drawRect(scheme.primary.copy(alpha = if (isDark) 0.24f else 0.14f))
                 }
             }
         }
@@ -487,6 +501,7 @@ fun GlazeChoiceChip(
         ProvideGlassPressLight(interactiveHighlight) {
             Box(
                 modifier = modifier
+                    .defaultMinSize(minHeight = 36.dp)
                     .clip(chipShape)
                     .drawBackdrop(
                         backdrop = effectiveBackdrop,
@@ -499,52 +514,53 @@ fun GlazeChoiceChip(
                     )
                     .then(interactiveHighlight.modifier)
                     .then(interactiveHighlight.gestureModifier)
-                    .then(
-                        if (selected) {
-                            Modifier.glazeContinuousBorder(0.8.dp, scheme.primary.copy(alpha = 0.38f), cornerRadius)
-                        } else {
-                            Modifier
-                        },
-                    )
                     .clickable(
                         interactionSource = interactionSource,
                         indication = null,
                         role = Role.RadioButton,
                         onClick = onClick,
                     )
-                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 NexioText(
                     text = label,
-                    style = NexioTheme.textStyles.footnote1,
-                    color = fg,
+                    style = NexioTheme.textStyles.footnote1.copy(fontWeight = fontWeight),
+                    color = animatedFg,
                     maxLines = 1,
                 )
             }
         }
     } else {
-        val bg = if (selected) scheme.tertiaryContainer else semantics.nestedSurface
-        val border = if (selected) scheme.primary.copy(alpha = 0.35f) else scheme.dividerLine
+        val targetBg = when {
+            selected -> scheme.tertiaryContainer
+            elevated -> scheme.surfaceContainer
+            else -> scheme.secondaryVariant
+        }
+        val animatedBg by animateColorAsState(
+            targetValue = targetBg,
+            animationSpec = tween(durationMillis = 180),
+            label = "GlazeChoiceChipBg",
+        )
         val sinkIndication = remember { SinkFeedback() }
         Box(
             modifier = modifier
+                .defaultMinSize(minHeight = 36.dp)
                 .clip(chipShape)
-                .continuousBackground(bg, cornerRadius)
-                .glazeContinuousBorder(0.8.dp, border, cornerRadius)
+                .background(animatedBg, chipShape)
                 .clickable(
                     interactionSource = interactionSource,
                     indication = sinkIndication,
                     role = Role.RadioButton,
                     onClick = onClick,
                 )
-                .padding(horizontal = 12.dp, vertical = 7.dp),
+                .padding(horizontal = 14.dp, vertical = 8.dp),
             contentAlignment = Alignment.Center,
         ) {
             NexioText(
                 text = label,
-                style = NexioTheme.textStyles.footnote1,
-                color = fg,
+                style = NexioTheme.textStyles.footnote1.copy(fontWeight = fontWeight),
+                color = animatedFg,
                 maxLines = 1,
             )
         }

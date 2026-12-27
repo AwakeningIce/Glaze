@@ -272,12 +272,14 @@ private fun TodoListSection(
                         label = "全部",
                         selected = filterType == null,
                         onClick = { filterType = null },
+                        elevated = true,
                     )
                     TodoType.entries.forEach { t ->
                         GlazeChoiceChip(
                             label = t.label,
                             selected = filterType == t,
                             onClick = { filterType = if (filterType == t) null else t },
+                            elevated = true,
                         )
                     }
                 }

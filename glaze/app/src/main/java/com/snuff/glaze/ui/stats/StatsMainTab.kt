@@ -19,15 +19,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.scrolledge.scrollEdge
@@ -72,6 +68,7 @@ fun StatsMainTab(
     onToggleStatsUnitHours: (Boolean) -> Unit,
     onOpenClockOnBackfill: (ClockOnType) -> Unit,
     onJumpWeekOverview: () -> Unit,
+    onOpenRankingDrillDown: (RankingDrillDownTarget) -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
     scrollBehavior: SharedScrollBehavior = rememberSharedScrollBehavior(),
 ) {
@@ -256,7 +253,52 @@ fun StatsMainTab(
             }
         }
 
-        // ② 专注分布环图
+        // ② 周 / 月环比对比（V2-M3）
+        item(key = "compare") {
+            Column(Modifier.fillMaxWidth()) {
+                SmallTitle("节奏对比")
+                PeriodCompareCard(validSessions = validSessions)
+            }
+        }
+
+        // ③ 连胜统计 + 月度 / 年度 52 周热力图（V2-M3）
+        item(key = "heatmap") {
+            Column(Modifier.fillMaxWidth()) {
+                SmallTitle("热力图")
+                StreakAndYearHeatmapCard(
+                    month = heatmapMonth,
+                    secondsByDate = secondsByDate,
+                    onPrevMonth = { heatmapMonth = heatmapMonth.minusMonths(1) },
+                    onNextMonth = {
+                        val next = heatmapMonth.plusMonths(1)
+                        if (!next.isAfter(YearMonth.from(today))) heatmapMonth = next
+                    },
+                )
+            }
+        }
+
+        // ④ 24 小时高效时段分布（V2-M3）
+        item(key = "hourly") {
+            Column(Modifier.fillMaxWidth()) {
+                SmallTitle("时段分析")
+                HourlyDistributionCard(validSessions = validSessions)
+            }
+        }
+
+        // ⑤ 待办 / 待办集深度排行（点击下钻历史心得，V2-M3）
+        item(key = "ranking") {
+            Column(Modifier.fillMaxWidth()) {
+                SmallTitle("专注排行")
+                DeepRankingCard(
+                    allSessions = focusSessions,
+                    todos = todos,
+                    collections = collections,
+                    onSelectDrillDown = onOpenRankingDrillDown,
+                )
+            }
+        }
+
+        // ⑥ 专注分布环图
         item(key = "donut") {
             Column(Modifier.fillMaxWidth()) {
                 SmallTitle("时间分布")
@@ -290,7 +332,7 @@ fun StatsMainTab(
             }
         }
 
-        // ③ 专注趋势图
+        // ⑦ 专注趋势图
         item(key = "trend") {
             Column(Modifier.fillMaxWidth()) {
                 SmallTitle("专注趋势")
@@ -338,28 +380,7 @@ fun StatsMainTab(
             }
         }
 
-        // ④ 月度热力图
-        item(key = "heatmap") {
-            Column(Modifier.fillMaxWidth()) {
-                SmallTitle("月度热力图")
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    insideMargin = PaddingValues(16.dp),
-                ) {
-                    MonthHeatmapGrid(
-                        month = heatmapMonth,
-                        secondsByDate = secondsByDate,
-                        onPrevMonth = { heatmapMonth = heatmapMonth.minusMonths(1) },
-                        onNextMonth = {
-                            val next = heatmapMonth.plusMonths(1)
-                            if (!next.isAfter(YearMonth.from(today))) heatmapMonth = next
-                        },
-                    )
-                }
-            }
-        }
-
-        // ⑤ 打断原因分布
+        // ⑧ 打断原因分布
         item(key = "abandon") {
             Column(Modifier.fillMaxWidth()) {
                 SmallTitle("打断原因分布")
