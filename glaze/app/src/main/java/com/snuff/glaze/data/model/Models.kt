@@ -64,6 +64,14 @@ enum class AppMaterialLevel(val label: String, val desc: String) {
     NONE("纯色", "关闭全部玻璃效果，省电流畅"),
 }
 
+/** 桌面小组件通透材质风格。 */
+@Serializable
+enum class WidgetTransparencyStyle(val label: String, val desc: String) {
+    GLASS("通透玻璃", "高透轻琉璃质感，融入桌面壁纸"),
+    FROSTED("轻柔磨砂", "柔和半透明底色，平衡通透与清晰"),
+    SOLID("纯净卡片", "不透明纯色卡片，文字对比度最高"),
+}
+
 @Serializable
 enum class ClockStyle(val label: String) {
     MODERN("柔光光环"),

@@ -4,11 +4,12 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.snuff.glaze.GlazeApplication
+import com.snuff.glaze.widget.GlazeWidgetUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
-/** 开机 / 修改时间或时区后重新调度所有启用的待办定时提醒。 */
+/** 开机 / 修改时间或时区后重新调度所有启用的待办定时提醒，并刷新桌面小组件。 */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val pending = goAsync()
@@ -21,6 +22,7 @@ class BootReceiver : BroadcastReceiver() {
                     val title = todoMap[rem.todoId]?.title ?: "待办提醒"
                     ReminderScheduler.schedule(context, rem, title)
                 }
+                runCatching { GlazeWidgetUpdater.updateAllWidgets(context.applicationContext) }
             } finally {
                 pending.finish()
             }

@@ -8,10 +8,16 @@ import com.snuff.glaze.data.prefs.GlazePreferences
 import com.snuff.glaze.data.repository.GlazeRepository
 import com.snuff.glaze.sync.CloudSyncManager
 import com.snuff.glaze.timer.FocusTimerEngine
+import com.snuff.glaze.widget.GlazeWidgetUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /** 轻量级依赖容器（无 Hilt/KAPT，适配 AGP 9 + Kotlin 2.5）。 */
@@ -36,6 +42,46 @@ class AppContainer(context: Context) {
         }
         preloadScope.launch {
             runCatching { cloudSyncManager.ensureLoaded() }
+        }
+        observeWidgetUpdates()
+    }
+
+    /** 监听业务数据、外观偏好与计时阶段变化，按需静默刷新桌面小组件（无实例时零渲染）。 */
+    @OptIn(FlowPreview::class)
+    private fun observeWidgetUpdates() {
+        preloadScope.launch {
+            repository.dataChangeTick
+                .drop(1)
+                .debounce(250L)
+                .collect {
+                    runCatching { GlazeWidgetUpdater.updateAllWidgets(appContext) }
+                }
+        }
+        preloadScope.launch {
+            preferences.settingsFlow
+                .map { s ->
+                    listOf(
+                        s.themeMode,
+                        s.accentPresetId,
+                        s.customAccentArgb,
+                        s.widgetTransparency,
+                        s.widgetDailyGoalMinutes,
+                    )
+                }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect {
+                    runCatching { GlazeWidgetUpdater.updateAllWidgets(appContext) }
+                }
+        }
+        preloadScope.launch {
+            timerEngine.state
+                .map { Triple(it.phase, it.currentTodo?.id, it.isActive) }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect {
+                    runCatching { GlazeWidgetUpdater.updateFocusWidgetsOnly(appContext) }
+                }
         }
     }
 }

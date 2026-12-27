@@ -90,6 +90,7 @@ fun rememberMeSettingEntries(
     onOpenBackupAndData: () -> Unit,
     onOpenAbout: () -> Unit,
     onOpenCloudSync: () -> Unit = {},
+    onOpenWidgets: () -> Unit = {},
 ): List<MeSettingEntry> {
     val scheme = NexioTheme.colorScheme
     val semantics = glazeSemanticColors()
@@ -115,6 +116,7 @@ fun rememberMeSettingEntries(
         onOpenBackupAndData,
         onOpenAbout,
         onOpenCloudSync,
+        onOpenWidgets,
     ) {
         listOf(
             // 搜索直达入口：账号与云同步（主页展示于第一张卡片顶行）
@@ -135,6 +137,15 @@ fun rememberMeSettingEntries(
                 trailingText = settings.materialLevel.label,
                 group = 0,
                 onClick = onOpenAppearance,
+            ),
+            MeSettingEntry(
+                title = "桌面小组件",
+                summary = "待办清单、专注概览与倒数日小组件预览及一键添加",
+                keywords = "小组件 桌面 widget hyperos 小米 卡片 倒数日 待办 专注 添加",
+                iconRes = R.drawable.ic_me_widgets,
+                trailingText = "3 款",
+                group = 0,
+                onClick = onOpenWidgets,
             ),
             MeSettingEntry(
                 title = "专注计时与时钟",

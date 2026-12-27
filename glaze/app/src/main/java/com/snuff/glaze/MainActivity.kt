@@ -10,11 +10,15 @@ import com.snuff.glaze.diag.GlazeDiagnostics
 import com.snuff.glaze.reminder.ReminderReceiver
 import com.snuff.glaze.timer.FocusForegroundService
 import com.snuff.glaze.ui.GlazeApp
+import com.snuff.glaze.widget.GlazeWidgetConstants
 
 class MainActivity : ComponentActivity() {
 
     private val pendingStartTodoId = mutableStateOf<String?>(null)
     private val pendingOpenTimer = mutableStateOf(false)
+    private val pendingOpenTodoDetailId = mutableStateOf<String?>(null)
+    private val pendingQuickAddTodo = mutableStateOf(false)
+    private val pendingOpenCountdowns = mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -29,6 +33,12 @@ class MainActivity : ComponentActivity() {
                 onConsumeStartTodoId = { pendingStartTodoId.value = null },
                 pendingOpenTimer = pendingOpenTimer.value,
                 onConsumeOpenTimer = { pendingOpenTimer.value = false },
+                pendingOpenTodoDetailId = pendingOpenTodoDetailId.value,
+                onConsumeOpenTodoDetailId = { pendingOpenTodoDetailId.value = null },
+                pendingQuickAddTodo = pendingQuickAddTodo.value,
+                onConsumeQuickAddTodo = { pendingQuickAddTodo.value = false },
+                pendingOpenCountdowns = pendingOpenCountdowns.value,
+                onConsumeOpenCountdowns = { pendingOpenCountdowns.value = false },
             )
         }
     }
@@ -64,6 +74,16 @@ class MainActivity : ComponentActivity() {
         }
         if (intent.getBooleanExtra(FocusForegroundService.EXTRA_OPEN_TIMER, false)) {
             pendingOpenTimer.value = true
+        }
+        val detailId = intent.getStringExtra(GlazeWidgetConstants.EXTRA_OPEN_TODO_DETAIL_ID)
+        if (!detailId.isNullOrBlank()) {
+            pendingOpenTodoDetailId.value = detailId
+        }
+        if (intent.getBooleanExtra(GlazeWidgetConstants.EXTRA_QUICK_ADD_TODO, false)) {
+            pendingQuickAddTodo.value = true
+        }
+        if (intent.getBooleanExtra(GlazeWidgetConstants.EXTRA_OPEN_COUNTDOWNS, false)) {
+            pendingOpenCountdowns.value = true
         }
     }
 }

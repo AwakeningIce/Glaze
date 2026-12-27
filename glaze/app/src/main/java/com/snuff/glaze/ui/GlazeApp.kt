@@ -153,6 +153,7 @@ import com.snuff.glaze.ui.settings.MeSettingCategoryRow
 import com.snuff.glaze.ui.settings.MottoScreen
 import com.snuff.glaze.ui.settings.TimerSettingsScreen
 import com.snuff.glaze.ui.settings.TodoPreferencesScreen
+import com.snuff.glaze.ui.settings.WidgetSettingsScreen
 import com.snuff.glaze.ui.settings.rememberMeSettingEntries
 import com.snuff.glaze.ui.stats.StatsMainTab
 import com.snuff.glaze.ui.theme.GlazeTheme
@@ -183,6 +184,7 @@ private sealed class GlazeRoute(val key: String) {
     data class TodoDetail(val todoId: String) : GlazeRoute("todo_detail_$todoId")
     data object SortTodos : GlazeRoute("sort_todos")
     data object Appearance : GlazeRoute("appearance")
+    data object Widgets : GlazeRoute("widgets")
     data object TimerSettings : GlazeRoute("timer_settings")
     data object AudioSettings : GlazeRoute("audio_settings")
     data object TodoPreferences : GlazeRoute("todo_preferences")
@@ -210,6 +212,12 @@ fun GlazeApp(
     onConsumeStartTodoId: () -> Unit = {},
     pendingOpenTimer: Boolean = false,
     onConsumeOpenTimer: () -> Unit = {},
+    pendingOpenTodoDetailId: String? = null,
+    onConsumeOpenTodoDetailId: () -> Unit = {},
+    pendingQuickAddTodo: Boolean = false,
+    onConsumeQuickAddTodo: () -> Unit = {},
+    pendingOpenCountdowns: Boolean = false,
+    onConsumeOpenCountdowns: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -442,6 +450,35 @@ fun GlazeApp(
                 }
             }
 
+            // 小组件深度跳转：直达待办详情
+            LaunchedEffect(pendingOpenTodoDetailId, todos) {
+                if (!pendingOpenTodoDetailId.isNullOrBlank() && todos.any { it.id == pendingOpenTodoDetailId }) {
+                    pushRoute(GlazeRoute.TodoDetail(pendingOpenTodoDetailId))
+                    onConsumeOpenTodoDetailId()
+                }
+            }
+
+            // 小组件深度跳转：快捷新建待办
+            LaunchedEffect(pendingQuickAddTodo) {
+                if (pendingQuickAddTodo) {
+                    selectTab(0)
+                    todoSegment = 0
+                    editingTodo = null
+                    initialCollectionId = null
+                    showTodoSheet = true
+                    onConsumeQuickAddTodo()
+                }
+            }
+
+            // 小组件深度跳转：直达未来倒数日列表
+            LaunchedEffect(pendingOpenCountdowns) {
+                if (pendingOpenCountdowns) {
+                    selectTab(0)
+                    todoSegment = 2
+                    onConsumeOpenCountdowns()
+                }
+            }
+
             val meEntries = rememberMeSettingEntries(
                 settings = settings,
                 mottoCount = mottos.size,
@@ -457,6 +494,7 @@ fun GlazeApp(
                 onOpenBackupAndData = { pushRoute(GlazeRoute.BackupAndData) },
                 onOpenAbout = { pushRoute(GlazeRoute.About) },
                 onOpenCloudSync = { pushRoute(GlazeRoute.CloudSync) },
+                onOpenWidgets = { pushRoute(GlazeRoute.Widgets) },
             )
 
             val bottomItems = remember {
@@ -1406,6 +1444,21 @@ fun GlazeApp(
                                     onBack = { popRoute() },
                                 )
                             }
+
+                            GlazeRoute.Widgets -> WidgetSettingsScreen(
+                                settings = settings,
+                                todos = todos,
+                                checkIns = checkIns,
+                                focusSessions = focusSessions,
+                                countdowns = countdowns,
+                                onSelectTransparency = {
+                                    scope.launch { container.preferences.setWidgetTransparency(it) }
+                                },
+                                onSelectDailyGoalMinutes = {
+                                    scope.launch { container.preferences.setWidgetDailyGoalMinutes(it) }
+                                },
+                                onBack = { popRoute() },
+                            )
 
                             GlazeRoute.TimerSettings -> TimerSettingsScreen(
                                 settings = settings,

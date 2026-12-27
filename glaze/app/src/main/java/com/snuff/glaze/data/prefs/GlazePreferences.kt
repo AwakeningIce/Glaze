@@ -20,6 +20,7 @@ import com.snuff.glaze.data.model.ClockLayoutModule
 import com.snuff.glaze.data.model.ClockProgressModule
 import com.snuff.glaze.data.model.ClockStyle
 import com.snuff.glaze.data.model.ThemeMode
+import com.snuff.glaze.data.model.WidgetTransparencyStyle
 import com.snuff.glaze.update.AppUpdater
 import com.snuff.glaze.update.UpdateChannel
 import kotlinx.coroutines.flow.Flow
@@ -81,6 +82,9 @@ data class GlazeSettings(
     // 应用内更新渠道（默认 Gitee，国内直连稳定）
     val updateChannel: UpdateChannel = UpdateChannel.GITEE,
     val giteeReleaseRepo: String = AppUpdater.DEFAULT_GITEE_REPO,
+    // 桌面小组件设置
+    val widgetTransparency: WidgetTransparencyStyle = WidgetTransparencyStyle.GLASS,
+    val widgetDailyGoalMinutes: Int = 120,
 )
 
 class GlazePreferences(private val context: Context) {
@@ -147,6 +151,10 @@ class GlazePreferences(private val context: Context) {
             } ?: UpdateChannel.GITEE,
             giteeReleaseRepo = p[Keys.GITEE_RELEASE_REPO]?.ifBlank { AppUpdater.DEFAULT_GITEE_REPO }
                 ?: AppUpdater.DEFAULT_GITEE_REPO,
+            widgetTransparency = p[Keys.WIDGET_TRANSPARENCY]?.let {
+                runCatching { WidgetTransparencyStyle.valueOf(it) }.getOrNull()
+            } ?: WidgetTransparencyStyle.GLASS,
+            widgetDailyGoalMinutes = (p[Keys.WIDGET_DAILY_GOAL_MIN] ?: 120).coerceIn(15, 600),
         )
     }
 
@@ -246,6 +254,12 @@ class GlazePreferences(private val context: Context) {
     suspend fun setGiteeReleaseRepo(repo: String) =
         update { it[Keys.GITEE_RELEASE_REPO] = repo.trim().trim('/').ifEmpty { AppUpdater.DEFAULT_GITEE_REPO } }
 
+    suspend fun setWidgetTransparency(style: WidgetTransparencyStyle) =
+        update { it[Keys.WIDGET_TRANSPARENCY] = style.name }
+
+    suspend fun setWidgetDailyGoalMinutes(minutes: Int) =
+        update { it[Keys.WIDGET_DAILY_GOAL_MIN] = minutes.coerceIn(15, 600) }
+
     private suspend fun update(block: (MutablePreferences) -> Unit) {
         context.glazeDataStore.edit(block)
     }
@@ -296,5 +310,7 @@ class GlazePreferences(private val context: Context) {
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
         val UPDATE_CHANNEL = stringPreferencesKey("update_channel")
         val GITEE_RELEASE_REPO = stringPreferencesKey("gitee_release_repo")
+        val WIDGET_TRANSPARENCY = stringPreferencesKey("widget_transparency")
+        val WIDGET_DAILY_GOAL_MIN = intPreferencesKey("widget_daily_goal_min")
     }
 }

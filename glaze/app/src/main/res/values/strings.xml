@@ -1,3 +1,9 @@
 <resources>
     <string name="app_name">Glaze</string>
+    <string name="widget_todo_label">今日待办清单</string>
+    <string name="widget_todo_desc">快速查看、勾选今日待办与习惯，一键开启专注</string>
+    <string name="widget_focus_label">今日专注概览</string>
+    <string name="widget_focus_desc">一览今日累计专注时长与目标进度，一键启动专注</string>
+    <string name="widget_countdown_label">未来倒数日</string>
+    <string name="widget_countdown_desc">聚焦最近的重要日程，一眼掌握剩余天数</string>
 </resources>
