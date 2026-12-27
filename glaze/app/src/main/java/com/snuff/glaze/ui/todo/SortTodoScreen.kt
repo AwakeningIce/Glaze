@@ -121,7 +121,7 @@ fun SortTodoScreen(
                     }
                     item(key = "todo_reorder_list") {
                         GlazeReorderableColumn(
-                            items = items,
+                            items = items.toList(),
                             key = { it.id },
                             itemSpacing = 10.dp,
                             parentListState = listState,

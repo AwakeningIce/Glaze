@@ -138,6 +138,7 @@ fun <T> GlazeReorderableColumn(
 
     val itemCoords = remember { mutableMapOf<Any, LayoutCoordinates>() }
     val handleCoords = remember { mutableMapOf<Any, LayoutCoordinates>() }
+    val longPressCoords = remember { mutableMapOf<Any, LayoutCoordinates>() }
     val itemHeights = remember { mutableMapOf<Any, Float>() }
     val neighborOffsets = remember { mutableStateMapOf<Any, Animatable<Float, AnimationVector1D>>() }
 
@@ -153,8 +154,8 @@ fun <T> GlazeReorderableColumn(
     }
 
     // 仅在空闲时同步外部数据；提交后等待 DataStore/DB 回流目标顺序，杜绝松手闪回旧顺序
-    val externalKeys = remember(items, key) { items.map(key) }
-    LaunchedEffect(items, draggingKey, settlingKey, pendingCommittedKeys) {
+    val externalKeys = items.map(key)
+    LaunchedEffect(externalKeys, items, draggingKey, settlingKey, pendingCommittedKeys) {
         if (draggingKey != null || settlingKey != null) return@LaunchedEffect
         val pending = pendingCommittedKeys
         if (pending != null) {
@@ -228,7 +229,7 @@ fun <T> GlazeReorderableColumn(
     }
 
     fun startDrag(itemKey: Any, initialRootY: Float) {
-        if (workingItems.size <= 1 || settlingKey != null) return
+        if (workingItems.size <= 1 || draggingKey != null || settlingKey != null) return
         draggingKey = itemKey
         dragOffsetY = 0f
         lastPointerRootY = initialRootY
@@ -365,26 +366,28 @@ fun <T> GlazeReorderableColumn(
                         }
                     }
 
-                val longPressDragMod = Modifier.pointerInput(itemKey, workingItems.size) {
-                    if (workingItems.size <= 1) return@pointerInput
-                    detectDragGesturesAfterLongPress(
-                        onDragStart = { startOffset ->
-                            val coords = itemCoords[itemKey]
-                            if (coords != null && coords.isAttached) {
-                                startDrag(itemKey, coords.localToRoot(startOffset).y)
-                            }
-                        },
-                        onDrag = { change, _ ->
-                            val coords = itemCoords[itemKey]
-                            if (coords != null && coords.isAttached) {
-                                moveDragToRootY(coords.localToRoot(change.position).y)
-                            }
-                            change.consume()
-                        },
-                        onDragEnd = { endDrag() },
-                        onDragCancel = { endDrag() },
-                    )
-                }
+                val longPressDragMod = Modifier
+                    .onGloballyPositioned { coords -> longPressCoords[itemKey] = coords }
+                    .pointerInput(itemKey, workingItems.size) {
+                        if (workingItems.size <= 1) return@pointerInput
+                        detectDragGesturesAfterLongPress(
+                            onDragStart = { startOffset ->
+                                val coords = longPressCoords[itemKey]
+                                if (coords != null && coords.isAttached) {
+                                    startDrag(itemKey, coords.localToRoot(startOffset).y)
+                                }
+                            },
+                            onDrag = { change, _ ->
+                                val coords = longPressCoords[itemKey]
+                                if (coords != null && coords.isAttached) {
+                                    moveDragToRootY(coords.localToRoot(change.position).y)
+                                }
+                                change.consume()
+                            },
+                            onDragEnd = { endDrag() },
+                            onDragCancel = { endDrag() },
+                        )
+                    }
 
                 val rowScope = remember(isDragging, dragHandleMod, longPressDragMod) {
                     GlazeReorderableItemScope(
