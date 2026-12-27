@@ -28,9 +28,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -132,7 +130,8 @@ fun <T> GlazeReorderableColumn(
     var draggingKey by remember { mutableStateOf<Any?>(null) }
     var settlingKey by remember { mutableStateOf<Any?>(null) }
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
-    val settleOffset = remember { Animatable(0f) }
+    var settleAnim by remember { mutableStateOf<Animatable<Float, AnimationVector1D>?>(null) }
+    var pendingCommittedKeys by remember { mutableStateOf<List<Any>?>(null) }
     var startKeysSnapshot by remember { mutableStateOf<List<Any>>(emptyList()) }
     var lastPointerRootY by remember { mutableFloatStateOf(0f) }
     var isFingerDown by remember { mutableStateOf(false) }
@@ -145,17 +144,44 @@ fun <T> GlazeReorderableColumn(
     val latestKey by rememberUpdatedState(key)
     val latestOnReorderFinished by rememberUpdatedState(onReorderFinished)
 
-    // 仅在空闲时同步外部数据变化，避免拖动过程中被重组覆盖
+    // 异步持久化回流超时兜底，防止外部修正或拒绝新顺序后永久锁住同步
+    LaunchedEffect(pendingCommittedKeys) {
+        if (pendingCommittedKeys != null) {
+            delay(600L)
+            pendingCommittedKeys = null
+        }
+    }
+
+    // 仅在空闲时同步外部数据；提交后等待 DataStore/DB 回流目标顺序，杜绝松手闪回旧顺序
     val externalKeys = remember(items, key) { items.map(key) }
-    LaunchedEffect(externalKeys, draggingKey, settlingKey) {
-        if (draggingKey == null && settlingKey == null) {
+    LaunchedEffect(items, draggingKey, settlingKey, pendingCommittedKeys) {
+        if (draggingKey != null || settlingKey != null) return@LaunchedEffect
+        val pending = pendingCommittedKeys
+        if (pending != null) {
+            if (externalKeys == pending) {
+                pendingCommittedKeys = null
+                if (workingItems.toList() != items) {
+                    workingItems.clear()
+                    workingItems.addAll(items)
+                }
+            }
+            return@LaunchedEffect
+        }
+        if (workingItems.toList() != items) {
             workingItems.clear()
             workingItems.addAll(items)
         }
     }
 
-    fun getOrCreateNeighborAnim(itemKey: Any): Animatable<Float, AnimationVector1D> =
-        neighborOffsets.getOrPut(itemKey) { Animatable(0f) }
+    fun swapNeighborAnimated(neighborKey: Any, signedStep: Float) {
+        // 同步初始化为「残留偏移 + 步长」，确保换位当帧邻居视觉位置纹丝不动
+        val prev = neighborOffsets[neighborKey]?.value ?: 0f
+        val anim = Animatable(prev + signedStep)
+        neighborOffsets[neighborKey] = anim
+        scope.launch {
+            anim.animateTo(0f, reorderNeighborSpring)
+        }
+    }
 
     fun checkAndSwapIfNeeded(activeKey: Any) {
         var guard = 0
@@ -176,11 +202,7 @@ fun <T> GlazeReorderableColumn(
                     workingItems.removeAt(currentIdx + 1)
                     workingItems.add(currentIdx, belowItem)
                     dragOffsetY -= step
-                    val anim = getOrCreateNeighborAnim(belowKey)
-                    scope.launch {
-                        anim.snapTo(step)
-                        anim.animateTo(0f, reorderNeighborSpring)
-                    }
+                    swapNeighborAnimated(belowKey, step)
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     swapped = true
                 }
@@ -196,11 +218,7 @@ fun <T> GlazeReorderableColumn(
                     workingItems.removeAt(currentIdx - 1)
                     workingItems.add(currentIdx, aboveItem)
                     dragOffsetY += step
-                    val anim = getOrCreateNeighborAnim(aboveKey)
-                    scope.launch {
-                        anim.snapTo(-step)
-                        anim.animateTo(0f, reorderNeighborSpring)
-                    }
+                    swapNeighborAnimated(aboveKey, -step)
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     swapped = true
                 }
@@ -233,15 +251,21 @@ fun <T> GlazeReorderableColumn(
         val startOffset = dragOffsetY
         val changed = workingItems.map(latestKey) != startKeysSnapshot
         val resultList = workingItems.toList()
-        draggingKey = null
+        if (changed) {
+            pendingCommittedKeys = resultList.map(latestKey)
+        }
+        // 同步切换至同起点 settleAnim，确保松手第 1 帧零回跳闪烁
+        val anim = Animatable(startOffset)
+        settleAnim = anim
         settlingKey = activeKey
+        draggingKey = null
+        dragOffsetY = 0f
         scope.launch {
-            settleOffset.snapTo(startOffset)
             if (kotlin.math.abs(startOffset) > 0.5f) {
-                settleOffset.animateTo(0f, reorderSettleSpring)
+                anim.animateTo(0f, reorderSettleSpring)
             }
             settlingKey = null
-            dragOffsetY = 0f
+            settleAnim = null
             if (changed) {
                 latestOnReorderFinished(resultList)
             }
@@ -296,6 +320,11 @@ fun <T> GlazeReorderableColumn(
                     targetValue = if (isDragging) 12.dp else 0.dp,
                     animationSpec = reorderElevationSpring,
                     label = "ReorderElevation",
+                )
+                val highlightAlpha by animateFloatAsState(
+                    targetValue = if (elevateOnDrag && isDragging) 0.96f else 0f,
+                    animationSpec = reorderScaleSpring,
+                    label = "ReorderHighlightAlpha",
                 )
                 val neighborAnim = neighborOffsets[itemKey]
 
@@ -376,27 +405,19 @@ fun <T> GlazeReorderableColumn(
                         .graphicsLayer {
                             translationY = when {
                                 isDragging -> dragOffsetY
-                                isSettling -> settleOffset.value
+                                isSettling -> settleAnim?.value ?: 0f
                                 else -> neighborAnim?.value ?: 0f
                             }
                             scaleX = scale
                             scaleY = scale
+                            shadowElevation = elevation.toPx()
+                            shape = dragShape
+                            clip = false
                         }
                         .then(
-                            if (elevation > 0.dp) {
-                                Modifier.shadow(
-                                    elevation = elevation,
-                                    shape = dragShape,
-                                    clip = false,
-                                )
-                            } else Modifier,
-                        )
-                        .then(
-                            if (elevateOnDrag && (isDragging || isSettling)) {
+                            if (elevateOnDrag) {
                                 Modifier.continuousBackground(
-                                    color = scheme.surfaceContainerHigh.copy(
-                                        alpha = if (isDragging) 0.96f else 0.6f,
-                                    ),
+                                    color = scheme.surfaceContainerHigh.copy(alpha = highlightAlpha),
                                     cornerRadius = dragCornerRadius,
                                 )
                             } else Modifier,
