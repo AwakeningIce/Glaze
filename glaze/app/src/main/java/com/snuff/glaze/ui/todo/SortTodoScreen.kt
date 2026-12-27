@@ -127,15 +127,14 @@ fun SortTodoScreen(
                             parentListState = listState,
                             elevateOnDrag = false,
                             dragCornerRadius = 20.dp,
+                            enableLongPress = true,
                             onReorderFinished = { reordered ->
                                 items.clear()
                                 items.addAll(reordered)
                             },
                         ) { _, item ->
                             Card(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .then(longPressDragModifier),
+                                modifier = Modifier.fillMaxWidth(),
                                 insideMargin = PaddingValues(start = 6.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
                             ) {
                                 Row(
