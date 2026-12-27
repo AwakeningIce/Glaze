@@ -66,6 +66,7 @@ class GlazeDatabaseHelper(context: Context) :
                 habit_target_value INTEGER NOT NULL DEFAULT 1,
                 habit_unit_type TEXT NOT NULL,
                 habit_custom_unit TEXT NOT NULL DEFAULT '',
+                tag_ids_json TEXT NOT NULL DEFAULT '[]',
                 created_at INTEGER NOT NULL,
                 updated_at INTEGER NOT NULL,
                 deleted_at INTEGER
@@ -168,6 +169,7 @@ class GlazeDatabaseHelper(context: Context) :
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_focus_sessions_date ON focus_sessions(business_date)")
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_clock_on_date ON clock_on_records(business_date, type)")
         createPerformanceIndexes(db)
+        createV3TablesAndColumns(db)
 
         seedBuiltInMottos(db)
     }
@@ -176,6 +178,56 @@ class GlazeDatabaseHelper(context: Context) :
         if (oldVersion < 2) {
             createPerformanceIndexes(db)
         }
+        if (oldVersion < 3) {
+            createV3TablesAndColumns(db)
+        }
+    }
+
+    private fun createV3TablesAndColumns(db: SQLiteDatabase) {
+        // 幂等为存量 todo_items 补充 tag_ids_json 列（向后兼容 V2）
+        var hasTagColumn = false
+        db.rawQuery("PRAGMA table_info(todo_items)", null).use { c ->
+            val nameIdx = c.getColumnIndex("name")
+            while (c.moveToNext()) {
+                if (nameIdx >= 0 && c.getString(nameIdx) == "tag_ids_json") {
+                    hasTagColumn = true
+                    break
+                }
+            }
+        }
+        if (!hasTagColumn) {
+            db.execSQL("ALTER TABLE todo_items ADD COLUMN tag_ids_json TEXT NOT NULL DEFAULT '[]'")
+        }
+
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS todo_subtasks (
+                id TEXT PRIMARY KEY NOT NULL,
+                todo_id TEXT NOT NULL,
+                title TEXT NOT NULL,
+                completed INTEGER NOT NULL DEFAULT 0,
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL,
+                deleted_at INTEGER
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS todo_tags (
+                id TEXT PRIMARY KEY NOT NULL,
+                name TEXT NOT NULL,
+                color_argb INTEGER NOT NULL,
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL,
+                deleted_at INTEGER
+            )
+            """.trimIndent(),
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_subtasks_todo_deleted ON todo_subtasks(todo_id, deleted_at, sort_order)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_tags_deleted_sort ON todo_tags(deleted_at, sort_order)")
     }
 
     private fun createPerformanceIndexes(db: SQLiteDatabase) {
@@ -201,7 +253,7 @@ class GlazeDatabaseHelper(context: Context) :
 
     companion object {
         const val DB_NAME = "glaze.db"
-        const val DB_VERSION = 2
+        const val DB_VERSION = 3
 
         val BUILT_IN_MOTTOS = listOf(
             "千里之行，始于足下。",

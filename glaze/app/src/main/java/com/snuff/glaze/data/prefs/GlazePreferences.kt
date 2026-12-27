@@ -21,6 +21,8 @@ import com.snuff.glaze.data.model.ClockLayoutModule
 import com.snuff.glaze.data.model.ClockProgressModule
 import com.snuff.glaze.data.model.ClockStyle
 import com.snuff.glaze.data.model.ThemeMode
+import com.snuff.glaze.data.model.TodoGestureMode
+import com.snuff.glaze.data.model.TodoSwipeAction
 import com.snuff.glaze.data.model.WidgetTransparencyStyle
 import com.snuff.glaze.update.AppUpdater
 import com.snuff.glaze.update.UpdateChannel
@@ -89,6 +91,10 @@ data class GlazeSettings(
     val widgetDailyGoalMinutes: Int = 120,
     // 宽屏与平板侧边导航栏默认收起为图标轨
     val tabletNavDefaultCollapsed: Boolean = false,
+    // V3-M1 待办快捷手势偏好
+    val todoGestureMode: TodoGestureMode = TodoGestureMode.SWIPE,
+    val todoLeftSwipeAction: TodoSwipeAction = TodoSwipeAction.ACTION_MENU,
+    val todoRightSwipeAction: TodoSwipeAction = TodoSwipeAction.NONE,
 )
 
 class GlazePreferences(private val context: Context) {
@@ -160,6 +166,15 @@ class GlazePreferences(private val context: Context) {
             } ?: WidgetTransparencyStyle.GLASS,
             widgetDailyGoalMinutes = (p[Keys.WIDGET_DAILY_GOAL_MIN] ?: 120).coerceIn(15, 600),
             tabletNavDefaultCollapsed = p[Keys.TABLET_NAV_DEFAULT_COLLAPSED] ?: false,
+            todoGestureMode = p[Keys.TODO_GESTURE_MODE]?.let {
+                runCatching { TodoGestureMode.valueOf(it) }.getOrNull()
+            } ?: TodoGestureMode.SWIPE,
+            todoLeftSwipeAction = p[Keys.TODO_LEFT_SWIPE_ACTION]?.let {
+                runCatching { TodoSwipeAction.valueOf(it) }.getOrNull()
+            } ?: TodoSwipeAction.ACTION_MENU,
+            todoRightSwipeAction = p[Keys.TODO_RIGHT_SWIPE_ACTION]?.let {
+                runCatching { TodoSwipeAction.valueOf(it) }.getOrNull()
+            } ?: TodoSwipeAction.NONE,
         )
     }
 
@@ -268,6 +283,15 @@ class GlazePreferences(private val context: Context) {
     suspend fun setTabletNavDefaultCollapsed(collapsed: Boolean) =
         update { it[Keys.TABLET_NAV_DEFAULT_COLLAPSED] = collapsed }
 
+    suspend fun setTodoGestureMode(mode: TodoGestureMode) =
+        update { it[Keys.TODO_GESTURE_MODE] = mode.name }
+
+    suspend fun setTodoLeftSwipeAction(action: TodoSwipeAction) =
+        update { it[Keys.TODO_LEFT_SWIPE_ACTION] = action.name }
+
+    suspend fun setTodoRightSwipeAction(action: TodoSwipeAction) =
+        update { it[Keys.TODO_RIGHT_SWIPE_ACTION] = action.name }
+
     private suspend fun update(block: (MutablePreferences) -> Unit) {
         context.glazeDataStore.edit(block)
     }
@@ -321,5 +345,8 @@ class GlazePreferences(private val context: Context) {
         val WIDGET_TRANSPARENCY = stringPreferencesKey("widget_transparency")
         val WIDGET_DAILY_GOAL_MIN = intPreferencesKey("widget_daily_goal_min")
         val TABLET_NAV_DEFAULT_COLLAPSED = booleanPreferencesKey("tablet_nav_default_collapsed")
+        val TODO_GESTURE_MODE = stringPreferencesKey("todo_gesture_mode")
+        val TODO_LEFT_SWIPE_ACTION = stringPreferencesKey("todo_left_swipe_action")
+        val TODO_RIGHT_SWIPE_ACTION = stringPreferencesKey("todo_right_swipe_action")
     }
 }

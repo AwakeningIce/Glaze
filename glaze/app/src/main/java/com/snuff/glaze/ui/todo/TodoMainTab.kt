@@ -76,6 +76,9 @@ import com.snuff.glaze.data.model.HabitPeriod
 import com.snuff.glaze.data.model.TimerMode
 import com.snuff.glaze.data.model.TodoCollection
 import com.snuff.glaze.data.model.TodoItem
+import com.snuff.glaze.data.model.TodoSubtask
+import com.snuff.glaze.data.model.TodoSwipeAction
+import com.snuff.glaze.data.model.TodoTag
 import com.snuff.glaze.data.model.TodoType
 import com.snuff.glaze.data.model.parseIsoDateOrNull
 import com.snuff.glaze.data.prefs.GlazeSettings
@@ -96,6 +99,8 @@ fun TodoMainTabContent(
     collections: List<TodoCollection>,
     checkIns: List<HabitCheckIn>,
     countdowns: List<FutureCountdown>,
+    subtasks: List<TodoSubtask> = emptyList(),
+    tags: List<TodoTag> = emptyList(),
     settings: GlazeSettings,
     topPadding: Dp,
     bottomPadding: Dp,
@@ -109,6 +114,10 @@ fun TodoMainTabContent(
     onTogglePin: (String) -> Unit,
     onRequestMerge: (TodoItem) -> Unit,
     onDeleteTodo: (String) -> Unit,
+    onToggleSubtask: (String) -> Unit = {},
+    onAddSubtask: (todoId: String, title: String) -> Unit = { _, _ -> },
+    onOpenTagManager: () -> Unit = {},
+    onLongPressTodo: (TodoItem) -> Unit = {},
     onOpenSort: () -> Unit,
     onStartTimerHint: (TodoItem) -> Unit,
     onStartCollectionFocus: (TodoCollection, List<TodoItem>) -> Unit,
@@ -140,6 +149,8 @@ fun TodoMainTabContent(
                 todos = todos,
                 collections = collections,
                 checkIns = checkIns,
+                subtasks = subtasks,
+                tags = tags,
                 settings = settings,
                 topPadding = topPadding,
                 bottomPadding = bottomPadding,
@@ -148,10 +159,16 @@ fun TodoMainTabContent(
                 searchQuery = searchQuery,
                 selectedTodoId = if (splitMode) selectedTodoId else null,
                 onOpenDetail = onOpenDetail,
+                onEditTodo = onEditTodo,
                 onToggleComplete = onToggleComplete,
                 onToggleHabitToday = onToggleHabitToday,
                 onTogglePin = onTogglePin,
                 onRequestMerge = onRequestMerge,
+                onDeleteTodo = onDeleteTodo,
+                onToggleSubtask = onToggleSubtask,
+                onAddSubtask = onAddSubtask,
+                onOpenTagManager = onOpenTagManager,
+                onLongPressTodo = onLongPressTodo,
                 onOpenSort = onOpenSort,
                 onStartTimerHint = onStartTimerHint,
                 listState = todoListState,
@@ -226,6 +243,8 @@ private fun TodoListSection(
     todos: List<TodoItem>,
     collections: List<TodoCollection>,
     checkIns: List<HabitCheckIn>,
+    subtasks: List<TodoSubtask>,
+    tags: List<TodoTag>,
     settings: GlazeSettings,
     topPadding: Dp,
     bottomPadding: Dp,
@@ -234,10 +253,16 @@ private fun TodoListSection(
     searchQuery: String,
     selectedTodoId: String? = null,
     onOpenDetail: (TodoItem) -> Unit,
+    onEditTodo: (TodoItem) -> Unit,
     onToggleComplete: (String) -> Unit,
     onToggleHabitToday: (String) -> Unit,
     onTogglePin: (String) -> Unit,
     onRequestMerge: (TodoItem) -> Unit,
+    onDeleteTodo: (String) -> Unit,
+    onToggleSubtask: (String) -> Unit,
+    onAddSubtask: (todoId: String, title: String) -> Unit,
+    onOpenTagManager: () -> Unit,
+    onLongPressTodo: (TodoItem) -> Unit,
     onOpenSort: () -> Unit,
     onStartTimerHint: (TodoItem) -> Unit,
     listState: LazyListState,
@@ -249,17 +274,21 @@ private fun TodoListSection(
     val today = LocalDate.now()
     val todayStr = today.toString()
     var filterType by remember { mutableStateOf<TodoType?>(null) }
+    var selectedTagIds by remember { mutableStateOf<Set<String>>(emptySet()) }
 
     val collectionMap = remember(collections) { collections.associateBy { it.id } }
     val checkInsByTodo = remember(checkIns) { checkIns.groupBy { it.todoId } }
+    val subtasksByTodo = remember(subtasks) { subtasks.groupBy { it.todoId } }
+    val tagMap = remember(tags) { tags.associateBy { it.id } }
 
-    val filtered = remember(todos, filterType, searchQuery, settings.fixedSortOrder, todayStr) {
+    val filtered = remember(todos, filterType, selectedTagIds, searchQuery, settings.fixedSortOrder, todayStr) {
         val base = todos.filter { item ->
             // 隐藏「完成后第二天不再显示」且完成于过去的普通待办
             val hiddenNextDay = item.completed && item.hideNextDay &&
                 item.completedDate != null && item.completedDate != todayStr
             if (hiddenNextDay) return@filter false
             if (filterType != null && item.type != filterType) return@filter false
+            if (selectedTagIds.isNotEmpty() && selectedTagIds.none { it in item.tagIds }) return@filter false
             if (searchQuery.isNotBlank()) {
                 val q = searchQuery.trim().lowercase()
                 item.title.lowercase().contains(q) || item.note.lowercase().contains(q)
@@ -333,12 +362,30 @@ private fun TodoListSection(
             }
         }
 
+        // 轻量多标签筛选栏（仅在已创建标签时展示）
+        if (tags.isNotEmpty()) {
+            item(key = "tag_filter_row") {
+                TodoTagFilterRow(
+                    tags = tags,
+                    selectedTagIds = selectedTagIds,
+                    onToggleTag = { tid ->
+                        selectedTagIds = if (tid in selectedTagIds) {
+                            selectedTagIds - tid
+                        } else {
+                            selectedTagIds + tid
+                        }
+                    },
+                    onOpenTagManager = onOpenTagManager,
+                )
+            }
+        }
+
         if (filtered.isEmpty()) {
             if (dataLoaded) {
                 item(key = "empty_todos") {
                     GlazeEmptyCard(
                         icon = NexioIcons.Tasks,
-                        title = if (searchQuery.isNotBlank()) "没有匹配的待办" else "还没有待办",
+                        title = if (searchQuery.isNotBlank() || selectedTagIds.isNotEmpty()) "没有匹配的待办" else "还没有待办",
                         subtitle = "点击右上角 + 创建普通待办、目标或习惯",
                     )
                 }
@@ -346,6 +393,10 @@ private fun TodoListSection(
         } else {
             items(filtered, key = { it.id }) { item ->
                 val itemCheckIns = checkInsByTodo[item.id].orEmpty()
+                val itemSubtasks = subtasksByTodo[item.id].orEmpty()
+                val itemTags = remember(item.tagIds, tagMap) {
+                    item.tagIds.mapNotNull { tagMap[it] }
+                }
                 val periodProgress = remember(itemCheckIns, item.habitPeriod, todayStr) {
                     if (item.type != TodoType.HABIT) 0.0
                     else computeHabitPeriodProgress(itemCheckIns, item, today)
@@ -353,181 +404,55 @@ private fun TodoListSection(
                 val checkedToday = remember(itemCheckIns, todayStr) {
                     itemCheckIns.any { it.businessDate == todayStr }
                 }
-                TodoItemCard(
+                val primaryAction = {
+                    when {
+                        item.type == TodoType.HABIT && item.timerMode == TimerMode.NO_TIMER ->
+                            onToggleHabitToday(item.id)
+                        item.timerMode == TimerMode.NO_TIMER ->
+                            onToggleComplete(item.id)
+                        else -> onStartTimerHint(item)
+                    }
+                }
+                TodoSwipeActionContainer(
                     item = item,
-                    collectionName = item.collectionId?.let { collectionMap[it]?.name },
-                    hideStrikethrough = settings.hideStrikethrough,
-                    habitCheckedToday = checkedToday,
-                    habitPeriodProgress = periodProgress,
-                    selected = selectedTodoId == item.id,
-                    onClick = { onOpenDetail(item) },
-                    onPrimaryAction = {
-                        when {
-                            item.type == TodoType.HABIT && item.timerMode == TimerMode.NO_TIMER ->
-                                onToggleHabitToday(item.id)
-                            item.timerMode == TimerMode.NO_TIMER ->
-                                onToggleComplete(item.id)
-                            else -> onStartTimerHint(item)
+                    gestureMode = settings.todoGestureMode,
+                    leftSwipeAction = settings.todoLeftSwipeAction,
+                    rightSwipeAction = settings.todoRightSwipeAction,
+                    onExecuteSwipeAction = { action ->
+                        when (action) {
+                            TodoSwipeAction.COMPLETE -> {
+                                if (item.type == TodoType.HABIT) onToggleHabitToday(item.id)
+                                else onToggleComplete(item.id)
+                            }
+                            TodoSwipeAction.START_FOCUS -> onStartTimerHint(item)
+                            TodoSwipeAction.PIN -> onTogglePin(item.id)
+                            TodoSwipeAction.EDIT -> onEditTodo(item)
+                            TodoSwipeAction.DELETE -> onDeleteTodo(item.id)
+                            else -> Unit
                         }
                     },
                     onTogglePin = { onTogglePin(item.id) },
-                    onMerge = { onRequestMerge(item) },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun TodoItemCard(
-    item: TodoItem,
-    collectionName: String?,
-    hideStrikethrough: Boolean,
-    habitCheckedToday: Boolean,
-    habitPeriodProgress: Double,
-    selected: Boolean = false,
-    onClick: () -> Unit,
-    onPrimaryAction: () -> Unit,
-    onTogglePin: () -> Unit,
-    onMerge: () -> Unit,
-) {
-    val scheme = NexioTheme.colorScheme
-    val isDone = if (item.type == TodoType.HABIT) habitCheckedToday else item.completed
-
-    Card(
-        onClick = onClick,
-        pressFeedbackType = PressFeedbackType.Sink,
-        insideMargin = PaddingValues(16.dp),
-        colors = if (selected) {
-            CardDefaults.defaultColors(color = scheme.tertiaryContainer)
-        } else {
-            CardDefaults.defaultColors()
-        },
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            // 左侧完成勾选框（不计时待办 / 习惯）
-            if (item.timerMode == TimerMode.NO_TIMER) {
-                Checkbox(
-                    state = if (isDone) ToggleableState.On else ToggleableState.Off,
-                    onClick = onPrimaryAction,
-                )
-            }
-
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    if (item.pinned) {
-                        Icon(
-                            imageVector = NexioIcons.Pin,
-                            contentDescription = "已置顶",
-                            tint = scheme.primary,
-                            modifier = Modifier.size(14.dp),
-                        )
-                    }
-                    NexioText(
-                        text = item.title,
-                        style = NexioTheme.textStyles.headline2.copy(
-                            textDecoration = if (isDone && !hideStrikethrough) {
-                                TextDecoration.LineThrough
-                            } else TextDecoration.None,
-                        ),
-                        color = if (isDone) scheme.onSurfaceVariant else scheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                    onEdit = { onEditTodo(item) },
+                    onDelete = { onDeleteTodo(item.id) },
+                    onLongPress = { onLongPressTodo(item) },
+                ) { onCardClickOverride, onCardLongPress ->
+                    TodoSwipeCardBody(
+                        item = item,
+                        collectionName = item.collectionId?.let { collectionMap[it]?.name },
+                        tags = itemTags,
+                        subtasks = itemSubtasks,
+                        hideStrikethrough = settings.hideStrikethrough,
+                        habitCheckedToday = checkedToday,
+                        habitPeriodProgress = periodProgress,
+                        selected = selectedTodoId == item.id,
+                        onClick = onCardClickOverride ?: { onOpenDetail(item) },
+                        onLongClick = onCardLongPress,
+                        onPrimaryAction = primaryAction,
+                        onTogglePin = { onTogglePin(item.id) },
+                        onMerge = { onRequestMerge(item) },
+                        onToggleSubtask = onToggleSubtask,
+                        onAddSubtask = { title -> onAddSubtask(item.id, title) },
                     )
-                }
-
-                Spacer(Modifier.height(5.dp))
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    GlazeTag(
-                        text = when (item.type) {
-                            TodoType.NORMAL -> if (item.timerMode == TimerMode.COUNTDOWN) {
-                                "${item.durationMinutes} 分钟"
-                            } else item.timerMode.label
-                            TodoType.GOAL -> "目标 · ${formatNumber(item.goalProgress)}/${formatNumber(item.goalTarget)}${item.displayUnit()}"
-                            TodoType.HABIT -> "${item.habitPeriod.label} · ${formatNumber(habitPeriodProgress)}/${item.habitTargetValue}${item.displayUnit()}"
-                        },
-                        containerColor = if (item.type == TodoType.NORMAL) {
-                            scheme.secondaryContainer
-                        } else scheme.tertiaryContainer,
-                        contentColor = if (item.type == TodoType.NORMAL) {
-                            scheme.onSurfaceSecondary
-                        } else scheme.onTertiaryContainer,
-                    )
-                    if (collectionName != null) {
-                        GlazeTag(
-                            text = collectionName,
-                            containerColor = scheme.secondaryContainer.copy(alpha = 0.7f),
-                            contentColor = scheme.onSurfaceVariant,
-                        )
-                    }
-                }
-
-                if (item.type == TodoType.GOAL && item.goalTarget > 0.0) {
-                    Spacer(Modifier.height(8.dp))
-                    ProgressBar(progress = item.goalRatio())
-                }
-
-                if (item.note.isNotBlank()) {
-                    Spacer(Modifier.height(4.dp))
-                    NexioText(
-                        text = item.note,
-                        style = NexioTheme.textStyles.footnote2,
-                        color = scheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-
-            // 右侧快捷操作：开始 / 打卡
-            if (item.timerMode != TimerMode.NO_TIMER) {
-                FlatIconButton(
-                    onClick = onPrimaryAction,
-                    backgroundColor = scheme.tertiaryContainer,
-                ) {
-                    Icon(
-                        imageVector = NexioIcons.Play,
-                        contentDescription = "开始专注",
-                        tint = scheme.primary,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    FlatIconButton(
-                        onClick = onTogglePin,
-                        backgroundColor = scheme.secondaryContainer.copy(alpha = 0.6f),
-                    ) {
-                        Icon(
-                            imageVector = NexioIcons.Pin,
-                            contentDescription = "置顶",
-                            tint = if (item.pinned) scheme.primary else scheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                    FlatIconButton(
-                        onClick = onMerge,
-                        backgroundColor = scheme.secondaryContainer.copy(alpha = 0.6f),
-                    ) {
-                        Icon(
-                            imageVector = NexioIcons.Merge,
-                            contentDescription = "合并",
-                            tint = scheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
                 }
             }
         }

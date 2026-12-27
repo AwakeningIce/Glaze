@@ -10,6 +10,8 @@ import com.snuff.glaze.data.model.MottoItem
 import com.snuff.glaze.data.model.TodoCollection
 import com.snuff.glaze.data.model.TodoItem
 import com.snuff.glaze.data.model.TodoReminder
+import com.snuff.glaze.data.model.TodoSubtask
+import com.snuff.glaze.data.model.TodoTag
 import com.snuff.glaze.data.model.parseIsoDateOrNull
 import com.snuff.glaze.data.repository.GlazeRepository
 import com.snuff.glaze.reminder.ReminderScheduler
@@ -40,6 +42,8 @@ data class GlazeBackupSnapshot(
     val clockOnRecords: List<ClockOnRecord> = emptyList(),
     val reminders: List<TodoReminder> = emptyList(),
     val mottos: List<MottoItem> = emptyList(),
+    val subtasks: List<TodoSubtask> = emptyList(),
+    val tags: List<TodoTag> = emptyList(),
 )
 
 data class BackupImportResult(
@@ -265,7 +269,8 @@ class GlazeBackupManager(
 
     private fun GlazeBackupSnapshot.totalCount(): Int =
         collections.size + todos.size + habitCheckIns.size + futureCountdowns.size +
-            focusSessions.size + clockOnRecords.size + reminders.size + mottos.size
+            focusSessions.size + clockOnRecords.size + reminders.size + mottos.size +
+            subtasks.size + tags.size
 }
 
 fun formatStorageSize(bytes: Long): String = when {

@@ -120,3 +120,58 @@
 | **版本与节奏** | **`beta-0.32`**（云同步与账号）→ **`beta-0.33`**（桌面小组件）→ **`beta-0.34`**（统计增强）→ **`beta-0.35`**（平板双栏）→ **`re-0.2.0`**（V2 正式版） |
 
 - **V2-M1（`beta-0.32`，`versionCode = 39`）**：① 创建 GitHub 私有同步仓库 `AwakeningIce/glaze-cloud`；② 新增 `com.snuff.glaze.sync` 多账号云同步模块（`SyncCrypto` Keystore/PBKDF2/口令串、`GitHubStorageAdapter`、`GiteeStorageAdapter`、`WebDavStorageAdapter` 三渠道与 `CloudSyncManager` 防抖自动同步/前后台触发/双向合并/应急覆盖）；③ `AppUpdater`、`GlazePreferences` 与 `AboutScreen` 新增 GitHub / Gitee 双渠道应用内更新与一键切渠道重试（国内网络友好）；④ `GlazeRepository` 补齐 `dataChangeTick` 变动钩子与内置格言去重；⑤ 严格基于 NexioUI + SoftGlass 新建 `CloudSyncScreen`（双无环兄弟采样层、预填框浮动标签），改造 `MeMainTab` 第一张卡片顶行为 HyperOS 风格账号入口，并在 `BackupAndDataScreen` 增加云同步入口。
+- **V2-M2（`beta-0.33`，`versionCode = 42`）**：新增 3 款桌面小组件（`TodoListWidgetProvider`、`FocusOverviewWidgetProvider`、`CountdownWidgetProvider`）+ `TodoWidgetRemoteViewsService` + `GlazeWidgetUpdater` / `GlazeWidgetThemeHelper` / `GlazeWidgetPinHelper`（含 `MIUIOP(10017)` 正规权限检测与跳转引导）+ `WidgetSettingsScreen`（实时预览与一键添加），完整保留 HyperOS 小组件元数据与「小部件堆叠」原生支持；修复 `RemoteViews` 对双色矢量误染色问题并完成小米 17 Ultra 真机验收。
+- **V2-M3（`beta-0.34`，`versionCode = 43`）**：全站筛选胶囊 `GlazeChoiceChip` 重构为无边框 `ContinuousCapsule` 饱满胶囊；新建 `StatsAnalytics.kt` 与 `StatsEnhancedCharts.kt`，落地连续专注连胜 + 单 `Canvas` 横滑年度 52 周热力图、周/月环比对比、24 小时高效时段分布、待办/待办集深度排行及液态玻璃 `RankingDrillDownDialog` 下钻复盘。
+- **V2-M4（`beta-0.35`，`versionCode = 44`）**：① `AppUpdater` 改用 `/releases` 列表接口（含 Beta 预发布与正式版）并统一按 `versionCode` 精确比对（保留无 `versionCode` 回退保护）；② 全 4 Tab 平板宽屏双栏适配（`maxWidth >= 840dp`：待办 `0.45/0.55` 左列表右详情及倒数日双列网格、时间轴 `0.43/0.57` 左月历汇总右记录流、统计双列图表网格、我的 `0.38/0.62` 左常驻菜单右直展设置页），新增 `LocalEmbeddedInSplitPane` 与 `LocalOverlayDialogBackdrop` 根治跨分栏弹窗穿透与文字重影，移除「我的」页顶部多余模糊延伸；③ 新增 **外观与玻璃材质 → 宽屏与平板 → 侧栏默认收起为图标轨** 持久化开关（默认展开）。
+- **V2 正式版（`re-0.2.0`，`versionCode = 45`）**：① 无损性能优化（零视觉与动效改动）：全模型与统计 DTO 标注 `@Immutable`、零异常 `parseIsoDateOrNull()`、`TodoMainTab` 预建索引去 `O(N*M)` 扫描、SQLite WAL `NORMAL` + `DB_VERSION = 2` 复合索引升级与 `reloadAll()` 读事务合并、极光缓存 LRU 收敛至 4 与 `onTrimMemory` 回收、`mainRecordKey` 改用 `dataChangeTick`、`beyondViewportPageCount = 1`；② 重构整理 `BackupAndDataScreen` 为 5 大清晰模块（云端同步快捷卡、完整 8 表概览+数据库体积、JSON 备份与覆盖二次确认弹窗、专注/作息双类型 CSV 导出与条数实时预估、清理本地缓存与 30 天前软删除墓碑维护）；③ 编译双变体包（公开包 `Glaze-re-0.2.0-vc45.apk`，`5.15 MB`，零令牌），提交 `4cf36c7` 并同步推送标签 `re-0.2.0` 与双仓 GitHub / Gitee 正式 Release（正文首行标注 `versionCode: 45`）。
+
+---
+
+## 七、V3 规划与实施路线（Q1–Q8 已确认共识）
+
+> **核心主轴**：纯粹聚焦 **方向 E** —— **「用起来顺手 + 全特效下流畅省电 + 高度自定义 + 干净代码架构」**，不掺杂学霸锁机、小组件扩充、多轨混音、海报勋章等其他模块。
+
+### 7.1 已确认设计共识（Q1–Q8）
+
+| 维度 | 最终共识 |
+| --- | --- |
+| **Q1 总体范围** | 纯粹聚焦方向 E（多端自定义 + 待办效率增强 + 全特效流畅低功耗），保持克制不摊大 |
+| **Q2 待办顺手 3 件套** | ① **待办子步骤清单（Checklist）** ② **轻量标签与颜色标记（Tags）** ③ **列表快捷手势操作** |
+| **Q3 Checklist 勾选入口** | 列表卡片展示精简进度（如 `子步骤 2/5`），点击可原地 `CardExpand` 小展开直接勾选；同时在待办详情页完整管理，并在专注计时页内支持快捷勾选当前步骤 |
+| **Q4 手势冲突策略** | 默认开启**「左滑露出快捷按钮（编辑 / 置顶 / 删除）」**，右滑保留给 `HorizontalPager` 切换主页 4 个 Tab；同时支持在「待办列表偏好」中自定义左/右滑动作，或关闭滑动手势改用长按液态玻璃快捷菜单 |
+| **Q5 4 维度高度自定义** | ① **统计页模块定制**：8 大图表自由勾选显隐并调整展示顺序<br>② **导航与启动页定制**：自选冷启动默认进入的 Tab、4 个 Tab 显示顺序与可选隐藏（护栏：`待办` 与 `我的` 至少保留）<br>③ **待办卡片密度与元素定制**：紧凑 / 标准 / 宽松三档密度，自由控制备注、标签、子步骤进度、置顶/合并快捷按钮显隐<br>④ **专注计时页交互定制**：顶栏快捷按钮显隐 + 单击/双击屏幕手势动作自定义（如双击暂停/切换沉浸） |
+| **Q6 多端偏好分层云同步** | 带总开关的分层同步：<br>• **跨端通用配置**（主题配色、DIY 时钟、计时规则、待办偏好、统计模块排序、导航与卡片定制）随云端自动双向合并<br>• **本机设备专属**（玻璃材质档位、极光背景、侧栏默认收起）手机与平板各自独立，并提供「一键强制同步全部设置」选项 |
+| **Q7 全特效硬核流畅与省电** | **拒绝通过“关特效开关”凑省电**。在四档玻璃、极光与全动效全开前提下做系统级底层治理：Baseline Profiles + Startup Profiles AOT 预编译、统计/热力图/筛选下沉 `Dispatchers.Default` 后台异步计算、全站 `layerBackdrop` 与 `Canvas` 零每帧分配审计、专注运行期与实况通知利用原生 `Chronometer` 大幅降低后台唤醒、真机 `adb shell dumpsys gfxinfo` 帧率/Jank 实测验收 |
+| **Q8 里程碑顺序与防屎山红线** | 1. **性能总攻放在最后收官**（确保全部 V3 功能定型后整体压榨最终流畅度）<br>2. **100% 向后兼容 V2**：数据库平滑增量升级（`DB_VERSION = 3`），旧版 JSON 备份与 V2 云端快照无痛导入<br>3. **反屎山架构红线**：严禁继续向近 2000 行的 `GlazeApp.kt` 或 `TodoMainTab.kt` 堆砌新逻辑；按职责拆分为独立文件与清晰状态持有者，推进过程中顺手拆解 `GlazeApp.kt` 的顶栏、弹窗宿主与导航路由 |
+
+### 7.2 V3 新增数据模型与同步兼容设计
+
+- **SQLite `DB_VERSION = 3`**（沿用 UUID 主键、`created_at`、`updated_at`、`deleted_at` 软删除字段，完整纳入备份与云同步）：
+  1. `todo_subtasks`：待办子步骤（`id`、`todo_id`、`title`、`completed`、`sort_order`、`created_at`、`updated_at`、`deleted_at`）
+  2. `todo_tags`：轻量标签定义（`id`、`name`、`color_argb`、`sort_order`、`created_at`、`updated_at`、`deleted_at`）
+  3. `todo_tag_refs`（或在 `todo_items` 增量加 `tag_ids_json` 列并兼容空默认值）：待办与标签多对多关联，优先保证旧备份零失败平滑升级。
+- **偏好云同步载荷 `PreferenceSyncPayload`**：
+  - 与业务表解耦的独立 JSON 文件，包含 `schemaVersion`、`updatedAt`、分层开关与字段映射（`sharedPreferences` 跨端通用配置 + 可选 `devicePreferences` 强制全量覆盖）；
+  - 兼容 V2 老版本地 JSON 备份与云端快照（缺失新字段/新表一律按空集合或默认值安全兜底）。
+
+### 7.3 V3 里程碑路线图（目标正式版 `re-0.3.0`）
+
+- **V3-M1（`beta-0.36`，`versionCode = 46`）— 待办顺手 3 件套**
+  - 数据库增量升至 `DB_VERSION = 3`，补齐 `todo_subtasks` / `todo_tags` 索引、CRUD 与备份/云同步映射。
+  - 按单一职责拆出独立文件：`TodoSubtaskPanel.kt`、`TodoTagComponents.kt`、`TodoSwipeItemCard.kt`。
+  - 落地：待办卡片原地 `CardExpand` 勾选子步骤 + 详情页管理 + 专注计时页内快捷勾选；彩色标签管理与多标签筛选；默认左滑快捷动作（编辑/置顶/删除），支持自定义左/右滑动作及切换长按液态玻璃快捷菜单。
+- **V3-M2（`beta-0.37`，`versionCode = 47`）— 4 维度高度自定义 & `GlazeApp` 拆解瘦身**
+  - 借机拆分 `GlazeApp.kt`（抽离主顶栏组件、全局弹窗宿主、导航路由渲染），新建独立 `InterfaceCustomizationScreen.kt`。
+  - 落地：统计页 8 大图表显隐与顺序调整；冷启动默认 Tab、底栏/侧栏顺序与可选隐藏；待办卡片三档密度及信息元素显隐；专注计时页顶栏工具显隐与单击/双击屏幕手势动作自定义。
+- **V3-M3（`beta-0.38`，`versionCode = 48`）— 多端偏好分层云同步**
+  - 在 `com.snuff.glaze.sync` 新增独立 `PreferenceSyncPayload` 与冲突合并逻辑（带总开关，跨端通用配置自动双向合并、本机设备专属各端隔离、支持「一键强制同步全部设置」）。
+  - 升级 `BackupAndDataScreen` 支持本地 JSON 备份可选包含偏好设置快照。
+- **V3-M4（`beta-0.39`，`versionCode = 49`）— 全特效硬核流畅度与系统级省电总攻**
+  - 在全特效（玻璃材质、极光背景、全动效）开启状态下做系统级性能压榨：
+    - 接入 Baseline Profiles + Startup Profiles AOT 预编译，消除冷启动与首帧 JIT 掉帧；
+    - 抽取独立 `StatsComputeEngine`，将统计/热力图/多条件筛选全量下沉 `Dispatchers.Default` 后台异步快照计算；
+    - 全站 `layerBackdrop` 录制范围审计 + `ClockFaces` / `StatsCharts` 全量 `drawWithCache` 零每帧分配改造；
+    - 前台/实况通知改用系统原生 `Chronometer` 计时内核，显著降低专注期间后台 CPU 唤醒；
+    - 使用小米 17 Ultra 真机 `adb shell dumpsys gfxinfo` 采集滑动/切页/计时帧率与 Jank 基线并逐项清零，顺手完成一轮全项目无用导入、冗余状态与文件整洁度清扫。
+- **V3 正式版（`re-0.3.0`，`versionCode = 50`）**
+  - 手机 + 平板宽屏全量回归验收，编译双变体包（公开包严格零令牌），打标并发布 GitHub & Gitee 双仓 Release（正文标注 `versionCode: 50`）。

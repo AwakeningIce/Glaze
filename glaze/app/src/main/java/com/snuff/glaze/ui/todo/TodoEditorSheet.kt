@@ -64,7 +64,11 @@ import com.snuff.glaze.data.model.HabitPeriod
 import com.snuff.glaze.data.model.TimerMode
 import com.snuff.glaze.data.model.TodoCollection
 import com.snuff.glaze.data.model.TodoItem
+import com.snuff.glaze.data.model.TodoTag
 import com.snuff.glaze.data.model.TodoType
+import com.haooz.nexioui.button.FlatIconButton
+import com.haooz.nexioui.icon.extended.Add
+import com.haooz.nexioui.icon.extended.Delete
 import com.snuff.glaze.ui.components.GlazeChoiceChip
 import com.snuff.glaze.ui.theme.glazeNestedCardColors
 import com.snuff.glaze.ui.theme.glazeSemanticColors
@@ -152,8 +156,10 @@ fun TodoEditorSheet(
     defaultShortBreakMinutes: Int,
     defaultLongBreakMinutes: Int,
     collections: List<TodoCollection>,
+    tags: List<TodoTag> = emptyList(),
     pageBackdrop: GlassBackdrop,
-    onSave: (TodoItem) -> Unit,
+    onOpenTagManager: () -> Unit = {},
+    onSave: (TodoItem, initialSubtasks: List<String>) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val scheme = NexioTheme.colorScheme
@@ -179,6 +185,10 @@ fun TodoEditorSheet(
     var habitTargetText by remember { mutableStateOf("1") }
     var habitUnitType by remember { mutableStateOf(GoalUnitType.TIMES) }
     var habitCustomUnit by remember { mutableStateOf("") }
+    // 标签与新建时预填子步骤
+    var selectedTagIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var draftSubtaskText by remember { mutableStateOf("") }
+    var draftSubtasks by remember { mutableStateOf<List<String>>(emptyList()) }
 
     LaunchedEffect(show, editing?.id, initialCollectionId) {
         if (!show) return@LaunchedEffect
@@ -205,6 +215,9 @@ fun TodoEditorSheet(
             habitTargetText = editing.habitTargetValue.toString()
             habitUnitType = editing.habitUnitType
             habitCustomUnit = editing.habitCustomUnit
+            selectedTagIds = editing.tagIds.toSet()
+            draftSubtaskText = ""
+            draftSubtasks = emptyList()
         } else {
             title = ""
             note = ""
@@ -225,6 +238,9 @@ fun TodoEditorSheet(
             habitTargetText = "1"
             habitUnitType = GoalUnitType.TIMES
             habitCustomUnit = ""
+            selectedTagIds = emptySet()
+            draftSubtaskText = ""
+            draftSubtasks = emptyList()
         }
     }
 
@@ -264,7 +280,9 @@ fun TodoEditorSheet(
                     habitTargetValue = habitTargetText.toIntOrNull()?.coerceAtLeast(1) ?: 1,
                     habitUnitType = habitUnitType,
                     habitCustomUnit = habitCustomUnit.trim(),
+                    tagIds = selectedTagIds.toList(),
                 ),
+                draftSubtasks,
             )
         },
     ) { tablet ->
@@ -585,6 +603,101 @@ fun TodoEditorSheet(
                                     singleLine = true,
                                     modifier = Modifier.weight(1f),
                                 )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 标签多选区
+            Column(Modifier.fillMaxWidth()) {
+                SmallTitle("标签")
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    insideMargin = PaddingValues(0.dp),
+                    colors = nestedColors,
+                ) {
+                    TodoTagSelectorSection(
+                        tags = tags,
+                        selectedTagIds = selectedTagIds,
+                        onToggleTagId = { tid ->
+                            selectedTagIds = if (tid in selectedTagIds) selectedTagIds - tid else selectedTagIds + tid
+                        },
+                        onOpenTagManager = onOpenTagManager,
+                    )
+                }
+            }
+
+            // 仅新建时提供快捷预填子步骤（编辑时统一在详情页管理）
+            if (editing == null) {
+                Column(Modifier.fillMaxWidth()) {
+                    SmallTitle("子步骤（选填）")
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        insideMargin = PaddingValues(16.dp),
+                        colors = nestedColors,
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            draftSubtasks.forEachIndexed { idx, step ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    NexioText(
+                                        text = "${idx + 1}. $step",
+                                        style = NexioTheme.textStyles.body2,
+                                        color = scheme.onSurface,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    FlatIconButton(
+                                        onClick = {
+                                            draftSubtasks = draftSubtasks.toMutableList().apply { removeAt(idx) }
+                                        },
+                                        backgroundColor = scheme.secondaryContainer.copy(alpha = 0.6f),
+                                        modifier = Modifier.size(28.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = NexioIcons.Delete,
+                                            contentDescription = "移除步骤",
+                                            tint = scheme.error,
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                    }
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                TextField(
+                                    value = draftSubtaskText,
+                                    onValueChange = { draftSubtaskText = it },
+                                    label = "输入子步骤后点 +",
+                                    singleLine = true,
+                                    maxLength = 60,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                FlatIconButton(
+                                    onClick = {
+                                        val trimmed = draftSubtaskText.trim()
+                                        if (trimmed.isNotEmpty()) {
+                                            draftSubtasks = draftSubtasks + trimmed
+                                            draftSubtaskText = ""
+                                        }
+                                    },
+                                    enabled = draftSubtaskText.isNotBlank(),
+                                    backgroundColor = scheme.tertiaryContainer,
+                                    modifier = Modifier.size(40.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = NexioIcons.Add,
+                                        contentDescription = "添加子步骤",
+                                        tint = scheme.primary,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
                             }
                         }
                     }

@@ -371,6 +371,8 @@ data class TodoItem(
     val habitTargetValue: Int = 1,
     val habitUnitType: GoalUnitType = GoalUnitType.TIMES,
     val habitCustomUnit: String = "",
+    // 轻量标签引用（V3，默认空列表 100% 兼容 V2 旧快照）
+    val tagIds: List<String> = emptyList(),
     // 同步基础字段
     val createdAt: Long = nowMillis(),
     val updatedAt: Long = createdAt,
@@ -485,3 +487,50 @@ data class MottoItem(
     val updatedAt: Long = createdAt,
     val deletedAt: Long? = null,
 )
+
+/** 待办子步骤（Checklist，V3-M1 新增，沿用同步基础字段）。 */
+@Immutable
+@Serializable
+data class TodoSubtask(
+    val id: String = newId(),
+    val todoId: String,
+    val title: String,
+    val completed: Boolean = false,
+    val sortOrder: Int = 0,
+    val createdAt: Long = nowMillis(),
+    val updatedAt: Long = createdAt,
+    val deletedAt: Long? = null,
+)
+
+/** 轻量标签定义（V3-M1 新增，沿用同步基础字段）。 */
+@Immutable
+@Serializable
+data class TodoTag(
+    val id: String = newId(),
+    val name: String,
+    val colorArgb: Long = 0xFF3482FF,
+    val sortOrder: Int = 0,
+    val createdAt: Long = nowMillis(),
+    val updatedAt: Long = createdAt,
+    val deletedAt: Long? = null,
+)
+
+/** 待办卡片快捷手势模式。 */
+@Serializable
+enum class TodoGestureMode(val label: String) {
+    SWIPE("滑动快捷操作"),
+    LONG_PRESS("长按快捷菜单"),
+    OFF("关闭"),
+}
+
+/** 待办卡片滑动动作。 */
+@Serializable
+enum class TodoSwipeAction(val label: String) {
+    NONE("无动作"),
+    ACTION_MENU("展开操作按钮栏"),
+    COMPLETE("完成 / 打卡"),
+    START_FOCUS("开始专注"),
+    PIN("置顶 / 取消置顶"),
+    EDIT("编辑待办"),
+    DELETE("删除待办"),
+}

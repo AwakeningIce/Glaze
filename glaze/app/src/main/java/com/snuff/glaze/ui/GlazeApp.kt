@@ -181,6 +181,8 @@ import com.snuff.glaze.ui.todo.SortTodoScreen
 import com.snuff.glaze.ui.todo.TodoDetailScreen
 import com.snuff.glaze.ui.todo.TodoEditorSheet
 import com.snuff.glaze.ui.todo.TodoMainTabContent
+import com.snuff.glaze.ui.todo.TodoQuickActionDialog
+import com.snuff.glaze.ui.todo.TodoTagManagerDialog
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -246,9 +248,17 @@ fun GlazeApp(
     val clockOnRecords by container.repository.clockOnRecords.collectAsState()
     val reminders by container.repository.reminders.collectAsState()
     val mottos by container.repository.mottos.collectAsState()
+    val subtasks by container.repository.subtasks.collectAsState()
+    val tags by container.repository.tags.collectAsState()
     val dataLoaded by container.repository.isLoaded.collectAsState()
     val dataChangeTick by container.repository.dataChangeTick.collectAsState()
     val syncState by container.cloudSyncManager.uiState.collectAsState()
+
+    val currentTimerTodoId by remember(container.timerEngine) {
+        container.timerEngine.state
+            .map { it.currentTodo?.id }
+            .distinctUntilChanged()
+    }.collectAsState(initial = null)
 
     val timerShell by remember(container.timerEngine) {
         container.timerEngine.state
@@ -374,6 +384,9 @@ fun GlazeApp(
             var editingClockOnRecord by remember { mutableStateOf<ClockOnRecord?>(null) }
             var showRankingDrillDown by remember { mutableStateOf(false) }
             var activeRankingTarget by remember { mutableStateOf<RankingDrillDownTarget?>(null) }
+            var showTagManagerDialog by remember { mutableStateOf(false) }
+            var showQuickActionDialog by remember { mutableStateOf(false) }
+            var quickActionTodo by remember { mutableStateOf<TodoItem?>(null) }
 
             var searchVisible by remember { mutableStateOf(false) }
             var searchExpanded by remember { mutableStateOf(false) }
@@ -569,6 +582,7 @@ fun GlazeApp(
 
                     GlazeRoute.TodoPreferences -> TodoPreferencesScreen(
                         settings = settings,
+                        tagsCount = tags.size,
                         onToggleDefaultHideNextDay = {
                             scope.launch { container.preferences.setDefaultHideNextDay(it) }
                         },
@@ -581,6 +595,16 @@ fun GlazeApp(
                         onToggleRememberExpand = {
                             scope.launch { container.preferences.setRememberCollectionExpand(it) }
                         },
+                        onSelectGestureMode = {
+                            scope.launch { container.preferences.setTodoGestureMode(it) }
+                        },
+                        onSelectLeftSwipeAction = {
+                            scope.launch { container.preferences.setTodoLeftSwipeAction(it) }
+                        },
+                        onSelectRightSwipeAction = {
+                            scope.launch { container.preferences.setTodoRightSwipeAction(it) }
+                        },
+                        onOpenTagManager = { showTagManagerDialog = true },
                         onBack = { popRoute() },
                     )
 
@@ -603,6 +627,8 @@ fun GlazeApp(
                         checkInCount = checkIns.size,
                         remindersCount = reminders.size,
                         mottosCount = mottos.size,
+                        subtasksCount = subtasks.size,
+                        tagsCount = tags.size,
                         useDynamicBg = settings.useDynamicBg,
                         scope = scope,
                         onBack = { popRoute() },
@@ -641,6 +667,8 @@ fun GlazeApp(
                     collections = collections,
                     checkIns = checkIns,
                     reminders = reminders.filter { it.todoId == item.id },
+                    subtasks = subtasks.filter { it.todoId == item.id },
+                    tags = tags,
                     useDynamicBg = settings.useDynamicBg,
                     onBack = { popRoute() },
                     onEdit = {
@@ -663,6 +691,26 @@ fun GlazeApp(
                     },
                     onToggleHabitDate = { date ->
                         scope.launch { container.repository.toggleHabitCheckInForDate(item.id, date) }
+                    },
+                    onAddSubtask = { title ->
+                        scope.launch { container.repository.addSubtask(item.id, title) }
+                    },
+                    onToggleSubtask = { stId ->
+                        scope.launch { container.repository.toggleSubtask(stId) }
+                    },
+                    onDeleteSubtask = { stId ->
+                        scope.launch { container.repository.deleteSubtask(stId) }
+                    },
+                    onMoveSubtask = { stId, up ->
+                        val currentList = subtasks.filter { it.todoId == item.id }.map { it.id }.toMutableList()
+                        val idx = currentList.indexOf(stId)
+                        val targetIdx = if (up) idx - 1 else idx + 1
+                        if (idx in currentList.indices && targetIdx in currentList.indices) {
+                            val tmp = currentList[idx]
+                            currentList[idx] = currentList[targetIdx]
+                            currentList[targetIdx] = tmp
+                            scope.launch { container.repository.reorderSubtasks(item.id, currentList) }
+                        }
                     },
                     onAddReminder = { hour, minute, mask ->
                         requestNotifPermissionOnce()
@@ -1051,6 +1099,8 @@ fun GlazeApp(
                                                                 collections = collections,
                                                                 checkIns = checkIns,
                                                                 countdowns = countdowns,
+                                                                subtasks = subtasks,
+                                                                tags = tags,
                                                                 settings = settings,
                                                                 topPadding = todoTopPadding,
                                                                 bottomPadding = contentBottomPadding,
@@ -1078,6 +1128,17 @@ fun GlazeApp(
                                                                 },
                                                                 onDeleteTodo = { id ->
                                                                     scope.launch { container.repository.deleteTodo(id) }
+                                                                },
+                                                                onToggleSubtask = { stId ->
+                                                                    scope.launch { container.repository.toggleSubtask(stId) }
+                                                                },
+                                                                onAddSubtask = { todoId, title ->
+                                                                    scope.launch { container.repository.addSubtask(todoId, title) }
+                                                                },
+                                                                onOpenTagManager = { showTagManagerDialog = true },
+                                                                onLongPressTodo = { item ->
+                                                                    quickActionTodo = item
+                                                                    showQuickActionDialog = true
                                                                 },
                                                                 onOpenSort = { pushRoute(GlazeRoute.SortTodos) },
                                                                 onStartTimerHint = { item ->
@@ -1751,6 +1812,13 @@ fun GlazeApp(
                                 scope.launch { container.repository.addGoalProgress(todoId, delta) }
                             },
                             onDismissSummary = { container.timerEngine.dismissSummary() },
+                            currentTodoSubtasks = remember(subtasks, currentTimerTodoId) {
+                                if (currentTimerTodoId == null) emptyList()
+                                else subtasks.filter { it.todoId == currentTimerTodoId }
+                            },
+                            onToggleSubtask = { stId ->
+                                scope.launch { container.repository.toggleSubtask(stId) }
+                            },
                         )
                     }
 
@@ -1805,10 +1873,15 @@ fun GlazeApp(
                         defaultShortBreakMinutes = settings.defaultShortBreakMinutes,
                         defaultLongBreakMinutes = settings.defaultLongBreakMinutes,
                         collections = collections,
+                        tags = tags,
                         pageBackdrop = pageBackdrop,
-                        onSave = { item ->
+                        onOpenTagManager = { showTagManagerDialog = true },
+                        onSave = { item, initialSubtasks ->
                             scope.launch {
                                 container.repository.upsertTodo(item)
+                                if (editingTodo == null && initialSubtasks.isNotEmpty()) {
+                                    container.repository.replaceSubtasksForNewTodo(item.id, initialSubtasks)
+                                }
                                 showTodoSheet = false
                                 editingTodo = null
                             }
@@ -1989,6 +2062,54 @@ fun GlazeApp(
                         dialogBackdrop = rankingDialogBackdrop,
                         onDismiss = { showRankingDrillDown = false },
                         onDismissFinished = { activeRankingTarget = null },
+                    )
+
+                    TodoTagManagerDialog(
+                        show = showTagManagerDialog,
+                        tags = tags,
+                        dialogBackdrop = rankingDialogBackdrop,
+                        onUpsertTag = { tag ->
+                            scope.launch { container.repository.upsertTag(tag) }
+                        },
+                        onDeleteTag = { id ->
+                            scope.launch { container.repository.deleteTag(id) }
+                        },
+                        onDismiss = { showTagManagerDialog = false },
+                    )
+
+                    TodoQuickActionDialog(
+                        show = showQuickActionDialog,
+                        item = quickActionTodo,
+                        dialogBackdrop = rankingDialogBackdrop,
+                        onStartOrComplete = { item ->
+                            when {
+                                item.type == com.snuff.glaze.data.model.TodoType.HABIT && item.timerMode == com.snuff.glaze.data.model.TimerMode.NO_TIMER ->
+                                    scope.launch { container.repository.toggleHabitCheckInForDate(item.id) }
+                                item.timerMode == com.snuff.glaze.data.model.TimerMode.NO_TIMER ->
+                                    scope.launch { container.repository.toggleTodoCompleted(item.id) }
+                                else -> {
+                                    requestNotifPermissionOnce()
+                                    container.timerEngine.startTodo(item, settings)
+                                }
+                            }
+                        },
+                        onTogglePin = { item ->
+                            scope.launch { container.repository.toggleTodoPinned(item.id) }
+                        },
+                        onEdit = { item ->
+                            editingTodo = item
+                            initialCollectionId = item.collectionId
+                            showTodoSheet = true
+                        },
+                        onMerge = { item ->
+                            mergeSourceTodo = item
+                            showMergeDialog = true
+                        },
+                        onDelete = { item ->
+                            scope.launch { container.repository.deleteTodo(item.id) }
+                        },
+                        onDismiss = { showQuickActionDialog = false },
+                        onDismissFinished = { quickActionTodo = null },
                     )
                 }
             }

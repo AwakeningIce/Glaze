@@ -97,6 +97,8 @@ fun BackupAndDataScreen(
     checkInCount: Int,
     remindersCount: Int = 0,
     mottosCount: Int = 0,
+    subtasksCount: Int = 0,
+    tagsCount: Int = 0,
     useDynamicBg: Boolean,
     scope: CoroutineScope,
     onBack: () -> Unit,
@@ -259,6 +261,8 @@ fun BackupAndDataScreen(
                 checkInCount,
                 remindersCount,
                 mottosCount,
+                subtasksCount,
+                tagsCount,
                 importMergeMode,
                 csvType,
                 csvRange,
@@ -342,6 +346,8 @@ fun BackupAndDataScreen(
                                 DataCountRow("作息打卡", "$clockOnCount 条")
                                 DataCountRow("定时提醒", "$remindersCount 条")
                                 DataCountRow("专注格言", "$mottosCount 条")
+                                DataCountRow("待办子步骤", "$subtasksCount 条")
+                                DataCountRow("待办标签", "$tagsCount 个")
                                 DataCountRow("本地数据库体积", formatStorageSize(storageStats.dbSizeBytes))
                             }
                         }

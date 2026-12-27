@@ -79,6 +79,7 @@ import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.ChevronBackward
 import com.haooz.nexioui.icon.extended.Layers
 import com.haooz.nexioui.icon.extended.ScreenMirroring
+import com.haooz.nexioui.icon.extended.Tasks
 import com.haooz.nexioui.icon.extended.Theme
 import com.haooz.nexioui.icon.extended.VolumeOff
 import com.haooz.nexioui.icon.extended.VolumeUp
@@ -104,7 +105,9 @@ import com.snuff.glaze.data.model.ClockStyle
 import com.snuff.glaze.data.model.FutureCountdown
 import com.snuff.glaze.data.model.GoalUnitType
 import com.snuff.glaze.data.model.MottoItem
+import com.snuff.glaze.data.model.TodoSubtask
 import com.snuff.glaze.data.model.TodoType
+import com.snuff.glaze.ui.todo.FocusTimerSubtaskDialog
 import com.snuff.glaze.data.prefs.GlazeSettings
 import com.snuff.glaze.data.prefs.TimerBgMode
 import com.snuff.glaze.overlay.FloatingTimerService
@@ -139,6 +142,8 @@ fun FocusTimerScreen(
     onSaveReflection: (sessionId: String, reflection: String) -> Unit,
     onAddCustomGoalProgress: (todoId: String, delta: Double) -> Unit,
     onDismissSummary: () -> Unit,
+    currentTodoSubtasks: List<TodoSubtask> = emptyList(),
+    onToggleSubtask: (String) -> Unit = {},
 ) {
     val timerState by timerStateFlow.collectAsState()
     val context = LocalContext.current
@@ -159,6 +164,7 @@ fun FocusTimerScreen(
     var showAbandonDialog by remember { mutableStateOf(false) }
     var abandonReason by remember { mutableStateOf("") }
     var showOverlayPermDialog by remember { mutableStateOf(false) }
+    var showSubtaskDialog by remember { mutableStateOf(false) }
     var reflectionDraft by remember(timerState.lastSavedSessionId) { mutableStateOf("") }
     var customDeltaDraft by remember(timerState.lastSavedSessionId) { mutableStateOf("") }
 
@@ -487,6 +493,14 @@ fun FocusTimerScreen(
                                     contentDescription = "后台运行",
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    if (currentTodoSubtasks.isNotEmpty()) {
+                                        IconButton(
+                                            onClick = { showSubtaskDialog = true },
+                                            backdrop = timerBackdrop,
+                                            icon = NexioIcons.Tasks,
+                                            contentDescription = "子步骤进度",
+                                        )
+                                    }
                                     IconButton(
                                         onClick = onCycleClockStyle,
                                         backdrop = timerBackdrop,
@@ -946,6 +960,14 @@ fun FocusTimerScreen(
 
         // 放弃原因弹窗
         val dialogBackdrop = overlayDialogBackdrop(timerBackdrop)
+        FocusTimerSubtaskDialog(
+            show = showSubtaskDialog,
+            todoTitle = timerState.currentTodo?.title.orEmpty(),
+            subtasks = currentTodoSubtasks,
+            dialogBackdrop = dialogBackdrop,
+            onToggleSubtask = onToggleSubtask,
+            onDismiss = { showSubtaskDialog = false },
+        )
         OverlayDialog(
             show = showAbandonDialog,
             title = "放弃本次专注？",

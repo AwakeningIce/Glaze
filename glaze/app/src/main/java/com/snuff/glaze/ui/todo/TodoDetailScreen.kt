@@ -76,6 +76,8 @@ import com.snuff.glaze.data.model.TimerMode
 import com.snuff.glaze.data.model.TodoCollection
 import com.snuff.glaze.data.model.TodoItem
 import com.snuff.glaze.data.model.TodoReminder
+import com.snuff.glaze.data.model.TodoSubtask
+import com.snuff.glaze.data.model.TodoTag
 import com.snuff.glaze.data.model.TodoType
 import com.snuff.glaze.ui.components.GlazeCalendarDayCell
 import com.snuff.glaze.ui.components.GlazeCalendarHeader
@@ -96,6 +98,8 @@ fun TodoDetailScreen(
     collections: List<TodoCollection>,
     checkIns: List<HabitCheckIn>,
     reminders: List<TodoReminder>,
+    subtasks: List<TodoSubtask> = emptyList(),
+    tags: List<TodoTag> = emptyList(),
     useDynamicBg: Boolean,
     onBack: () -> Unit,
     onEdit: () -> Unit,
@@ -104,6 +108,10 @@ fun TodoDetailScreen(
     onTogglePin: () -> Unit,
     onAddGoalProgress: (Double) -> Unit,
     onToggleHabitDate: (LocalDate) -> Unit,
+    onAddSubtask: (String) -> Unit = {},
+    onToggleSubtask: (String) -> Unit = {},
+    onDeleteSubtask: (String) -> Unit = {},
+    onMoveSubtask: (id: String, up: Boolean) -> Unit = { _, _ -> },
     onAddReminder: (hour: Int, minute: Int, weekdayMask: Int) -> Unit,
     onToggleReminder: (id: String, enabled: Boolean) -> Unit,
     onDeleteReminder: (id: String) -> Unit,
@@ -219,6 +227,13 @@ fun TodoDetailScreen(
                                         contentColor = scheme.primary,
                                     )
                                 }
+                                val todoTags = remember(todo.tagIds, tags) {
+                                    val map = tags.associateBy { it.id }
+                                    todo.tagIds.mapNotNull { map[it] }
+                                }
+                                todoTags.forEach { tag ->
+                                    TodoTagPill(tag = tag, compact = true)
+                                }
                             }
                             Spacer(Modifier.height(10.dp))
                             NexioText(
@@ -323,6 +338,17 @@ fun TodoDetailScreen(
                                 }
                             }
                         }
+                    }
+
+                    // 子步骤 Checklist 管理卡片
+                    item(key = "subtasks_card") {
+                        TodoSubtaskCardSection(
+                            subtasks = subtasks,
+                            onAddSubtask = onAddSubtask,
+                            onToggleSubtask = onToggleSubtask,
+                            onDeleteSubtask = onDeleteSubtask,
+                            onMoveSubtask = onMoveSubtask,
+                        )
                     }
 
                     // 属性信息（官方 BasicComponent 分组卡）

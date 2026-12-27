@@ -18,6 +18,8 @@ import com.snuff.glaze.data.model.TimerMode
 import com.snuff.glaze.data.model.TodoCollection
 import com.snuff.glaze.data.model.TodoItem
 import com.snuff.glaze.data.model.TodoReminder
+import com.snuff.glaze.data.model.TodoSubtask
+import com.snuff.glaze.data.model.TodoTag
 import com.snuff.glaze.data.model.TodoType
 import com.snuff.glaze.data.model.newId
 import com.snuff.glaze.data.model.nowMillis
@@ -26,6 +28,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
@@ -59,6 +63,14 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
     private val _mottos = MutableStateFlow<List<MottoItem>>(emptyList())
     val mottos: StateFlow<List<MottoItem>> = _mottos.asStateFlow()
 
+    private val _subtasks = MutableStateFlow<List<TodoSubtask>>(emptyList())
+    val subtasks: StateFlow<List<TodoSubtask>> = _subtasks.asStateFlow()
+
+    private val _tags = MutableStateFlow<List<TodoTag>>(emptyList())
+    val tags: StateFlow<List<TodoTag>> = _tags.asStateFlow()
+
+    private val tagJson = Json { ignoreUnknownKeys = true }
+
     private val _isLoaded = MutableStateFlow(false)
     val isLoaded: StateFlow<Boolean> = _isLoaded.asStateFlow()
 
@@ -80,6 +92,8 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
         val clockOnList: List<ClockOnRecord>
         val reminderList: List<TodoReminder>
         val mottoList: List<MottoItem>
+        val subtaskList: List<TodoSubtask>
+        val tagList: List<TodoTag>
         db.beginTransactionNonExclusive()
         try {
             cols = queryCollections()
@@ -90,6 +104,8 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
             clockOnList = queryClockOnRecords()
             reminderList = queryReminders()
             mottoList = queryMottos()
+            subtaskList = querySubtasks()
+            tagList = queryTags()
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
@@ -102,23 +118,16 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
         _clockOnRecords.value = clockOnList
         _reminders.value = reminderList
         _mottos.value = mottoList
+        _subtasks.value = subtaskList
+        _tags.value = tagList
         _isLoaded.value = true
         if (notifyChange) markLocalDataChanged()
     }
 
-    /** 统计 8 张业务表中处于软删除状态（墓碑标记）的历史记录总数。 */
+    /** 统计 10 张业务表中处于软删除状态（墓碑标记）的历史记录总数。 */
     suspend fun countSoftDeletedRecords(): Int = withContext(Dispatchers.IO) {
         val db = dbHelper.readableDatabase
-        val tables = listOf(
-            "todo_collections",
-            "todo_items",
-            "habit_check_ins",
-            "future_countdowns",
-            "focus_sessions",
-            "clock_on_records",
-            "todo_reminders",
-            "mottos",
-        )
+        val tables = ALL_SYNC_TABLES
         var total = 0
         tables.forEach { table ->
             db.rawQuery("SELECT COUNT(*) FROM $table WHERE deleted_at IS NOT NULL", null).use { c ->
@@ -135,16 +144,7 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
     suspend fun purgeOldSoftDeletedRecords(olderThanDays: Int = 30): Int = withContext(Dispatchers.IO) {
         val cutoff = nowMillis() - olderThanDays.coerceAtLeast(0).toLong() * 86_400_000L
         val db = dbHelper.writableDatabase
-        val tables = listOf(
-            "todo_collections",
-            "todo_items",
-            "habit_check_ins",
-            "future_countdowns",
-            "focus_sessions",
-            "clock_on_records",
-            "todo_reminders",
-            "mottos",
-        )
+        val tables = ALL_SYNC_TABLES
         var removed = 0
         db.beginTransaction()
         try {
@@ -292,12 +292,34 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
 
     suspend fun deleteTodo(id: String) = withContext(Dispatchers.IO) {
         val now = nowMillis()
-        val cv = ContentValues().apply {
-            put("deleted_at", now)
-            put("updated_at", now)
+        val db = dbHelper.writableDatabase
+        db.beginTransaction()
+        try {
+            db.update(
+                "todo_items",
+                ContentValues().apply {
+                    put("deleted_at", now)
+                    put("updated_at", now)
+                },
+                "id = ?",
+                arrayOf(id),
+            )
+            // 同步软删除该待办下的全部子步骤
+            db.update(
+                "todo_subtasks",
+                ContentValues().apply {
+                    put("deleted_at", now)
+                    put("updated_at", now)
+                },
+                "todo_id = ? AND deleted_at IS NULL",
+                arrayOf(id),
+            )
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
         }
-        dbHelper.writableDatabase.update("todo_items", cv, "id = ?", arrayOf(id))
         _todos.value = queryTodos()
+        _subtasks.value = querySubtasks()
         markLocalDataChanged()
     }
 
@@ -356,7 +378,18 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
                     "todo_id = ? AND deleted_at IS NULL",
                     arrayOf(sourceId),
                 )
-                // 合并目标名称与进度
+                // 迁移子步骤
+                db.update(
+                    "todo_subtasks",
+                    ContentValues().apply {
+                        put("todo_id", targetId)
+                        put("updated_at", now)
+                    },
+                    "todo_id = ? AND deleted_at IS NULL",
+                    arrayOf(sourceId),
+                )
+                // 合并目标名称、标签与进度
+                val mergedTags = (target.tagIds + source.tagIds).distinct()
                 val newProgress = if (target.type == TodoType.GOAL && source.type == TodoType.GOAL) {
                     target.goalProgress + source.goalProgress
                 } else {
@@ -373,6 +406,7 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
                         put("title", mergedTitle.trim().ifEmpty { target.title })
                         put("goal_progress", newProgress)
                         put("completed", if (newCompleted) 1 else 0)
+                        put("tag_ids_json", encodeTagIds(mergedTags))
                         put("updated_at", now)
                     },
                     "id = ?",
@@ -393,6 +427,7 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
                 db.endTransaction()
             }
             _todos.value = queryTodos()
+            _subtasks.value = querySubtasks()
             _habitCheckIns.value = queryHabitCheckIns()
             _focusSessions.value = queryFocusSessions()
             markLocalDataChanged()
@@ -1010,10 +1045,197 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
     }
     // endregion
 
-    // region 全量快照读写（供 JSON 备份恢复与 V2 同步复用）
+    // region 子步骤 Checklist CRUD (V3-M1)
+    suspend fun addSubtask(todoId: String, title: String) = withContext(Dispatchers.IO) {
+        val trimmed = title.trim()
+        if (trimmed.isEmpty()) return@withContext
+        val now = nowMillis()
+        val nextSort = (_subtasks.value.filter { it.todoId == todoId }.maxOfOrNull { it.sortOrder } ?: -1) + 1
+        dbHelper.writableDatabase.insert(
+            "todo_subtasks",
+            null,
+            ContentValues().apply {
+                put("id", newId())
+                put("todo_id", todoId)
+                put("title", trimmed)
+                put("completed", 0)
+                put("sort_order", nextSort)
+                put("created_at", now)
+                put("updated_at", now)
+            },
+        )
+        _subtasks.value = querySubtasks()
+        markLocalDataChanged()
+    }
+
+    suspend fun toggleSubtask(id: String) = withContext(Dispatchers.IO) {
+        val item = _subtasks.value.firstOrNull { it.id == id } ?: return@withContext
+        dbHelper.writableDatabase.update(
+            "todo_subtasks",
+            ContentValues().apply {
+                put("completed", if (item.completed) 0 else 1)
+                put("updated_at", nowMillis())
+            },
+            "id = ?",
+            arrayOf(id),
+        )
+        _subtasks.value = querySubtasks()
+        markLocalDataChanged()
+    }
+
+    suspend fun updateSubtaskTitle(id: String, title: String) = withContext(Dispatchers.IO) {
+        val trimmed = title.trim()
+        if (trimmed.isEmpty()) return@withContext
+        dbHelper.writableDatabase.update(
+            "todo_subtasks",
+            ContentValues().apply {
+                put("title", trimmed)
+                put("updated_at", nowMillis())
+            },
+            "id = ?",
+            arrayOf(id),
+        )
+        _subtasks.value = querySubtasks()
+        markLocalDataChanged()
+    }
+
+    suspend fun deleteSubtask(id: String) = withContext(Dispatchers.IO) {
+        val now = nowMillis()
+        dbHelper.writableDatabase.update(
+            "todo_subtasks",
+            ContentValues().apply {
+                put("deleted_at", now)
+                put("updated_at", now)
+            },
+            "id = ?",
+            arrayOf(id),
+        )
+        _subtasks.value = querySubtasks()
+        markLocalDataChanged()
+    }
+
+    suspend fun reorderSubtasks(todoId: String, orderedIds: List<String>) = withContext(Dispatchers.IO) {
+        val now = nowMillis()
+        val db = dbHelper.writableDatabase
+        db.beginTransaction()
+        try {
+            orderedIds.forEachIndexed { idx, id ->
+                db.update(
+                    "todo_subtasks",
+                    ContentValues().apply {
+                        put("sort_order", idx)
+                        put("updated_at", now)
+                    },
+                    "id = ? AND todo_id = ?",
+                    arrayOf(id, todoId),
+                )
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        _subtasks.value = querySubtasks()
+        markLocalDataChanged()
+    }
+
+    suspend fun replaceSubtasksForNewTodo(todoId: String, titles: List<String>) = withContext(Dispatchers.IO) {
+        val cleaned = titles.map { it.trim() }.filter { it.isNotEmpty() }
+        if (cleaned.isEmpty()) return@withContext
+        val now = nowMillis()
+        val db = dbHelper.writableDatabase
+        db.beginTransaction()
+        try {
+            cleaned.forEachIndexed { idx, title ->
+                db.insert(
+                    "todo_subtasks",
+                    null,
+                    ContentValues().apply {
+                        put("id", newId())
+                        put("todo_id", todoId)
+                        put("title", title)
+                        put("completed", 0)
+                        put("sort_order", idx)
+                        put("created_at", now + idx)
+                        put("updated_at", now + idx)
+                    },
+                )
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        _subtasks.value = querySubtasks()
+        markLocalDataChanged()
+    }
+    // endregion
+
+    // region 轻量标签 CRUD (V3-M1)
+    suspend fun upsertTag(tag: TodoTag) = withContext(Dispatchers.IO) {
+        val trimmed = tag.name.trim()
+        if (trimmed.isEmpty()) return@withContext
+        val now = nowMillis()
+        val exists = _tags.value.any { it.id == tag.id }
+        val sort = if (!exists) (_tags.value.maxOfOrNull { it.sortOrder } ?: -1) + 1 else tag.sortOrder
+        val cv = ContentValues().apply {
+            put("id", tag.id)
+            put("name", trimmed)
+            put("color_argb", tag.colorArgb)
+            put("sort_order", sort)
+            put("created_at", tag.createdAt)
+            put("updated_at", now)
+            putNull("deleted_at")
+        }
+        dbHelper.writableDatabase.insertWithOnConflict(
+            "todo_tags",
+            null,
+            cv,
+            android.database.sqlite.SQLiteDatabase.CONFLICT_REPLACE,
+        )
+        _tags.value = queryTags()
+        markLocalDataChanged()
+    }
+
+    suspend fun deleteTag(id: String) = withContext(Dispatchers.IO) {
+        val now = nowMillis()
+        val db = dbHelper.writableDatabase
+        db.beginTransaction()
+        try {
+            db.update(
+                "todo_tags",
+                ContentValues().apply {
+                    put("deleted_at", now)
+                    put("updated_at", now)
+                },
+                "id = ?",
+                arrayOf(id),
+            )
+            // 同步移除引用该标签的待办关联
+            _todos.value.filter { it.tagIds.contains(id) }.forEach { todo ->
+                val remaining = todo.tagIds.filter { it != id }
+                db.update(
+                    "todo_items",
+                    ContentValues().apply {
+                        put("tag_ids_json", encodeTagIds(remaining))
+                        put("updated_at", now)
+                    },
+                    "id = ?",
+                    arrayOf(todo.id),
+                )
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        _tags.value = queryTags()
+        _todos.value = queryTodos()
+        markLocalDataChanged()
+    }
+    // endregion
+
+    // region 全量快照读写（供 JSON 备份恢复与 V2/V3 同步复用）
     suspend fun readAllRawSnapshot(): GlazeBackupSnapshot = withContext(Dispatchers.IO) {
         GlazeBackupSnapshot(
-            schemaVersion = 1,
+            schemaVersion = 2,
             appVersion = BuildConfig.VERSION_NAME,
             exportedAt = nowMillis(),
             collections = queryCollections(includeDeleted = true),
@@ -1024,6 +1246,8 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
             clockOnRecords = queryClockOnRecords(includeDeleted = true),
             reminders = queryReminders(includeDeleted = true),
             mottos = queryMottos(includeDeleted = true),
+            subtasks = querySubtasks(includeDeleted = true),
+            tags = queryTags(includeDeleted = true),
         )
     }
 
@@ -1041,16 +1265,7 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
         db.beginTransaction()
         try {
             if (!mergeMode) {
-                listOf(
-                    "todo_collections",
-                    "todo_items",
-                    "habit_check_ins",
-                    "future_countdowns",
-                    "focus_sessions",
-                    "clock_on_records",
-                    "todo_reminders",
-                    "mottos",
-                ).forEach { table -> db.delete(table, null, null) }
+                ALL_SYNC_TABLES.forEach { table -> db.delete(table, null, null) }
             }
 
             fun shouldWrite(table: String, id: String, incomingUpdatedAt: Long): Boolean {
@@ -1105,6 +1320,7 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
                         put("habit_target_value", item.habitTargetValue)
                         put("habit_unit_type", item.habitUnitType.name)
                         put("habit_custom_unit", item.habitCustomUnit)
+                        put("tag_ids_json", encodeTagIds(item.tagIds))
                         put("created_at", item.createdAt)
                         put("updated_at", item.updatedAt)
                         if (item.deletedAt == null) putNull("deleted_at") else put("deleted_at", item.deletedAt)
@@ -1242,6 +1458,39 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
                 }
             }
 
+            snapshot.subtasks.forEach { item ->
+                if (shouldWrite("todo_subtasks", item.id, item.updatedAt)) {
+                    val cv = ContentValues().apply {
+                        put("id", item.id)
+                        put("todo_id", item.todoId)
+                        put("title", item.title)
+                        put("completed", if (item.completed) 1 else 0)
+                        put("sort_order", item.sortOrder)
+                        put("created_at", item.createdAt)
+                        put("updated_at", item.updatedAt)
+                        if (item.deletedAt == null) putNull("deleted_at") else put("deleted_at", item.deletedAt)
+                    }
+                    db.insertWithOnConflict("todo_subtasks", null, cv, android.database.sqlite.SQLiteDatabase.CONFLICT_REPLACE)
+                    appliedCount++
+                }
+            }
+
+            snapshot.tags.forEach { item ->
+                if (shouldWrite("todo_tags", item.id, item.updatedAt)) {
+                    val cv = ContentValues().apply {
+                        put("id", item.id)
+                        put("name", item.name)
+                        put("color_argb", item.colorArgb)
+                        put("sort_order", item.sortOrder)
+                        put("created_at", item.createdAt)
+                        put("updated_at", item.updatedAt)
+                        if (item.deletedAt == null) putNull("deleted_at") else put("deleted_at", item.deletedAt)
+                    }
+                    db.insertWithOnConflict("todo_tags", null, cv, android.database.sqlite.SQLiteDatabase.CONFLICT_REPLACE)
+                    appliedCount++
+                }
+            }
+
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
@@ -1278,6 +1527,7 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
             put("habit_target_value", item.habitTargetValue)
             put("habit_unit_type", item.habitUnitType.name)
             put("habit_custom_unit", item.habitCustomUnit)
+            put("tag_ids_json", encodeTagIds(item.tagIds))
             put("created_at", item.createdAt)
             put("updated_at", item.updatedAt)
             putNull("deleted_at")
@@ -1349,6 +1599,7 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
                             habitTargetValue = c.num("habit_target_value"),
                             habitUnitType = runCatching { GoalUnitType.valueOf(c.str("habit_unit_type")) }.getOrDefault(GoalUnitType.TIMES),
                             habitCustomUnit = c.str("habit_custom_unit"),
+                            tagIds = decodeTagIds(c.strOrNull("tag_ids_json")),
                             createdAt = c.lng("created_at"),
                             updatedAt = c.lng("updated_at"),
                             deletedAt = c.lngOrNull("deleted_at"),
@@ -1508,9 +1759,79 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
             }
         }
 
+    private fun querySubtasks(includeDeleted: Boolean = false): List<TodoSubtask> =
+        dbHelper.readableDatabase.rawQuery(
+            if (includeDeleted) "SELECT * FROM todo_subtasks ORDER BY sort_order ASC, created_at ASC"
+            else "SELECT * FROM todo_subtasks WHERE deleted_at IS NULL ORDER BY sort_order ASC, created_at ASC",
+            null,
+        ).use { c ->
+            buildList {
+                while (c.moveToNext()) {
+                    add(
+                        TodoSubtask(
+                            id = c.str("id"),
+                            todoId = c.str("todo_id"),
+                            title = c.str("title"),
+                            completed = c.bool("completed"),
+                            sortOrder = c.num("sort_order"),
+                            createdAt = c.lng("created_at"),
+                            updatedAt = c.lng("updated_at"),
+                            deletedAt = c.lngOrNull("deleted_at"),
+                        ),
+                    )
+                }
+            }
+        }
+
+    private fun queryTags(includeDeleted: Boolean = false): List<TodoTag> =
+        dbHelper.readableDatabase.rawQuery(
+            if (includeDeleted) "SELECT * FROM todo_tags ORDER BY sort_order ASC, created_at ASC"
+            else "SELECT * FROM todo_tags WHERE deleted_at IS NULL ORDER BY sort_order ASC, created_at ASC",
+            null,
+        ).use { c ->
+            buildList {
+                while (c.moveToNext()) {
+                    add(
+                        TodoTag(
+                            id = c.str("id"),
+                            name = c.str("name"),
+                            colorArgb = c.lng("color_argb"),
+                            sortOrder = c.num("sort_order"),
+                            createdAt = c.lng("created_at"),
+                            updatedAt = c.lng("updated_at"),
+                            deletedAt = c.lngOrNull("deleted_at"),
+                        ),
+                    )
+                }
+            }
+        }
+
+    private fun encodeTagIds(tagIds: List<String>): String =
+        if (tagIds.isEmpty()) "[]" else tagJson.encodeToString(tagIds.distinct())
+
+    private fun decodeTagIds(raw: String?): List<String> {
+        if (raw.isNullOrBlank() || raw == "[]") return emptyList()
+        return runCatching { tagJson.decodeFromString<List<String>>(raw) }.getOrDefault(emptyList())
+    }
+
     /** 午夜模式口径：00:00–04:00（含 04:00 整）均归入前一天。 */
     private fun isMidnightPreviousDay(zdt: java.time.ZonedDateTime): Boolean =
         zdt.hour < 4 || (zdt.hour == 4 && zdt.minute == 0)
+
+    companion object {
+        private val ALL_SYNC_TABLES = listOf(
+            "todo_collections",
+            "todo_items",
+            "habit_check_ins",
+            "future_countdowns",
+            "focus_sessions",
+            "clock_on_records",
+            "todo_reminders",
+            "mottos",
+            "todo_subtasks",
+            "todo_tags",
+        )
+    }
 
     private fun Cursor.str(col: String): String = getString(getColumnIndexOrThrow(col)) ?: ""
     private fun Cursor.strOrNull(col: String): String? {
