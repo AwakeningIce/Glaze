@@ -21,7 +21,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -33,7 +32,6 @@ import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.checkbox.Checkbox
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.Add
-import com.haooz.nexioui.icon.extended.ChevronForward
 import com.haooz.nexioui.icon.extended.Delete
 import com.haooz.nexioui.overlaydialog.OverlayDialog
 import com.haooz.nexioui.progressbar.ProgressBar
@@ -43,6 +41,8 @@ import com.haooz.nexioui.textfield.TextField
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.snuff.glaze.data.model.TodoSubtask
+import com.snuff.glaze.ui.components.GlazeDragHandle
+import com.snuff.glaze.ui.components.GlazeReorderableColumn
 import com.snuff.glaze.ui.theme.glazeSemanticColors
 
 /** 供待办列表卡片原地 [com.haooz.nexioui.cardexpand.CardExpand] 展开的紧凑子步骤勾选区。 */
@@ -132,7 +132,7 @@ fun TodoSubtaskCardSection(
     onAddSubtask: (String) -> Unit,
     onToggleSubtask: (String) -> Unit,
     onDeleteSubtask: (String) -> Unit,
-    onMoveSubtask: (id: String, up: Boolean) -> Unit,
+    onReorderSubtasks: (List<String>) -> Unit,
 ) {
     val scheme = NexioTheme.colorScheme
     val semantics = glazeSemanticColors()
@@ -163,12 +163,28 @@ fun TodoSubtaskCardSection(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (subtasks.isNotEmpty()) {
                     ProgressBar(progress = ratio)
-                    subtasks.forEachIndexed { idx, st ->
+                    GlazeReorderableColumn(
+                        items = subtasks,
+                        key = { it.id },
+                        itemSpacing = 6.dp,
+                        dragCornerRadius = 12.dp,
+                        onReorderFinished = { reordered ->
+                            onReorderSubtasks(reordered.map { it.id })
+                        },
+                    ) { _, st ->
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
+                            if (subtasks.size > 1) {
+                                GlazeDragHandle(
+                                    modifier = dragHandleModifier,
+                                    active = isDragging,
+                                )
+                            }
                             Checkbox(
                                 state = if (st.completed) ToggleableState.On else ToggleableState.Off,
                                 onClick = { onToggleSubtask(st.id) },
@@ -183,38 +199,6 @@ fun TodoSubtaskCardSection(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
                             )
-                            if (subtasks.size > 1) {
-                                FlatIconButton(
-                                    onClick = { onMoveSubtask(st.id, true) },
-                                    enabled = idx > 0,
-                                    backgroundColor = semantics.nestedSurface,
-                                    modifier = Modifier.size(30.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = NexioIcons.ChevronForward,
-                                        contentDescription = "上移",
-                                        tint = if (idx > 0) scheme.onSurfaceSecondary else scheme.onSurfaceVariant.copy(alpha = 0.3f),
-                                        modifier = Modifier
-                                            .size(16.dp)
-                                            .rotate(-90f),
-                                    )
-                                }
-                                FlatIconButton(
-                                    onClick = { onMoveSubtask(st.id, false) },
-                                    enabled = idx < subtasks.lastIndex,
-                                    backgroundColor = semantics.nestedSurface,
-                                    modifier = Modifier.size(30.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = NexioIcons.ChevronForward,
-                                        contentDescription = "下移",
-                                        tint = if (idx < subtasks.lastIndex) scheme.onSurfaceSecondary else scheme.onSurfaceVariant.copy(alpha = 0.3f),
-                                        modifier = Modifier
-                                            .size(16.dp)
-                                            .rotate(90f),
-                                    )
-                                }
-                            }
                             FlatIconButton(
                                 onClick = { onDeleteSubtask(st.id) },
                                 backgroundColor = semantics.nestedSurface,

@@ -608,16 +608,8 @@ fun GlazeApp(
                     onAddSubtask = { title -> scope.launch { container.repository.addSubtask(item.id, title) } },
                     onToggleSubtask = { stId -> scope.launch { container.repository.toggleSubtask(stId) } },
                     onDeleteSubtask = { stId -> scope.launch { container.repository.deleteSubtask(stId) } },
-                    onMoveSubtask = { stId, up ->
-                        val currentList = subtasks.filter { it.todoId == item.id }.map { it.id }.toMutableList()
-                        val idx = currentList.indexOf(stId)
-                        val targetIdx = if (up) idx - 1 else idx + 1
-                        if (idx in currentList.indices && targetIdx in currentList.indices) {
-                            val tmp = currentList[idx]
-                            currentList[idx] = currentList[targetIdx]
-                            currentList[targetIdx] = tmp
-                            scope.launch { container.repository.reorderSubtasks(item.id, currentList) }
-                        }
+                    onReorderSubtasks = { orderedIds ->
+                        scope.launch { container.repository.reorderSubtasks(item.id, orderedIds) }
                     },
                     onAddReminder = { hour, minute, mask ->
                         requestNotifPermissionOnce()

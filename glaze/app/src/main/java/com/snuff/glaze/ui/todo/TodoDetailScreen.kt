@@ -111,7 +111,7 @@ fun TodoDetailScreen(
     onAddSubtask: (String) -> Unit = {},
     onToggleSubtask: (String) -> Unit = {},
     onDeleteSubtask: (String) -> Unit = {},
-    onMoveSubtask: (id: String, up: Boolean) -> Unit = { _, _ -> },
+    onReorderSubtasks: (List<String>) -> Unit = {},
     onAddReminder: (hour: Int, minute: Int, weekdayMask: Int) -> Unit,
     onToggleReminder: (id: String, enabled: Boolean) -> Unit,
     onDeleteReminder: (id: String) -> Unit,
@@ -347,7 +347,7 @@ fun TodoDetailScreen(
                             onAddSubtask = onAddSubtask,
                             onToggleSubtask = onToggleSubtask,
                             onDeleteSubtask = onDeleteSubtask,
-                            onMoveSubtask = onMoveSubtask,
+                            onReorderSubtasks = onReorderSubtasks,
                         )
                     }
 

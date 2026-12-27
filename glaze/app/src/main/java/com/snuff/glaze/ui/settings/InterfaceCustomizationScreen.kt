@@ -19,20 +19,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.basiccomponent.BasicComponent
 import com.haooz.nexioui.basiccomponent.BasicComponentColors
-import com.haooz.nexioui.button.FlatIconButton
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.dropdown.DropdownEntry
 import com.haooz.nexioui.dropdown.DropdownItem
 import com.haooz.nexioui.dropdown.OptionDropdownMenu
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.ChevronBackward
-import com.haooz.nexioui.icon.extended.ChevronForward
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.overlaydialog.overlayDialogBackdrop
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
@@ -55,6 +52,8 @@ import com.snuff.glaze.data.model.TimerGestureAction
 import com.snuff.glaze.data.model.TodoCardDensity
 import com.snuff.glaze.data.prefs.GlazePreferences
 import com.snuff.glaze.data.prefs.GlazeSettings
+import com.snuff.glaze.ui.components.GlazeDragHandle
+import com.snuff.glaze.ui.components.GlazeReorderableColumn
 import com.snuff.glaze.ui.components.GlazeStaticAuroraBackground
 import com.snuff.glaze.ui.components.LocalEmbeddedInSplitPane
 import com.snuff.glaze.ui.components.LocalGlazeSnackbar
@@ -177,7 +176,19 @@ fun InterfaceCustomizationScreen(
                         // 1. 导航与启动页
                         item(key = "section_nav_tabs") {
                             Column(Modifier.fillMaxWidth()) {
-                                SmallTitle("导航与启动页")
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    SmallTitle("导航与启动页")
+                                    NexioText(
+                                        text = "按住手柄拖动排序",
+                                        style = NexioTheme.textStyles.footnote2,
+                                        color = scheme.onSurfaceVariantSummary,
+                                        modifier = Modifier.padding(end = 16.dp),
+                                    )
+                                }
                                 Card(
                                     modifier = Modifier.fillMaxWidth(),
                                     insideMargin = PaddingValues(0.dp),
@@ -196,30 +207,28 @@ fun InterfaceCustomizationScreen(
                                         liquidGlassBackdrop = dialogBackdrop,
                                         modifier = Modifier.fillMaxWidth(),
                                     )
-                                    settings.mainTabOrder.forEachIndexed { idx, tab ->
+                                    GlazeReorderableColumn(
+                                        items = settings.mainTabOrder,
+                                        key = { it.name },
+                                        parentListState = listState,
+                                        dragCornerRadius = 14.dp,
+                                        onReorderFinished = { newOrder ->
+                                            scope.launch { prefs.setMainTabOrder(newOrder) }
+                                        },
+                                    ) { _, tab ->
                                         val isHidden = !tab.required && tab in settings.hiddenMainTabs
                                         val summary = when {
                                             tab.required -> "核心页面，始终保留"
                                             isHidden -> "已隐藏"
                                             else -> "已显示"
                                         }
-                                        ReorderToggleRow(
+                                        DraggableToggleRow(
                                             title = tab.label,
                                             summary = summary,
-                                            canMoveUp = idx > 0,
-                                            canMoveDown = idx < settings.mainTabOrder.lastIndex,
                                             checked = !isHidden,
                                             switchEnabled = !tab.required,
-                                            onMoveUp = {
-                                                scope.launch {
-                                                    prefs.setMainTabOrder(swapItems(settings.mainTabOrder, idx, idx - 1))
-                                                }
-                                            },
-                                            onMoveDown = {
-                                                scope.launch {
-                                                    prefs.setMainTabOrder(swapItems(settings.mainTabOrder, idx, idx + 1))
-                                                }
-                                            },
+                                            isDragging = isDragging,
+                                            dragHandleModifier = dragHandleModifier,
                                             onCheckedChange = { checked ->
                                                 scope.launch { prefs.setMainTabHidden(tab, !checked) }
                                             },
@@ -243,30 +252,40 @@ fun InterfaceCustomizationScreen(
                         // 2. 统计页图表模块
                         item(key = "section_stats_modules") {
                             Column(Modifier.fillMaxWidth()) {
-                                SmallTitle("统计页图表模块")
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    SmallTitle("统计页图表模块")
+                                    NexioText(
+                                        text = "按住手柄拖动排序",
+                                        style = NexioTheme.textStyles.footnote2,
+                                        color = scheme.onSurfaceVariantSummary,
+                                        modifier = Modifier.padding(end = 16.dp),
+                                    )
+                                }
                                 Card(
                                     modifier = Modifier.fillMaxWidth(),
                                     insideMargin = PaddingValues(0.dp),
                                 ) {
-                                    settings.statsModuleOrder.forEachIndexed { idx, module ->
+                                    GlazeReorderableColumn(
+                                        items = settings.statsModuleOrder,
+                                        key = { it.name },
+                                        parentListState = listState,
+                                        dragCornerRadius = 14.dp,
+                                        onReorderFinished = { newOrder ->
+                                            scope.launch { prefs.setStatsModuleOrder(newOrder) }
+                                        },
+                                    ) { _, module ->
                                         val visible = module !in settings.hiddenStatsModules
-                                        ReorderToggleRow(
+                                        DraggableToggleRow(
                                             title = module.label,
                                             summary = module.summary,
-                                            canMoveUp = idx > 0,
-                                            canMoveDown = idx < settings.statsModuleOrder.lastIndex,
                                             checked = visible,
                                             switchEnabled = true,
-                                            onMoveUp = {
-                                                scope.launch {
-                                                    prefs.setStatsModuleOrder(swapItems(settings.statsModuleOrder, idx, idx - 1))
-                                                }
-                                            },
-                                            onMoveDown = {
-                                                scope.launch {
-                                                    prefs.setStatsModuleOrder(swapItems(settings.statsModuleOrder, idx, idx + 1))
-                                                }
-                                            },
+                                            isDragging = isDragging,
+                                            dragHandleModifier = dragHandleModifier,
                                             onCheckedChange = { checked ->
                                                 scope.launch { prefs.setStatsModuleHidden(module, !checked) }
                                             },
@@ -467,25 +486,27 @@ fun InterfaceCustomizationScreen(
 }
 
 @Composable
-private fun ReorderToggleRow(
+private fun DraggableToggleRow(
     title: String,
     summary: String,
-    canMoveUp: Boolean,
-    canMoveDown: Boolean,
     checked: Boolean,
     switchEnabled: Boolean,
-    onMoveUp: () -> Unit,
-    onMoveDown: () -> Unit,
+    isDragging: Boolean,
+    dragHandleModifier: Modifier,
     onCheckedChange: (Boolean) -> Unit,
 ) {
     val scheme = NexioTheme.colorScheme
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(start = 6.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
+        GlazeDragHandle(
+            modifier = dragHandleModifier,
+            active = isDragging,
+        )
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -501,47 +522,10 @@ private fun ReorderToggleRow(
                 color = scheme.onSurfaceVariantSummary,
             )
         }
-        FlatIconButton(
-            onClick = { if (canMoveUp) onMoveUp() },
-            enabled = canMoveUp,
-            backgroundColor = scheme.secondaryContainer.copy(alpha = if (canMoveUp) 0.7f else 0.25f),
-        ) {
-            Icon(
-                imageVector = NexioIcons.ChevronForward,
-                contentDescription = "上移",
-                tint = if (canMoveUp) scheme.onSurfaceSecondary else scheme.onSurfaceVariant.copy(alpha = 0.35f),
-                modifier = Modifier
-                    .size(16.dp)
-                    .rotate(-90f),
-            )
-        }
-        FlatIconButton(
-            onClick = { if (canMoveDown) onMoveDown() },
-            enabled = canMoveDown,
-            backgroundColor = scheme.secondaryContainer.copy(alpha = if (canMoveDown) 0.7f else 0.25f),
-        ) {
-            Icon(
-                imageVector = NexioIcons.ChevronForward,
-                contentDescription = "下移",
-                tint = if (canMoveDown) scheme.onSurfaceSecondary else scheme.onSurfaceVariant.copy(alpha = 0.35f),
-                modifier = Modifier
-                    .size(16.dp)
-                    .rotate(90f),
-            )
-        }
         Switch(
             checked = checked,
             enabled = switchEnabled,
             onCheckedChange = if (switchEnabled) onCheckedChange else null,
         )
     }
-}
-
-private fun <T> swapItems(list: List<T>, from: Int, to: Int): List<T> {
-    if (from !in list.indices || to !in list.indices || from == to) return list
-    val copy = list.toMutableList()
-    val tmp = copy[from]
-    copy[from] = copy[to]
-    copy[to] = tmp
-    return copy
 }
