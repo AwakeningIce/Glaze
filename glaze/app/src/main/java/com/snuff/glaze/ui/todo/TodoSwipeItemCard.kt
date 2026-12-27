@@ -35,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalDensity
@@ -200,14 +201,16 @@ fun TodoSwipeActionContainer(
                 }
             },
     ) {
-        // 底层动作栏（左滑展开置顶/编辑/删除，G2 连续圆角）
-        if (leftIsMenu || rightIsMenu) {
+        // 底层动作栏（仅左滑展开时渲染，静止态零露边、零过度绘制）
+        if ((leftIsMenu || rightIsMenu) && offsetX.value < -2f) {
+            val revealAlpha = ((-offsetX.value) / (revealWidthPx * 0.35f)).coerceIn(0f, 1f)
             Row(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
                     .width(revealWidthDp)
                     .fillMaxHeight()
-                    .padding(start = 8.dp),
+                    .padding(start = 8.dp, top = 2.dp, bottom = 2.dp)
+                    .graphicsLayer { alpha = revealAlpha },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
             ) {
@@ -287,14 +290,14 @@ private fun SwipeActionPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shape = remember { ContinuousRoundedRectangle(16.dp) }
+    val shape = remember { ContinuousRoundedRectangle(18.dp) }
     val interaction = remember { MutableInteractionSource() }
     val sink = remember { SinkFeedback() }
     Box(
         modifier = modifier
             .fillMaxHeight()
             .clip(shape)
-            .continuousBackground(containerColor, 16.dp)
+            .continuousBackground(containerColor, 18.dp)
             .clickable(
                 interactionSource = interaction,
                 indication = sink,
