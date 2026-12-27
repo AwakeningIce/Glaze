@@ -247,6 +247,7 @@ fun GlazeApp(
     val reminders by container.repository.reminders.collectAsState()
     val mottos by container.repository.mottos.collectAsState()
     val dataLoaded by container.repository.isLoaded.collectAsState()
+    val dataChangeTick by container.repository.dataChangeTick.collectAsState()
     val syncState by container.cloudSyncManager.uiState.collectAsState()
 
     val timerShell by remember(container.timerEngine) {
@@ -594,9 +595,14 @@ fun GlazeApp(
                     GlazeRoute.BackupAndData -> BackupAndDataScreen(
                         backupManager = container.backupManager,
                         todosCount = todos.size,
+                        collectionsCount = collections.size,
+                        countdownsCount = countdowns.size,
                         sessions = focusSessions,
+                        clockOnRecords = clockOnRecords,
                         clockOnCount = clockOnRecords.size,
                         checkInCount = checkIns.size,
+                        remindersCount = reminders.size,
+                        mottosCount = mottos.size,
                         useDynamicBg = settings.useDynamicBg,
                         scope = scope,
                         onBack = { popRoute() },
@@ -893,13 +899,7 @@ fun GlazeApp(
                                 settings.customAccentArgb,
                                 settings.useDynamicBg,
                                 settings.materialLevel,
-                                todos,
-                                collections,
-                                checkIns,
-                                countdowns,
-                                focusSessions,
-                                clockOnRecords,
-                                mottos.size,
+                                dataChangeTick,
                                 todoTopPadding,
                                 timelineTopPadding,
                                 statsTopPadding,
@@ -926,13 +926,7 @@ fun GlazeApp(
                                     settings.customAccentArgb,
                                     settings.useDynamicBg,
                                     settings.materialLevel,
-                                    todos,
-                                    collections,
-                                    checkIns,
-                                    countdowns,
-                                    focusSessions,
-                                    clockOnRecords,
-                                    mottos.size,
+                                    dataChangeTick,
                                     todoTopPadding,
                                     timelineTopPadding,
                                     statsTopPadding,
@@ -1044,7 +1038,7 @@ fun GlazeApp(
                                     BoxWithConstraints(Modifier.fillMaxSize().clipToBounds()) {
                                         HorizontalPager(
                                             state = pagerState,
-                                            beyondViewportPageCount = 3,
+                                            beyondViewportPageCount = 1,
                                             userScrollEnabled = !meSearchExpanded && !searchExpanded,
                                             modifier = Modifier.fillMaxSize(),
                                         ) { index ->

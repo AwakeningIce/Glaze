@@ -131,9 +131,9 @@ private data class AuroraCacheKey(
 )
 
 private object AuroraBitmapCache {
-    private val cache = object : LinkedHashMap<AuroraCacheKey, ImageBitmap>(12, 0.75f, true) {
+    private val cache = object : LinkedHashMap<AuroraCacheKey, ImageBitmap>(4, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<AuroraCacheKey, ImageBitmap>?): Boolean {
-            return size > 12
+            return size > 4
         }
     }
 
@@ -144,6 +144,16 @@ private object AuroraBitmapCache {
     fun put(key: AuroraCacheKey, bitmap: ImageBitmap) {
         cache[key] = bitmap
     }
+
+    @Synchronized
+    fun clear() {
+        cache.clear()
+    }
+}
+
+/** 释放进程级极光背景缓存位图（供系统低内存回调调用，不影响下次按需重建）。 */
+fun clearGlazeAuroraCache() {
+    AuroraBitmapCache.clear()
 }
 
 /**

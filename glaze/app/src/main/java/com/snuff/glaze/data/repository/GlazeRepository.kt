@@ -71,16 +71,99 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
     }
 
     suspend fun reloadAll(notifyChange: Boolean = false) = withContext(Dispatchers.IO) {
-        _collections.value = queryCollections()
-        _todos.value = queryTodos()
-        _habitCheckIns.value = queryHabitCheckIns()
-        _futureCountdowns.value = queryFutureCountdowns()
-        _focusSessions.value = queryFocusSessions()
-        _clockOnRecords.value = queryClockOnRecords()
-        _reminders.value = queryReminders()
-        _mottos.value = queryMottos()
+        val db = dbHelper.readableDatabase
+        val cols: List<TodoCollection>
+        val todoList: List<TodoItem>
+        val checkInList: List<HabitCheckIn>
+        val countdownList: List<FutureCountdown>
+        val sessionList: List<FocusSession>
+        val clockOnList: List<ClockOnRecord>
+        val reminderList: List<TodoReminder>
+        val mottoList: List<MottoItem>
+        db.beginTransactionNonExclusive()
+        try {
+            cols = queryCollections()
+            todoList = queryTodos()
+            checkInList = queryHabitCheckIns()
+            countdownList = queryFutureCountdowns()
+            sessionList = queryFocusSessions()
+            clockOnList = queryClockOnRecords()
+            reminderList = queryReminders()
+            mottoList = queryMottos()
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        _collections.value = cols
+        _todos.value = todoList
+        _habitCheckIns.value = checkInList
+        _futureCountdowns.value = countdownList
+        _focusSessions.value = sessionList
+        _clockOnRecords.value = clockOnList
+        _reminders.value = reminderList
+        _mottos.value = mottoList
         _isLoaded.value = true
         if (notifyChange) markLocalDataChanged()
+    }
+
+    /** 统计 8 张业务表中处于软删除状态（墓碑标记）的历史记录总数。 */
+    suspend fun countSoftDeletedRecords(): Int = withContext(Dispatchers.IO) {
+        val db = dbHelper.readableDatabase
+        val tables = listOf(
+            "todo_collections",
+            "todo_items",
+            "habit_check_ins",
+            "future_countdowns",
+            "focus_sessions",
+            "clock_on_records",
+            "todo_reminders",
+            "mottos",
+        )
+        var total = 0
+        tables.forEach { table ->
+            db.rawQuery("SELECT COUNT(*) FROM $table WHERE deleted_at IS NOT NULL", null).use { c ->
+                if (c.moveToFirst()) total += c.getInt(0)
+            }
+        }
+        total
+    }
+
+    /**
+     * 物理清理早于 [olderThanDays] 天的软删除墓碑记录，并执行 WAL 检查点收敛数据库体积。
+     * @return 实际删除的记录数。
+     */
+    suspend fun purgeOldSoftDeletedRecords(olderThanDays: Int = 30): Int = withContext(Dispatchers.IO) {
+        val cutoff = nowMillis() - olderThanDays.coerceAtLeast(0).toLong() * 86_400_000L
+        val db = dbHelper.writableDatabase
+        val tables = listOf(
+            "todo_collections",
+            "todo_items",
+            "habit_check_ins",
+            "future_countdowns",
+            "focus_sessions",
+            "clock_on_records",
+            "todo_reminders",
+            "mottos",
+        )
+        var removed = 0
+        db.beginTransaction()
+        try {
+            tables.forEach { table ->
+                removed += db.delete(table, "deleted_at IS NOT NULL AND deleted_at < ?", arrayOf(cutoff.toString()))
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        checkpointDatabase()
+        removed
+    }
+
+    /** 将 WAL 日志刷回主数据库文件并截断，减小本地占用体积。 */
+    suspend fun checkpointDatabase() = withContext(Dispatchers.IO) {
+        runCatching {
+            dbHelper.writableDatabase.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { it.moveToFirst() }
+        }
     }
 
     // region 待办集 CRUD

@@ -1,6 +1,7 @@
 package com.snuff.glaze.data.prefs
 
 import android.content.Context
+import androidx.compose.runtime.Immutable
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
@@ -36,6 +37,7 @@ enum class TimerBgMode(val label: String) {
     PHOTO("相册图片"),
 }
 
+@Immutable
 data class GlazeSettings(
     // 外观与材质
     val themeMode: ThemeMode = ThemeMode.SYSTEM,

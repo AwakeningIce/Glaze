@@ -1,11 +1,38 @@
 package com.snuff.glaze.data.model
 
+import androidx.compose.runtime.Immutable
 import kotlinx.serialization.Serializable
+import java.time.LocalDate
 import java.util.UUID
 
 fun newId(): String = UUID.randomUUID().toString()
 
 fun nowMillis(): Long = System.currentTimeMillis()
+
+/**
+ * 零异常快速解析 `yyyy-MM-dd` 格式日期，避免在列表/统计循环中频繁调用 `runCatching { LocalDate.parse(...) }`。
+ */
+fun parseIsoDateOrNull(raw: String): LocalDate? {
+    if (raw.length != 10 || raw[4] != '-' || raw[7] != '-') return null
+    fun digits(start: Int, count: Int): Int {
+        var acc = 0
+        for (i in start until start + count) {
+            val ch = raw[i]
+            if (ch < '0' || ch > '9') return -1
+            acc = acc * 10 + (ch - '0')
+        }
+        return acc
+    }
+    val year = digits(0, 4)
+    val month = digits(5, 2)
+    val day = digits(8, 2)
+    if (year < 1 || month !in 1..12 || day !in 1..31) return null
+    return try {
+        LocalDate.of(year, month, day)
+    } catch (_: Exception) {
+        null
+    }
+}
 
 @Serializable
 enum class TodoType(val label: String) {
@@ -146,6 +173,7 @@ enum class ClockColorModule(val label: String) {
 }
 
 /** 自由 DIY 时钟完整组合配置（6 大模块维度 + 比例与辅助显示）。 */
+@Immutable
 @Serializable
 data class ClockDiyConfig(
     val frame: ClockFrameModule = ClockFrameModule.GLASS_CIRCLE,
@@ -299,6 +327,7 @@ data class ClockDiyConfig(
 }
 
 /** 待办集（支持顺序连续执行与展开状态记忆）。 */
+@Immutable
 @Serializable
 data class TodoCollection(
     val id: String = newId(),
@@ -313,6 +342,7 @@ data class TodoCollection(
 )
 
 /** 待办项（统一覆盖普通待办、目标与习惯）。 */
+@Immutable
 @Serializable
 data class TodoItem(
     val id: String = newId(),
@@ -367,6 +397,7 @@ data class TodoItem(
 }
 
 /** 习惯打卡记录。 */
+@Immutable
 @Serializable
 data class HabitCheckIn(
     val id: String = newId(),
@@ -380,6 +411,7 @@ data class HabitCheckIn(
 )
 
 /** 未来倒计时（重要日子）。 */
+@Immutable
 @Serializable
 data class FutureCountdown(
     val id: String = newId(),
@@ -394,6 +426,7 @@ data class FutureCountdown(
 )
 
 /** 专注记录（M2/M3 核心表，M1 已建好支持待办合并与统计预览）。 */
+@Immutable
 @Serializable
 data class FocusSession(
     val id: String = newId(),
@@ -413,6 +446,7 @@ data class FocusSession(
 )
 
 /** 起床 / 睡眠打卡记录。 */
+@Immutable
 @Serializable
 data class ClockOnRecord(
     val id: String = newId(),
@@ -426,6 +460,7 @@ data class ClockOnRecord(
 )
 
 /** 待办定时提醒（M2 接 AlarmManager，M1 已建好表）。 */
+@Immutable
 @Serializable
 data class TodoReminder(
     val id: String = newId(),
@@ -440,6 +475,7 @@ data class TodoReminder(
 )
 
 /** 格言。 */
+@Immutable
 @Serializable
 data class MottoItem(
     val id: String = newId(),

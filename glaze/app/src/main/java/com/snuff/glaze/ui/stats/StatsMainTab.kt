@@ -40,6 +40,7 @@ import com.snuff.glaze.data.model.FocusSession
 import com.snuff.glaze.data.model.FocusStatus
 import com.snuff.glaze.data.model.TodoCollection
 import com.snuff.glaze.data.model.TodoItem
+import com.snuff.glaze.data.model.parseIsoDateOrNull
 import com.snuff.glaze.data.prefs.GlazeSettings
 import com.snuff.glaze.ui.components.GlazeChoiceChip
 import com.snuff.glaze.ui.theme.glazeSemanticColors
@@ -102,7 +103,7 @@ fun StatsMainTab(
     val monthStart = remember(today) { today.withDayOfMonth(1) }
     val donutFiltered = remember(validSessions, donutRange, today, weekStart, monthStart) {
         validSessions.filter { s ->
-            val d = runCatching { LocalDate.parse(s.businessDate) }.getOrNull() ?: return@filter false
+            val d = parseIsoDateOrNull(s.businessDate) ?: return@filter false
             when (donutRange) {
                 0 -> d == today
                 1 -> !d.isBefore(weekStart) && !d.isAfter(today)
@@ -145,7 +146,7 @@ fun StatsMainTab(
     val abandonReasons = remember(focusSessions, donutRange, today, weekStart, monthStart) {
         focusSessions.filter { s ->
             if (s.status != FocusStatus.ABANDONED) return@filter false
-            val d = runCatching { LocalDate.parse(s.businessDate) }.getOrNull() ?: return@filter false
+            val d = parseIsoDateOrNull(s.businessDate) ?: return@filter false
             when (donutRange) {
                 0 -> d == today
                 1 -> !d.isBefore(weekStart) && !d.isAfter(today)

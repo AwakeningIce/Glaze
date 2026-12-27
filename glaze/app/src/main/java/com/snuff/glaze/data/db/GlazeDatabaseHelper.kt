@@ -19,6 +19,8 @@ class GlazeDatabaseHelper(context: Context) :
     override fun onConfigure(db: SQLiteDatabase) {
         super.onConfigure(db)
         db.enableWriteAheadLogging()
+        // WAL 模式下使用 NORMAL 同步级别，保证崩溃安全的同时显著降低写入 fsync 开销
+        db.execSQL("PRAGMA synchronous = NORMAL;")
     }
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -161,16 +163,26 @@ class GlazeDatabaseHelper(context: Context) :
             """.trimIndent(),
         )
 
-        db.execSQL("CREATE INDEX idx_todo_items_collection ON todo_items(collection_id)")
-        db.execSQL("CREATE INDEX idx_habit_check_ins_todo_date ON habit_check_ins(todo_id, business_date)")
-        db.execSQL("CREATE INDEX idx_focus_sessions_date ON focus_sessions(business_date)")
-        db.execSQL("CREATE INDEX idx_clock_on_date ON clock_on_records(business_date, type)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_todo_items_collection ON todo_items(collection_id)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_habit_check_ins_todo_date ON habit_check_ins(todo_id, business_date)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_focus_sessions_date ON focus_sessions(business_date)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_clock_on_date ON clock_on_records(business_date, type)")
+        createPerformanceIndexes(db)
 
         seedBuiltInMottos(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // 后续版本增量迁移写在这里
+        if (oldVersion < 2) {
+            createPerformanceIndexes(db)
+        }
+    }
+
+    private fun createPerformanceIndexes(db: SQLiteDatabase) {
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_todo_items_deleted_sort ON todo_items(deleted_at, pinned, sort_order)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_focus_sessions_deleted_start ON focus_sessions(deleted_at, start_at)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_reminders_todo ON todo_reminders(todo_id, deleted_at)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_habit_check_ins_deleted ON habit_check_ins(deleted_at, todo_id, business_date)")
     }
 
     private fun seedBuiltInMottos(db: SQLiteDatabase) {
@@ -189,7 +201,7 @@ class GlazeDatabaseHelper(context: Context) :
 
     companion object {
         const val DB_NAME = "glaze.db"
-        const val DB_VERSION = 1
+        const val DB_VERSION = 2
 
         val BUILT_IN_MOTTOS = listOf(
             "千里之行，始于足下。",

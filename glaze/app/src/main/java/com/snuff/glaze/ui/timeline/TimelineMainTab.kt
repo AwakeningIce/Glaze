@@ -60,6 +60,7 @@ import com.snuff.glaze.data.model.FocusSession
 import com.snuff.glaze.data.model.FocusStatus
 import com.snuff.glaze.data.model.TodoCollection
 import com.snuff.glaze.data.model.TodoItem
+import com.snuff.glaze.data.model.parseIsoDateOrNull
 import com.snuff.glaze.ui.components.GlazeCalendarDayCell
 import com.snuff.glaze.ui.components.GlazeCalendarHeader
 import com.snuff.glaze.ui.components.GlazeCalendarWeekRow
@@ -145,8 +146,8 @@ fun TimelineMainTab(
 
     val datesWithRecords = remember(focusSessions, clockOnRecords) {
         buildSet {
-            focusSessions.forEach { s -> runCatching { LocalDate.parse(s.businessDate) }.getOrNull()?.let(::add) }
-            clockOnRecords.forEach { c -> runCatching { LocalDate.parse(c.businessDate) }.getOrNull()?.let(::add) }
+            focusSessions.forEach { s -> parseIsoDateOrNull(s.businessDate)?.let(::add) }
+            clockOnRecords.forEach { c -> parseIsoDateOrNull(c.businessDate)?.let(::add) }
         }
     }
 

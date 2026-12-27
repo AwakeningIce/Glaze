@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -69,6 +70,7 @@ import com.snuff.glaze.sync.CloudSyncUiState
 import com.snuff.glaze.ui.theme.glazeSemanticColors
 
 /** 共享设置搜索条目元数据（供 MeMainTab 分组卡片与 GlazeApp 液态玻璃搜索覆盖层共用）。 */
+@Immutable
 data class MeSettingEntry(
     val title: String,
     val summary: String,

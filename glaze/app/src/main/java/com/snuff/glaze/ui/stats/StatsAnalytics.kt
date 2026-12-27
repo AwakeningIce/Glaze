@@ -1,9 +1,11 @@
 package com.snuff.glaze.ui.stats
 
+import androidx.compose.runtime.Immutable
 import com.snuff.glaze.data.model.FocusSession
 import com.snuff.glaze.data.model.FocusStatus
 import com.snuff.glaze.data.model.TodoCollection
 import com.snuff.glaze.data.model.TodoItem
+import com.snuff.glaze.data.model.parseIsoDateOrNull
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
@@ -13,6 +15,7 @@ import java.time.temporal.TemporalAdjusters
 import kotlin.math.roundToInt
 
 /** 连续专注连胜与年度活跃汇总。 */
+@Immutable
 data class StreakSummary(
     val currentStreakDays: Int,
     val longestStreakDays: Int,
@@ -21,6 +24,7 @@ data class StreakSummary(
 )
 
 /** 年度 52 周热力图网格数据。 */
+@Immutable
 data class YearHeatmapData(
     val weeks: List<List<LocalDate?>>,
     val maxDaySeconds: Int,
@@ -28,6 +32,7 @@ data class YearHeatmapData(
 )
 
 /** 周 / 月环比对比数据。 */
+@Immutable
 data class PeriodCompareSummary(
     val periodLabel: String,
     val prevLabel: String,
@@ -41,15 +46,36 @@ data class PeriodCompareSummary(
 )
 
 /** 24 小时高效时段分布数据。 */
+@Immutable
 data class HourlyDistributionData(
     val hourMinutes: FloatArray,
     val peakHour: Int,
     val peakRangeLabel: String,
     val totalMinutes: Float,
     val bucketRatios: List<Pair<String, Float>>,
-)
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is HourlyDistributionData) return false
+        return peakHour == other.peakHour &&
+            peakRangeLabel == other.peakRangeLabel &&
+            totalMinutes == other.totalMinutes &&
+            bucketRatios == other.bucketRatios &&
+            hourMinutes.contentEquals(other.hourMinutes)
+    }
+
+    override fun hashCode(): Int {
+        var result = hourMinutes.contentHashCode()
+        result = 31 * result + peakHour
+        result = 31 * result + peakRangeLabel.hashCode()
+        result = 31 * result + totalMinutes.hashCode()
+        result = 31 * result + bucketRatios.hashCode()
+        return result
+    }
+}
 
 /** 待办 / 待办集深度排行项（附带按时间倒序的完整专注记录供下钻）。 */
+@Immutable
 data class RankingDrillDownTarget(
     val id: String,
     val title: String,
@@ -68,7 +94,7 @@ fun computeStreakSummary(
 ): StreakSummary {
     val activeDates = secondsByDate.entries
         .filter { it.value > 0 }
-        .mapNotNull { runCatching { LocalDate.parse(it.key) }.getOrNull() }
+        .mapNotNull { parseIsoDateOrNull(it.key) }
         .sorted()
 
     if (activeDates.isEmpty()) {
@@ -188,7 +214,7 @@ fun computePeriodCompare(
     val prevDays = HashSet<String>()
 
     validSessions.forEach { s ->
-        val d = runCatching { LocalDate.parse(s.businessDate) }.getOrNull() ?: return@forEach
+        val d = parseIsoDateOrNull(s.businessDate) ?: return@forEach
         when {
             !d.isBefore(curStart) && !d.isAfter(today) -> {
                 curSec += s.durationSeconds
@@ -248,7 +274,7 @@ fun computeHourlyDistribution(
 
     validSessions.forEach { s ->
         if (startLimit != null) {
-            val d = runCatching { LocalDate.parse(s.businessDate) }.getOrNull() ?: return@forEach
+            val d = parseIsoDateOrNull(s.businessDate) ?: return@forEach
             if (d.isBefore(startLimit) || d.isAfter(today)) return@forEach
         }
         if (s.endAt <= s.startAt) return@forEach
@@ -326,7 +352,7 @@ fun computeDeepRanking(
     val colMap = collections.associateBy { it.id }
 
     val filtered = allSessions.filter { s ->
-        val d = runCatching { LocalDate.parse(s.businessDate) }.getOrNull() ?: return@filter false
+        val d = parseIsoDateOrNull(s.businessDate) ?: return@filter false
         when (rangeIndex) {
             0 -> !d.isBefore(weekStart) && !d.isAfter(today)
             1 -> !d.isBefore(monthStart) && !d.isAfter(today)

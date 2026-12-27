@@ -77,6 +77,7 @@ import com.snuff.glaze.data.model.TimerMode
 import com.snuff.glaze.data.model.TodoCollection
 import com.snuff.glaze.data.model.TodoItem
 import com.snuff.glaze.data.model.TodoType
+import com.snuff.glaze.data.model.parseIsoDateOrNull
 import com.snuff.glaze.data.prefs.GlazeSettings
 import com.snuff.glaze.ui.components.GlazeChoiceChip
 import com.snuff.glaze.ui.components.GlazeEmptyCard
@@ -250,6 +251,7 @@ private fun TodoListSection(
     var filterType by remember { mutableStateOf<TodoType?>(null) }
 
     val collectionMap = remember(collections) { collections.associateBy { it.id } }
+    val checkInsByTodo = remember(checkIns) { checkIns.groupBy { it.todoId } }
 
     val filtered = remember(todos, filterType, searchQuery, settings.fixedSortOrder, todayStr) {
         val base = todos.filter { item ->
@@ -343,12 +345,13 @@ private fun TodoListSection(
             }
         } else {
             items(filtered, key = { it.id }) { item ->
-                val periodProgress = remember(checkIns, item.id, item.habitPeriod, todayStr) {
+                val itemCheckIns = checkInsByTodo[item.id].orEmpty()
+                val periodProgress = remember(itemCheckIns, item.habitPeriod, todayStr) {
                     if (item.type != TodoType.HABIT) 0.0
-                    else computeHabitPeriodProgress(checkIns, item, today)
+                    else computeHabitPeriodProgress(itemCheckIns, item, today)
                 }
-                val checkedToday = remember(checkIns, item.id, todayStr) {
-                    checkIns.any { it.todoId == item.id && it.businessDate == todayStr }
+                val checkedToday = remember(itemCheckIns, todayStr) {
+                    itemCheckIns.any { it.businessDate == todayStr }
                 }
                 TodoItemCard(
                     item = item,
@@ -555,6 +558,7 @@ private fun CollectionListSection(
     val scheme = NexioTheme.colorScheme
     val semantics = glazeSemanticColors()
     val localExpanded = remember { mutableStateOf(mapOf<String, Boolean>()) }
+    val todosByCollection = remember(todos) { todos.groupBy { it.collectionId } }
 
     LazyColumn(
         state = listState,
@@ -582,7 +586,7 @@ private fun CollectionListSection(
             }
         } else {
             items(collections, key = { it.id }) { col ->
-                val children = todos.filter { it.collectionId == col.id }
+                val children = todosByCollection[col.id].orEmpty()
                 val expanded = if (settings.rememberCollectionExpand) {
                     col.expanded
                 } else {
@@ -851,7 +855,7 @@ private fun CountdownCardItem(
 ) {
     val scheme = NexioTheme.colorScheme
     val semantics = glazeSemanticColors()
-    val target = runCatching { LocalDate.parse(item.targetDate) }.getOrNull()
+    val target = parseIsoDateOrNull(item.targetDate)
     val diff = if (target != null) ChronoUnit.DAYS.between(today, target) else 0L
     val statusText = when {
         item.completed -> "已完成"
@@ -948,27 +952,27 @@ private fun CountdownCardItem(
 }
 
 private fun computeHabitPeriodProgress(
-    checkIns: List<HabitCheckIn>,
+    itemCheckIns: List<HabitCheckIn>,
     item: TodoItem,
     today: LocalDate,
 ): Double {
-    val records = checkIns.filter { it.todoId == item.id }
+    if (itemCheckIns.isEmpty()) return 0.0
     return when (item.habitPeriod) {
         HabitPeriod.DAILY -> {
             val key = today.toString()
-            records.filter { it.businessDate == key }.sumOf { it.value }
+            itemCheckIns.filter { it.businessDate == key }.sumOf { it.value }
         }
         HabitPeriod.WEEKLY -> {
             val start = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
             val end = start.plusDays(6)
-            records.filter {
-                val d = runCatching { LocalDate.parse(it.businessDate) }.getOrNull() ?: return@filter false
+            itemCheckIns.filter {
+                val d = parseIsoDateOrNull(it.businessDate) ?: return@filter false
                 !d.isBefore(start) && !d.isAfter(end)
             }.sumOf { it.value }
         }
         HabitPeriod.MONTHLY -> {
             val prefix = today.toString().substring(0, 7)
-            records.filter { it.businessDate.startsWith(prefix) }.sumOf { it.value }
+            itemCheckIns.filter { it.businessDate.startsWith(prefix) }.sumOf { it.value }
         }
     }
 }

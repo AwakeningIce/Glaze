@@ -2,6 +2,7 @@ package com.snuff.glaze.data.backup
 
 import android.content.Context
 import com.snuff.glaze.data.model.ClockOnRecord
+import com.snuff.glaze.data.model.ClockOnType
 import com.snuff.glaze.data.model.FocusSession
 import com.snuff.glaze.data.model.FutureCountdown
 import com.snuff.glaze.data.model.HabitCheckIn
@@ -9,6 +10,7 @@ import com.snuff.glaze.data.model.MottoItem
 import com.snuff.glaze.data.model.TodoCollection
 import com.snuff.glaze.data.model.TodoItem
 import com.snuff.glaze.data.model.TodoReminder
+import com.snuff.glaze.data.model.parseIsoDateOrNull
 import com.snuff.glaze.data.repository.GlazeRepository
 import com.snuff.glaze.reminder.ReminderScheduler
 import kotlinx.coroutines.Dispatchers
@@ -16,6 +18,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
 import java.time.Instant
@@ -45,9 +48,15 @@ data class BackupImportResult(
     val rescheduledReminders: Int,
 )
 
+data class LocalStorageStats(
+    val dbSizeBytes: Long = 0L,
+    val cacheBytes: Long = 0L,
+    val softDeletedCount: Int = 0,
+)
+
 /**
- * 本地 JSON 全量备份/恢复与专注记录 CSV 导出引擎。
- * 快照包含软删除字段，与 V2 WebDAV 云同步格式保持一致。
+ * 本地 JSON 全量备份/恢复、专注与作息 CSV 导出及存储维护引擎。
+ * 快照包含软删除字段，与云同步格式保持一致。
  */
 class GlazeBackupManager(
     private val context: Context,
@@ -118,7 +127,7 @@ class GlazeBackupManager(
     ): Result<Int> = withContext(Dispatchers.IO) {
         runCatching {
             val filtered = sessions.filter { s ->
-                val d = runCatching { LocalDate.parse(s.businessDate) }.getOrNull() ?: return@filter false
+                val d = parseIsoDateOrNull(s.businessDate) ?: return@filter false
                 val afterStart = startDate == null || !d.isBefore(startDate)
                 val beforeEnd = endDate == null || !d.isAfter(endDate)
                 afterStart && beforeEnd
@@ -154,6 +163,97 @@ class GlazeBackupManager(
         }
     }
 
+    /** 导出作息打卡记录 CSV（自动写入 UTF-8 BOM，Excel 打开中文无乱码）。 */
+    suspend fun exportClockOnCsv(
+        outputStream: OutputStream,
+        records: List<ClockOnRecord>,
+        startDate: LocalDate?,
+        endDate: LocalDate?,
+    ): Result<Int> = withContext(Dispatchers.IO) {
+        runCatching {
+            val filtered = records.filter { r ->
+                val d = parseIsoDateOrNull(r.businessDate) ?: return@filter false
+                val afterStart = startDate == null || !d.isBefore(startDate)
+                val beforeEnd = endDate == null || !d.isAfter(endDate)
+                afterStart && beforeEnd
+            }.sortedByDescending { it.timestamp }
+
+            val zone = ZoneId.systemDefault()
+            outputStream.bufferedWriter(Charsets.UTF_8).use { writer ->
+                writer.write('\uFEFF'.code)
+                writer.write("日期,类型,打卡时间,是否达标\r\n")
+                filtered.forEach { r ->
+                    val timeStr = Instant.ofEpochMilli(r.timestamp).atZone(zone).toLocalTime().format(timeFmt)
+                    val resultLabel = when (r.type) {
+                        ClockOnType.WAKE_UP -> if (r.isEarly) "早起达标" else "晚起"
+                        ClockOnType.SLEEP -> if (r.isEarly) "早睡达标" else "晚睡"
+                    }
+                    val row = listOf(
+                        r.businessDate,
+                        r.type.label,
+                        timeStr,
+                        resultLabel,
+                    ).joinToString(",") { escapeCsvField(it) }
+                    writer.write(row)
+                    writer.write("\r\n")
+                }
+                writer.flush()
+            }
+            filtered.size
+        }
+    }
+
+    /** 计算本地数据库体积、更新与临时缓存体积以及软删除墓碑条数。 */
+    suspend fun computeLocalStorageStats(): LocalStorageStats = withContext(Dispatchers.IO) {
+        val dbFile = context.getDatabasePath("glaze.db")
+        val walFile = File("${dbFile.absolutePath}-wal")
+        val shmFile = File("${dbFile.absolutePath}-shm")
+        val dbBytes = listOf(dbFile, walFile, shmFile)
+            .filter { it.exists() }
+            .sumOf { it.length() }
+
+        val cacheBytes = dirSizeBytes(File(context.cacheDir, "updates")) +
+            context.cacheDir.listFiles()
+                ?.filter { it.isFile && (it.name.endsWith(".tmp") || it.name.endsWith(".apk")) }
+                ?.sumOf { it.length() }
+                .orZero()
+
+        val deletedCount = runCatching { repository.countSoftDeletedRecords() }.getOrDefault(0)
+        LocalStorageStats(
+            dbSizeBytes = dbBytes,
+            cacheBytes = cacheBytes,
+            softDeletedCount = deletedCount,
+        )
+    }
+
+    /** 清理下载的更新包缓存与过期临时文件，返回实际释放字节数。 */
+    suspend fun clearLocalCaches(): Long = withContext(Dispatchers.IO) {
+        var freed = 0L
+        val updatesDir = File(context.cacheDir, "updates")
+        if (updatesDir.exists()) {
+            freed += dirSizeBytes(updatesDir)
+            updatesDir.deleteRecursively()
+        }
+        context.cacheDir.listFiles()
+            ?.filter { it.isFile && (it.name.endsWith(".tmp") || it.name.endsWith(".apk")) }
+            ?.forEach { f ->
+                val len = f.length()
+                if (f.delete()) freed += len
+            }
+        freed
+    }
+
+    suspend fun purgeOldSoftDeleted(olderThanDays: Int = 30): Int =
+        repository.purgeOldSoftDeletedRecords(olderThanDays)
+
+    private fun dirSizeBytes(dir: File): Long {
+        if (!dir.exists()) return 0L
+        if (dir.isFile) return dir.length()
+        return dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+    }
+
+    private fun Long?.orZero(): Long = this ?: 0L
+
     private fun escapeCsvField(raw: String): String {
         val cleaned = raw.replace("\r\n", " ").replace("\n", " ").replace("\r", " ")
         return if (cleaned.contains(',') || cleaned.contains('"') || cleaned.contains('\n')) {
@@ -166,4 +266,11 @@ class GlazeBackupManager(
     private fun GlazeBackupSnapshot.totalCount(): Int =
         collections.size + todos.size + habitCheckIns.size + futureCountdowns.size +
             focusSessions.size + clockOnRecords.size + reminders.size + mottos.size
+}
+
+fun formatStorageSize(bytes: Long): String = when {
+    bytes <= 0L -> "0 KB"
+    bytes < 1024L -> "$bytes B"
+    bytes < 1024L * 1024L -> String.format(Locale.US, "%.1f KB", bytes / 1024.0)
+    else -> String.format(Locale.US, "%.2f MB", bytes / (1024.0 * 1024.0))
 }

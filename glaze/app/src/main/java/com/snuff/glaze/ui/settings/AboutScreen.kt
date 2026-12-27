@@ -395,7 +395,7 @@ fun AboutScreen(
                                     color = scheme.onSurface,
                                 )
                                 NexioText(
-                                    text = "${BuildConfig.VERSION_NAME}：更新检测改用 /releases 列表并统一按 versionCode 精确比对（支持检测最新 Beta 预发布版与正式版）；新增全 4 Tab 平板宽屏双栏适配（待办、时间轴、统计、我的）。",
+                                    text = "${BuildConfig.VERSION_NAME} (V2 正式版)：支持 GitHub / Gitee / WebDAV 多端加密云同步、3 款 HyperOS 适配桌面小组件、年度 52 周热力图与环比/时段/排行下钻复盘、全 4 Tab 平板双栏（含侧栏收起开关）及 versionCode 精确更新检测；完成无损性能与数据库索引优化，重构数据备份与 CSV 导出。",
                                     style = NexioTheme.textStyles.footnote1,
                                     color = scheme.onSurfaceVariantSummary,
                                 )
