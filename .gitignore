@@ -24,5 +24,6 @@ Thumbs.db
 *.log
 *.hprof
 
-# Local-only analysis drafts
+# Local-only analysis drafts & planning
 base-apk-*.md
+planning/

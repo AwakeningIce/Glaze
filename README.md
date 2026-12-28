@@ -85,8 +85,6 @@ Glaze/
 │   ├── NexioUI-main/          # UI 组件库（Apache-2.0）
 │   └── SoftGlass-main/        # 玻璃材质与 G2 连续圆角库（Apache-2.0）
 ├── docs/                      # GitHub Pages 官网静态站
-├── planning/
-│   └── ROADMAP.md             # 完整设计共识、版本历史与 V4/V5 规划路线
 └── .github/workflows/         # 官网自动部署工作流
 ```
 
@@ -120,8 +118,6 @@ Glaze/
 ---
 
 ## 版本路线图
-
-完整设计决策与里程碑记录见 [planning/ROADMAP.md](planning/ROADMAP.md)：
 
 - **V1（`re-0.1.0` ~ `re-0.1.03`）**：核心待办/目标/习惯/倒数日/时间轴/统计、10 套玻璃时钟与 6 维 DIY 工坊、应用内更新（已发布）
 - **V2（`re-0.2.0`）**：多端云同步（GitHub/Gitee/WebDAV）、3 款桌面小组件、统计增强 3 件套、全 4 Tab 平板宽屏双栏（已发布）
