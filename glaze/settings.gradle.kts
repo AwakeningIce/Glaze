@@ -31,12 +31,12 @@ rootProject.name = "Glaze"
 include(":app")
 
 // 本地源码复合构建：零改动上游 SoftGlass 与 NexioUI 仓库
-includeBuild("../SoftGlass-main") {
+includeBuild("../third_party/SoftGlass-main") {
     dependencySubstitution {
         substitute(module("com.github.HaoZai000.SoftGlass:softglass")).using(project(":"))
     }
 }
-includeBuild("../NexioUI-main") {
+includeBuild("../third_party/NexioUI-main") {
     dependencySubstitution {
         substitute(module("com.github.HaoZai000.NexioUI:nexioui")).using(project(":nexioui"))
     }

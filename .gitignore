@@ -23,3 +23,6 @@ sync.properties
 Thumbs.db
 *.log
 *.hprof
+
+# Local-only analysis drafts
+base-apk-*.md
