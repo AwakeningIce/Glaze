@@ -44,6 +44,7 @@ import com.snuff.glaze.ui.components.GlazeDragHandle
 import com.snuff.glaze.ui.components.GlazeReorderableColumn
 import com.snuff.glaze.ui.components.GlazeStaticAuroraBackground
 import com.snuff.glaze.ui.components.GlazeTag
+import com.snuff.glaze.ui.components.rememberGlazeAuroraVersion
 import com.snuff.glaze.ui.components.rememberGlazeSampleBackdrop
 import com.snuff.glaze.ui.components.rememberScrollSettleTick
 
@@ -70,9 +71,11 @@ fun SortTodoScreen(
     ) { innerPadding ->
         Box(Modifier.fillMaxSize()) {
             val settleTick = rememberScrollSettleTick(listState)
+            val auroraVersion = rememberGlazeAuroraVersion()
             val pageRecordKey = listOf(
                 isDark,
                 useDynamicBg,
+                auroraVersion,
                 items.map { it.id },
                 settleTick,
             )

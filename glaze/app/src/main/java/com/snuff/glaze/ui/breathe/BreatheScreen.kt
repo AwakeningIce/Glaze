@@ -43,6 +43,7 @@ import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
 import com.haooz.nexioui.window.isTabletWidth
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
+import com.snuff.glaze.ui.components.rememberGlazeAuroraVersion
 import com.snuff.glaze.ui.components.rememberGlazeSampleBackdrop
 import kotlinx.coroutines.delay
 import kotlin.math.PI
@@ -58,6 +59,7 @@ fun BreatheScreen(
     val isDark = NexioTheme.isDark
     val layoutDirection = LocalLayoutDirection.current
     val bgBackdrop = rememberGlazeSampleBackdrop()
+    val auroraVersion = rememberGlazeAuroraVersion()
     val dynamicOn = LocalPageVisible.current && !LocalContentFrozen.current
     val bgMustRecord: (() -> Boolean)? = null
 
@@ -100,7 +102,7 @@ fun BreatheScreen(
                     .background(scheme.surface)
                     .layerBackdrop(
                         backdrop = bgBackdrop,
-                        recordKey = isDark,
+                        recordKey = listOf(isDark, auroraVersion),
                         mustRecord = bgMustRecord,
                     ),
             ) {

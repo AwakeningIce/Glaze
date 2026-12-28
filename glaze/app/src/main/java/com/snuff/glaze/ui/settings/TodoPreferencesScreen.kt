@@ -47,6 +47,7 @@ import com.snuff.glaze.data.model.TodoSwipeAction
 import com.snuff.glaze.data.prefs.GlazeSettings
 import com.snuff.glaze.ui.components.GlazeStaticAuroraBackground
 import com.snuff.glaze.ui.components.LocalEmbeddedInSplitPane
+import com.snuff.glaze.ui.components.rememberGlazeAuroraVersion
 import com.snuff.glaze.ui.components.rememberGlazeSampleBackdrop
 import com.snuff.glaze.ui.components.rememberScrollSettleTick
 
@@ -75,10 +76,14 @@ fun TodoPreferencesScreen(
     val scrollBehavior = rememberSharedScrollBehavior()
     val listState = rememberLazyListState()
     val settleTick = rememberScrollSettleTick(listState)
+    val auroraVersion = rememberGlazeAuroraVersion()
 
     val pageRecordKey = remember(
         isDark,
         settings.useDynamicBg,
+        settings.accentPresetId,
+        settings.customAccentArgb,
+        auroraVersion,
         settings.defaultHideNextDay,
         settings.fixedSortOrder,
         settings.hideStrikethrough,
@@ -92,6 +97,9 @@ fun TodoPreferencesScreen(
         listOf(
             isDark,
             settings.useDynamicBg,
+            settings.accentPresetId,
+            settings.customAccentArgb,
+            auroraVersion,
             settings.defaultHideNextDay,
             settings.fixedSortOrder,
             settings.hideStrikethrough,

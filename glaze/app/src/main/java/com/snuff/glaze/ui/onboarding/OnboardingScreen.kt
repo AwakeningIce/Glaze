@@ -70,6 +70,7 @@ import com.snuff.glaze.data.prefs.GlazeSettings
 import com.snuff.glaze.data.prefs.TimerBgMode
 import com.snuff.glaze.ui.components.GlazeChoiceChip
 import com.snuff.glaze.ui.components.glazeContinuousBorder
+import com.snuff.glaze.ui.components.rememberGlazeAuroraVersion
 import com.snuff.glaze.ui.components.rememberGlazeSampleBackdrop
 import com.snuff.glaze.ui.theme.GlazeAccentPresets
 import com.snuff.glaze.ui.theme.glazeSemanticColors
@@ -142,11 +143,13 @@ fun OnboardingScreen(
     val pagerState = rememberPagerState(pageCount = { ONBOARDING_PAGE_COUNT })
     val scope = rememberCoroutineScope()
     val bgBackdrop = rememberGlazeSampleBackdrop()
+    val auroraVersion = rememberGlazeAuroraVersion()
     val bgRecordKey = remember(
         isDark,
         settings.useDynamicBg,
         settings.accentPresetId,
         settings.customAccentArgb,
+        auroraVersion,
         settings.materialLevel,
     ) {
         listOf(
@@ -154,6 +157,7 @@ fun OnboardingScreen(
             settings.useDynamicBg,
             settings.accentPresetId,
             settings.customAccentArgb,
+            auroraVersion,
             settings.materialLevel,
         )
     }

@@ -63,6 +63,7 @@ import com.snuff.glaze.audio.GlazeAudioManager
 import com.snuff.glaze.data.prefs.GlazePreferences
 import com.snuff.glaze.data.prefs.GlazeSettings
 import com.snuff.glaze.ui.components.LocalEmbeddedInSplitPane
+import com.snuff.glaze.ui.components.rememberGlazeAuroraVersion
 import com.snuff.glaze.ui.components.rememberGlazeSampleBackdrop
 import com.snuff.glaze.ui.components.rememberScrollSettleTick
 import kotlinx.coroutines.CoroutineScope
@@ -87,9 +88,13 @@ fun AudioSettingsScreen(
     val dynamicOn = LocalPageVisible.current && !LocalContentFrozen.current && settings.useDynamicBg
     var volumeDraft by remember(settings.bgmVolume) { mutableFloatStateOf(settings.bgmVolume) }
     val settleTick = rememberScrollSettleTick(listState)
+    val auroraVersion = rememberGlazeAuroraVersion()
     val pageRecordKey = listOf(
         isDark,
         settings.useDynamicBg,
+        settings.accentPresetId,
+        settings.customAccentArgb,
+        auroraVersion,
         settings.selectedBgmKey,
         settings.selectedRingKey,
         settings.customBgmUri,

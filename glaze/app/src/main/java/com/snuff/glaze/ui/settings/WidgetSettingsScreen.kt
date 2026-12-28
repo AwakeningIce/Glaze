@@ -92,6 +92,7 @@ import com.snuff.glaze.ui.components.GlazeStaticAuroraBackground
 import com.snuff.glaze.ui.components.GlazeTag
 import com.snuff.glaze.ui.components.LocalEmbeddedInSplitPane
 import com.snuff.glaze.ui.components.LocalGlazeSnackbar
+import com.snuff.glaze.ui.components.rememberGlazeAuroraVersion
 import com.snuff.glaze.ui.components.rememberGlazeSampleBackdrop
 import com.snuff.glaze.ui.components.rememberScrollSettleTick
 import com.snuff.glaze.widget.CountdownWidgetProvider
@@ -183,12 +184,14 @@ fun WidgetSettingsScreen(
         GlazeWidgetUpdater.pickPrimaryCountdown(countdowns)
     }
 
-    val bgRecordKey = remember(isDark, settings.useDynamicBg) { listOf(isDark, settings.useDynamicBg) }
+    val auroraVersion = rememberGlazeAuroraVersion()
+    val bgRecordKey = remember(isDark, settings.useDynamicBg, auroraVersion) { listOf(isDark, settings.useDynamicBg, auroraVersion) }
     val pageRecordKey = remember(
         isDark,
         settings.useDynamicBg,
         settings.accentPresetId,
         settings.customAccentArgb,
+        auroraVersion,
         settings.widgetTransparency,
         settings.widgetDailyGoalMinutes,
         settleTick,
@@ -201,6 +204,7 @@ fun WidgetSettingsScreen(
             settings.useDynamicBg,
             settings.accentPresetId,
             settings.customAccentArgb,
+            auroraVersion,
             settings.widgetTransparency,
             settings.widgetDailyGoalMinutes,
             settleTick,

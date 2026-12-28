@@ -93,6 +93,7 @@ import com.snuff.glaze.ui.components.GlazeStaticAuroraBackground
 import com.snuff.glaze.ui.components.GlazeTag
 import com.snuff.glaze.ui.components.glazeContinuousBorder
 import com.snuff.glaze.ui.components.LocalEmbeddedInSplitPane
+import com.snuff.glaze.ui.components.rememberGlazeAuroraVersion
 import com.snuff.glaze.ui.components.rememberGlazeSampleBackdrop
 import com.snuff.glaze.ui.components.rememberScrollSettleTick
 import com.snuff.glaze.ui.theme.glazeSemanticColors
@@ -183,17 +184,20 @@ fun TimerSettingsScreen(
         bgTransitionActive = false
     }
 
+    val auroraVersion = rememberGlazeAuroraVersion()
     val pageBgRecordKey = remember(
         isDark,
         settings.useDynamicBg,
         settings.accentPresetId,
         settings.customAccentArgb,
+        auroraVersion,
     ) {
         listOf(
             isDark,
             settings.useDynamicBg,
             settings.accentPresetId,
             settings.customAccentArgb,
+            auroraVersion,
         )
     }
     val stageBgRecordKey = remember(
@@ -201,12 +205,14 @@ fun TimerSettingsScreen(
         settings.timerBgMode,
         settings.accentPresetId,
         settings.customAccentArgb,
+        auroraVersion,
     ) {
         listOf(
             isDark,
             settings.timerBgMode,
             settings.accentPresetId,
             settings.customAccentArgb,
+            auroraVersion,
         )
     }
     val settleTick = rememberScrollSettleTick(listState)
@@ -215,6 +221,7 @@ fun TimerSettingsScreen(
         settings.useDynamicBg,
         settings.accentPresetId,
         settings.customAccentArgb,
+        auroraVersion,
         settings.materialLevel,
         settings.clockStyle,
         settings.clockDiy,

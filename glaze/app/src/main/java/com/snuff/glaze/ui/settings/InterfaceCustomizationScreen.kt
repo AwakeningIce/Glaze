@@ -69,6 +69,7 @@ import com.snuff.glaze.ui.components.GlazeReorderableColumn
 import com.snuff.glaze.ui.components.GlazeStaticAuroraBackground
 import com.snuff.glaze.ui.components.LocalEmbeddedInSplitPane
 import com.snuff.glaze.ui.components.LocalGlazeSnackbar
+import com.snuff.glaze.ui.components.rememberGlazeAuroraVersion
 import com.snuff.glaze.ui.components.rememberGlazeSampleBackdrop
 import com.snuff.glaze.ui.components.rememberScrollSettleTick
 import com.snuff.glaze.ui.todo.TodoSwipeCardBody
@@ -95,6 +96,7 @@ fun InterfaceCustomizationScreen(
     val scrollBehavior = rememberSharedScrollBehavior()
     val listState = rememberLazyListState()
     val settleTick = rememberScrollSettleTick(listState)
+    val auroraVersion = rememberGlazeAuroraVersion()
 
     var activeSection by remember { mutableIntStateOf(0) }
     var showResetDialog by remember { mutableStateOf(false) }
@@ -132,6 +134,9 @@ fun InterfaceCustomizationScreen(
         activeSection,
         isDark,
         settings.useDynamicBg,
+        settings.accentPresetId,
+        settings.customAccentArgb,
+        auroraVersion,
         settings.mainTabOrder,
         settings.hiddenMainTabs,
         settings.startupTab,
@@ -155,6 +160,9 @@ fun InterfaceCustomizationScreen(
             activeSection,
             isDark,
             settings.useDynamicBg,
+            settings.accentPresetId,
+            settings.customAccentArgb,
+            auroraVersion,
             settings.mainTabOrder,
             settings.hiddenMainTabs,
             settings.startupTab,

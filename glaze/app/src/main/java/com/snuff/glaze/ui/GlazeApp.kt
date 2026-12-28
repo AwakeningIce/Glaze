@@ -104,6 +104,7 @@ import com.snuff.glaze.ui.components.GlazeStaticAuroraBackground
 import com.snuff.glaze.ui.components.LocalEmbeddedInSplitPane
 import com.snuff.glaze.ui.components.LocalGlazeAuroraBackdrop
 import com.snuff.glaze.ui.components.LocalGlazeSnackbar
+import com.snuff.glaze.ui.components.rememberGlazeAuroraVersion
 import com.snuff.glaze.ui.components.rememberGlazeSampleBackdrop
 import com.snuff.glaze.ui.components.rememberScrollSettleTick
 import com.snuff.glaze.ui.onboarding.OnboardingScreen
@@ -778,6 +779,7 @@ fun GlazeApp(
                                 meListState,
                             )
                             val hasOverlayRoute = navStack.isNotEmpty()
+                            val auroraVersion = rememberGlazeAuroraVersion()
                             val mainRecordKey = remember(
                                 visibleTabs,
                                 todoSegment,
@@ -791,6 +793,7 @@ fun GlazeApp(
                                 settings.accentPresetId,
                                 settings.customAccentArgb,
                                 settings.useDynamicBg,
+                                auroraVersion,
                                 settings.materialLevel,
                                 settings.statsModuleOrder,
                                 settings.hiddenStatsModules,
@@ -826,6 +829,7 @@ fun GlazeApp(
                                     settings.accentPresetId,
                                     settings.customAccentArgb,
                                     settings.useDynamicBg,
+                                    auroraVersion,
                                     settings.materialLevel,
                                     settings.statsModuleOrder,
                                     settings.hiddenStatsModules,
@@ -911,8 +915,9 @@ fun GlazeApp(
                                 effectiveUseDynamicBg,
                                 settings.accentPresetId,
                                 settings.customAccentArgb,
+                                auroraVersion,
                             ) {
-                                listOf(isDark, effectiveUseDynamicBg, settings.accentPresetId, settings.customAccentArgb)
+                                listOf(isDark, effectiveUseDynamicBg, settings.accentPresetId, settings.customAccentArgb, auroraVersion)
                             }
                             val staticBgMustRecord = remember { { bgTransitionActive } }
                             Box(

@@ -77,6 +77,7 @@ import com.snuff.glaze.data.model.ThemeMode
 import com.snuff.glaze.data.prefs.GlazeSettings
 import com.snuff.glaze.diag.GlazeDiagnostics
 import com.snuff.glaze.ui.components.LocalEmbeddedInSplitPane
+import com.snuff.glaze.ui.components.rememberGlazeAuroraVersion
 import com.snuff.glaze.ui.components.rememberGlazeSampleBackdrop
 import com.snuff.glaze.ui.components.rememberScrollSettleTick
 import com.snuff.glaze.ui.theme.GlazeAccentPresets
@@ -110,6 +111,7 @@ fun AppearanceSettingsScreen(
     val scrollBehavior = rememberSharedScrollBehavior()
     val listState = rememberLazyListState()
     val settleTick = rememberScrollSettleTick(listState)
+    val auroraVersion = rememberGlazeAuroraVersion()
     val isDark = NexioTheme.isDark
     var showCustomPalette by remember { mutableStateOf(settings.accentPresetId == -1) }
 
@@ -129,12 +131,14 @@ fun AppearanceSettingsScreen(
         settings.useDynamicBg,
         settings.accentPresetId,
         settings.customAccentArgb,
+        auroraVersion,
     ) {
         listOf(
             isDark,
             settings.useDynamicBg,
             settings.accentPresetId,
             settings.customAccentArgb,
+            auroraVersion,
         )
     }
     val pageRecordKey = remember(
@@ -142,6 +146,7 @@ fun AppearanceSettingsScreen(
         settings.useDynamicBg,
         settings.accentPresetId,
         settings.customAccentArgb,
+        auroraVersion,
         settings.materialLevel,
         settings.themeMode,
         settings.tabletNavDefaultCollapsed,
@@ -153,6 +158,7 @@ fun AppearanceSettingsScreen(
             settings.useDynamicBg,
             settings.accentPresetId,
             settings.customAccentArgb,
+            auroraVersion,
             settings.materialLevel,
             settings.themeMode,
             settings.tabletNavDefaultCollapsed,

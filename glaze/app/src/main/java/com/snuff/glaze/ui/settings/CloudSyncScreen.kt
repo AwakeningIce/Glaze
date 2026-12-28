@@ -91,6 +91,7 @@ import com.snuff.glaze.ui.components.GlazeStaticAuroraBackground
 import com.snuff.glaze.ui.components.GlazeTag
 import com.snuff.glaze.ui.components.LocalEmbeddedInSplitPane
 import com.snuff.glaze.ui.components.LocalGlazeSnackbar
+import com.snuff.glaze.ui.components.rememberGlazeAuroraVersion
 import com.snuff.glaze.ui.components.rememberGlazeSampleBackdrop
 import com.snuff.glaze.ui.components.rememberScrollSettleTick
 import kotlinx.coroutines.launch
@@ -174,10 +175,12 @@ fun CloudSyncScreen(
     }
 
     val settleTick = rememberScrollSettleTick(listState)
-    val bgRecordKey = remember(isDark, useDynamicBg) { listOf(isDark, useDynamicBg) }
+    val auroraVersion = rememberGlazeAuroraVersion()
+    val bgRecordKey = remember(isDark, useDynamicBg, auroraVersion) { listOf(isDark, useDynamicBg, auroraVersion) }
     val pageRecordKey = remember(
         isDark,
         useDynamicBg,
+        auroraVersion,
         syncState.loggedIn,
         syncState.syncing,
         syncState.syncPreferencesEnabled,
@@ -195,6 +198,7 @@ fun CloudSyncScreen(
         listOf(
             isDark,
             useDynamicBg,
+            auroraVersion,
             syncState.loggedIn,
             syncState.syncing,
             syncState.syncPreferencesEnabled,

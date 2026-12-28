@@ -58,6 +58,7 @@ import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.snuff.glaze.data.model.MottoItem
 import com.snuff.glaze.ui.components.GlazeTag
 import com.snuff.glaze.ui.components.LocalEmbeddedInSplitPane
+import com.snuff.glaze.ui.components.rememberGlazeAuroraVersion
 import com.snuff.glaze.ui.components.rememberGlazeSampleBackdrop
 import com.snuff.glaze.ui.components.rememberScrollSettleTick
 import com.snuff.glaze.ui.theme.glazeSemanticColors
@@ -90,9 +91,11 @@ fun MottoScreen(
     ) { innerPadding ->
         Box(Modifier.fillMaxSize()) {
             val settleTick = rememberScrollSettleTick(listState)
+            val auroraVersion = rememberGlazeAuroraVersion()
             val pageRecordKey = listOf(
                 isDark,
                 useDynamicBg,
+                auroraVersion,
                 mottos,
                 settleTick,
             )

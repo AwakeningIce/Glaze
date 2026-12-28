@@ -141,6 +141,19 @@ private object AuroraBitmapCache {
     fun get(key: AuroraCacheKey): ImageBitmap? = cache[key]
 
     @Synchronized
+    fun findCompatible(
+        isDark: Boolean,
+        isFullSize: Boolean,
+        surfaceArgb: Int,
+        accentKey: Long,
+    ): ImageBitmap? = cache.entries.lastOrNull { (k, _) ->
+        k.isDark == isDark &&
+            k.isFullSize == isFullSize &&
+            k.surfaceArgb == surfaceArgb &&
+            k.accentKey == accentKey
+    }?.value
+
+    @Synchronized
     fun put(key: AuroraCacheKey, bitmap: ImageBitmap) {
         cache[key] = bitmap
     }
@@ -150,6 +163,12 @@ private object AuroraBitmapCache {
         cache.clear()
     }
 }
+
+private val auroraBitmapVersionState = mutableIntStateOf(0)
+
+/** 极光位图首次光栅化完成或缓存更新时递增，供各页 layerBackdrop recordKey 自动补录 1 帧。 */
+@Composable
+fun rememberGlazeAuroraVersion(): Int = auroraBitmapVersionState.intValue
 
 /** 释放进程级极光背景缓存位图（供系统低内存回调调用，不影响下次按需重建）。 */
 fun clearGlazeAuroraCache() {
@@ -200,7 +219,17 @@ fun GlazeStaticAuroraBackground(
         }
     }
 
-    var displayedBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
+    val surfaceArgb = surfaceColor.value.hashCode()
+    // 组合期同步命中兼容缓存，确保新打开二级页面首帧即为完整极光，避免 layerBackdrop 录到纯灰白旧帧
+    var displayedBitmap by remember {
+        mutableStateOf(
+            if (effectBackground) {
+                AuroraBitmapCache.findCompatible(isDark, isFullSize, surfaceArgb, accentKey)
+            } else {
+                null
+            },
+        )
+    }
     var previousBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
     var pendingCaptureKey by remember { mutableStateOf<AuroraCacheKey?>(null) }
     var capturedDrawKey by remember { mutableStateOf<AuroraCacheKey?>(null) }
@@ -226,6 +255,7 @@ fun GlazeStaticAuroraBackground(
                 } else {
                     crossfadeAlpha.snapTo(1f)
                 }
+                auroraBitmapVersionState.intValue++
             }
         } else {
             capturedDrawKey = null
@@ -250,6 +280,7 @@ fun GlazeStaticAuroraBackground(
                     } else {
                         crossfadeAlpha.snapTo(1f)
                     }
+                    auroraBitmapVersionState.intValue++
                 }
             }
         }

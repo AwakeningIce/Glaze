@@ -86,6 +86,7 @@ import com.snuff.glaze.ui.components.GlazeChoiceChip
 import com.snuff.glaze.ui.components.GlazeTag
 import com.snuff.glaze.ui.components.GlazeTimeWheelPicker
 import com.snuff.glaze.ui.components.LocalEmbeddedInSplitPane
+import com.snuff.glaze.ui.components.rememberGlazeAuroraVersion
 import com.snuff.glaze.ui.components.rememberGlazeSampleBackdrop
 import com.snuff.glaze.ui.components.rememberScrollSettleTick
 import com.snuff.glaze.ui.theme.glazeSemanticColors
@@ -160,9 +161,11 @@ fun TodoDetailScreen(
         Box(Modifier.fillMaxSize()) {
             // 统一背景与列表内容采样层（0.5x 离屏录制）
             val settleTick = rememberScrollSettleTick(listState)
+            val auroraVersion = rememberGlazeAuroraVersion()
             val pageRecordKey = listOf(
                 isDark,
                 useDynamicBg,
+                auroraVersion,
                 todo,
                 collections.size,
                 checkIns.size,

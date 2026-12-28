@@ -101,6 +101,7 @@ import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.melt.GlassMeltConfig
 import com.haooz.softglass.melt.GlassMeltGroup
 import com.haooz.softglass.shape.ContinuousCapsule
+import com.snuff.glaze.ui.components.rememberGlazeAuroraVersion
 import com.snuff.glaze.ui.components.rememberGlazeSampleBackdrop
 import com.snuff.glaze.ui.theme.glazeSemanticColors
 import com.snuff.glaze.data.model.ClockStyle
@@ -506,6 +507,7 @@ fun FocusTimerScreen(
                 },
         ) {
             // === 1. 单层背景录制层（无任何嵌套子层，0.5x 离屏录制） ===
+            val auroraVersion = rememberGlazeAuroraVersion()
             val bgRecordKey = remember(
                 immersed,
                 settings.timerBgMode,
@@ -513,6 +515,7 @@ fun FocusTimerScreen(
                 isDark,
                 settings.accentPresetId,
                 settings.customAccentArgb,
+                auroraVersion,
             ) {
                 listOf(
                     immersed,
@@ -522,6 +525,7 @@ fun FocusTimerScreen(
                     isDark,
                     settings.accentPresetId,
                     settings.customAccentArgb,
+                    auroraVersion,
                 )
             }
             Box(
