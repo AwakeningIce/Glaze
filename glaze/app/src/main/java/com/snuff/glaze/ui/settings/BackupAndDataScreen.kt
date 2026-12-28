@@ -4,12 +4,16 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
@@ -29,9 +34,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.arrowpreference.ArrowPreference
@@ -40,17 +48,20 @@ import com.haooz.nexioui.button.Button
 import com.haooz.nexioui.button.ButtonDefaults
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
+import com.haooz.nexioui.cardexpand.CardExpand
+import com.haooz.nexioui.cardexpand.cardContentSize
 import com.haooz.nexioui.dropdown.DropdownEntry
 import com.haooz.nexioui.dropdown.DropdownItem
 import com.haooz.nexioui.dropdown.OptionDropdownMenu
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.Backup
 import com.haooz.nexioui.icon.extended.ChevronBackward
-import com.haooz.nexioui.icon.extended.Delete
+import com.haooz.nexioui.icon.extended.ChevronForward
 import com.haooz.nexioui.icon.extended.File
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.overlaydialog.OverlayDialog
 import com.haooz.nexioui.overlaydialog.overlayDialogBackdrop
+import com.haooz.nexioui.pressfeedback.SinkFeedback
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
 import com.haooz.nexioui.scaffold.Scaffold
 import com.haooz.nexioui.scrolledge.scrollEdge
@@ -60,8 +71,9 @@ import com.haooz.nexioui.switchpreference.SwitchPreference
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
+import com.haooz.nexioui.topappbar.CollapsibleTopAppBarDefaults
+import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.nexioui.topappbar.rememberSharedScrollBehavior
-import com.haooz.nexioui.topappbar.topBarContentTopPadding
 import com.haooz.nexioui.window.isTabletWidth
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.shape.continuousBackground
@@ -118,6 +130,7 @@ fun BackupAndDataScreen(
     val scrollBehavior = rememberSharedScrollBehavior()
     val listState = rememberLazyListState()
 
+    var detailsExpanded by remember { mutableStateOf(false) }
     var importMergeMode by remember { mutableStateOf(true) }
     var includePrefsInExport by remember { mutableStateOf(true) }
     var restorePrefsOnImport by remember { mutableStateOf(false) }
@@ -139,11 +152,20 @@ fun BackupAndDataScreen(
         }
     }
 
-    LaunchedEffect(todosCount, sessions.size, clockOnCount, checkInCount, collectionsCount, countdownsCount) {
+    LaunchedEffect(
+        todosCount,
+        sessions.size,
+        clockOnCount,
+        checkInCount,
+        collectionsCount,
+        countdownsCount,
+        subtasksCount,
+        tagsCount,
+    ) {
         storageStats = backupManager.computeLocalStorageStats()
     }
 
-    val today = LocalDate.now()
+    val today = remember { LocalDate.now() }
     val (rangeStart, rangeEnd) = remember(csvRange, today) {
         when (csvRange) {
             0 -> today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)) to today
@@ -255,41 +277,73 @@ fun BackupAndDataScreen(
         }
     }
 
+    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val listTopPadding = statusBarTop + CollapsibleTopAppBarDefaults.CollapsedHeight + 8.dp
+    val settleTick = rememberScrollSettleTick(listState)
+    val auroraVersion = rememberGlazeAuroraVersion()
+
+    val pageRecordKey = remember(
+        isDark,
+        useDynamicBg,
+        auroraVersion,
+        detailsExpanded,
+        todosCount,
+        collectionsCount,
+        countdownsCount,
+        sessions.size,
+        clockOnCount,
+        checkInCount,
+        remindersCount,
+        mottosCount,
+        subtasksCount,
+        tagsCount,
+        importMergeMode,
+        includePrefsInExport,
+        restorePrefsOnImport,
+        csvType,
+        csvRange,
+        estimatedCsvCount,
+        busyMessage,
+        lastResult,
+        storageStats,
+        settleTick,
+    ) {
+        listOf(
+            isDark,
+            useDynamicBg,
+            auroraVersion,
+            detailsExpanded,
+            todosCount,
+            collectionsCount,
+            countdownsCount,
+            sessions.size,
+            clockOnCount,
+            checkInCount,
+            remindersCount,
+            mottosCount,
+            subtasksCount,
+            tagsCount,
+            importMergeMode,
+            includePrefsInExport,
+            restorePrefsOnImport,
+            csvType,
+            csvRange,
+            estimatedCsvCount,
+            busyMessage,
+            lastResult,
+            storageStats,
+            settleTick,
+        )
+    }
+    val pageMustRecord = remember(listState, scrollBehavior) {
+        { listState.isScrollInProgress || scrollBehavior.edge.overScrollPx != 0f }
+    }
+
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = scheme.surface,
     ) { innerPadding ->
         Box(Modifier.fillMaxSize()) {
-            val settleTick = rememberScrollSettleTick(listState)
-            val auroraVersion = rememberGlazeAuroraVersion()
-            val pageRecordKey = listOf(
-                isDark,
-                useDynamicBg,
-                auroraVersion,
-                todosCount,
-                collectionsCount,
-                countdownsCount,
-                sessions.size,
-                clockOnCount,
-                checkInCount,
-                remindersCount,
-                mottosCount,
-                subtasksCount,
-                tagsCount,
-                importMergeMode,
-                includePrefsInExport,
-                restorePrefsOnImport,
-                csvType,
-                csvRange,
-                estimatedCsvCount,
-                busyMessage,
-                lastResult,
-                storageStats,
-                settleTick,
-            )
-            val pageMustRecord = remember(listState, scrollBehavior) {
-                { listState.isScrollInProgress || scrollBehavior.edge.overScrollPx != 0f }
-            }
             Box(
                 Modifier
                     .fillMaxSize()
@@ -304,6 +358,7 @@ fun BackupAndDataScreen(
                     isFullSize = true,
                     isDark = isDark,
                     effectBackground = useDynamicBg,
+                    drawBaseSurface = false,
                     modifier = Modifier.fillMaxSize(),
                 ) {}
 
@@ -311,18 +366,19 @@ fun BackupAndDataScreen(
                     state = listState,
                     modifier = Modifier
                         .fillMaxSize()
+                        .collapsibleTopInset(scrollBehavior)
                         .nestedScroll(scrollBehavior.nestedScrollConnection)
                         .scrollEdge(listState, scrollBehavior)
                         .scrollEndHaptic(),
                     contentPadding = PaddingValues(
-                        top = topBarContentTopPadding(scrollBehavior),
+                        top = listTopPadding,
                         start = 16.dp + innerPadding.calculateStartPadding(layoutDirection),
                         end = 16.dp + innerPadding.calculateEndPadding(layoutDirection),
                         bottom = 36.dp + innerPadding.calculateBottomPadding(),
                     ),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    // 1. 云端同步快捷卡
+                    // 1. 账号与云同步快捷卡
                     item(key = "cloud_sync_card") {
                         Card(
                             modifier = Modifier.fillMaxWidth(),
@@ -345,29 +401,6 @@ fun BackupAndDataScreen(
                         }
                     }
 
-                    // 2. 本地数据概览（完整 10 张业务表 + 数据库体积）
-                    item(key = "local_overview") {
-                        Column(Modifier.fillMaxWidth()) {
-                            SmallTitle("本地数据概览")
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                insideMargin = PaddingValues(0.dp),
-                            ) {
-                                DataCountRow("待办 / 目标 / 习惯", "$todosCount 条")
-                                DataCountRow("待办集", "$collectionsCount 个")
-                                DataCountRow("未来倒数日", "$countdownsCount 个")
-                                DataCountRow("专注记录", "${sessions.size} 条")
-                                DataCountRow("习惯打卡", "$checkInCount 条")
-                                DataCountRow("作息打卡", "$clockOnCount 条")
-                                DataCountRow("定时提醒", "$remindersCount 条")
-                                DataCountRow("专注格言", "$mottosCount 条")
-                                DataCountRow("待办子步骤", "$subtasksCount 条")
-                                DataCountRow("待办标签", "$tagsCount 个")
-                                DataCountRow("本地数据库体积", formatStorageSize(storageStats.dbSizeBytes))
-                            }
-                        }
-                    }
-
                     if (busyMessage.isNotEmpty() || lastResult.isNotEmpty()) {
                         item(key = "status_banner") {
                             Card(
@@ -383,17 +416,121 @@ fun BackupAndDataScreen(
                         }
                     }
 
-                    // 3. JSON 全量备份与恢复
-                    item(key = "json_backup") {
+                    // 2. 紧凑 2×2 本地数据概览 + 可折叠 10 表明细
+                    item(key = "local_overview") {
                         Column(Modifier.fillMaxWidth()) {
-                            SmallTitle("JSON 全量备份与恢复")
+                            SmallTitle("本地数据概览")
+                            Card(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .cardContentSize(),
+                                insideMargin = PaddingValues(14.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    CompactStatTile(
+                                        label = "待办与待办集",
+                                        value = "$todosCount",
+                                        sub = "待办集 $collectionsCount · 倒数 $countdownsCount",
+                                        accent = scheme.primary,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    CompactStatTile(
+                                        label = "专注与打卡",
+                                        value = "${sessions.size}",
+                                        sub = "习惯 $checkInCount · 作息 $clockOnCount",
+                                        accent = semantics.positive,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                Spacer(Modifier.height(10.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    CompactStatTile(
+                                        label = "提醒与子项",
+                                        value = "${subtasksCount + tagsCount + remindersCount}",
+                                        sub = "子步骤 $subtasksCount · 标签 $tagsCount",
+                                        accent = semantics.sleepAccent,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    CompactStatTile(
+                                        label = "数据库体积",
+                                        value = formatStorageSize(storageStats.dbSizeBytes),
+                                        sub = "格言 $mottosCount · 墓碑 ${storageStats.softDeletedCount}",
+                                        accent = semantics.warning,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+
+                                Spacer(Modifier.height(8.dp))
+                                val toggleInteraction = remember { MutableInteractionSource() }
+                                val toggleSink = remember { SinkFeedback() }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable(
+                                            interactionSource = toggleInteraction,
+                                            indication = toggleSink,
+                                        ) { detailsExpanded = !detailsExpanded }
+                                        .padding(horizontal = 4.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    NexioText(
+                                        text = if (detailsExpanded) "收起明细" else "查看全部 10 项数据明细",
+                                        style = NexioTheme.textStyles.footnote1,
+                                        color = scheme.onSurfaceVariantActions,
+                                    )
+                                    Icon(
+                                        imageVector = NexioIcons.ChevronForward,
+                                        contentDescription = if (detailsExpanded) "收起明细" else "展开明细",
+                                        tint = scheme.onSurfaceVariantActions,
+                                        modifier = Modifier
+                                            .padding(start = 4.dp)
+                                            .size(14.dp)
+                                            .rotate(if (detailsExpanded) -90f else 90f),
+                                    )
+                                }
+
+                                CardExpand(visible = detailsExpanded) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .continuousBackground(semantics.nestedSurface, 12.dp)
+                                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        CompactDetailLine("待办 / 目标 / 习惯", "$todosCount 条")
+                                        CompactDetailLine("待办集", "$collectionsCount 个")
+                                        CompactDetailLine("未来倒数日", "$countdownsCount 个")
+                                        CompactDetailLine("专注记录", "${sessions.size} 条")
+                                        CompactDetailLine("习惯打卡", "$checkInCount 条")
+                                        CompactDetailLine("作息打卡", "$clockOnCount 条")
+                                        CompactDetailLine("定时提醒", "$remindersCount 条")
+                                        CompactDetailLine("专注格言", "$mottosCount 条")
+                                        CompactDetailLine("待办子步骤", "$subtasksCount 条")
+                                        CompactDetailLine("待办标签", "$tagsCount 个")
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // 3. 本地全量备份（导出专区，选项与按钮紧邻）
+                    item(key = "json_export") {
+                        Column(Modifier.fillMaxWidth()) {
+                            SmallTitle("本地全量备份")
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
                                 insideMargin = PaddingValues(0.dp),
                             ) {
                                 BasicComponent(
-                                    title = "完整数据快照",
-                                    summary = "包含全部 10 张业务表与软删除标记，可选附带偏好设置",
+                                    title = "完整 JSON 快照",
+                                    summary = "含全部 10 张业务表与软删除标记",
                                     startAction = {
                                         Box(
                                             modifier = Modifier
@@ -410,13 +547,19 @@ fun BackupAndDataScreen(
                                         }
                                     },
                                 )
-                                Box(modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
+                                SwitchPreference(
+                                    checked = includePrefsInExport,
+                                    onCheckedChange = { includePrefsInExport = it },
+                                    title = "导出时包含偏好设置",
+                                    summary = "一并备份配色、DIY 时钟、界面自定义与材质设置",
+                                )
+                                Box(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp)) {
                                     Button(
                                         onClick = {
                                             exportJsonLauncher.launch("glaze-backup-${LocalDate.now()}.json")
                                         },
                                         colors = ButtonDefaults.buttonColorsPrimary(),
-                                        modifier = Modifier.fillMaxWidth().height(50.dp),
+                                        modifier = Modifier.fillMaxWidth().height(48.dp),
                                     ) {
                                         NexioText(
                                             text = "导出 JSON 备份",
@@ -425,6 +568,18 @@ fun BackupAndDataScreen(
                                         )
                                     }
                                 }
+                            }
+                        }
+                    }
+
+                    // 4. 从备份文件恢复（独立分区，告别导出/恢复交叉混排）
+                    item(key = "json_restore") {
+                        Column(Modifier.fillMaxWidth()) {
+                            SmallTitle("从备份文件恢复")
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                insideMargin = PaddingValues(0.dp),
+                            ) {
                                 OptionDropdownMenu(
                                     title = "恢复模式",
                                     entry = DropdownEntry(
@@ -445,23 +600,18 @@ fun BackupAndDataScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                                 SwitchPreference(
-                                    checked = includePrefsInExport,
-                                    onCheckedChange = { includePrefsInExport = it },
-                                    title = "导出时包含偏好设置",
-                                    summary = "一并备份配色、DIY 时钟、界面自定义与材质设置",
-                                )
-                                SwitchPreference(
                                     checked = restorePrefsOnImport,
                                     onCheckedChange = { restorePrefsOnImport = it },
                                     title = "恢复时同步还原偏好",
                                     summary = "仅当备份含偏好快照时生效，保留本机设备专属材质",
                                 )
-                                Box(modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
+                                Box(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp)) {
                                     FlatTextButton(
                                         text = if (importMergeMode) "选择备份并合并恢复" else "选择备份并覆盖恢复",
                                         onClick = {
                                             importJsonLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
                                         },
+                                        textColor = if (importMergeMode) scheme.primary else scheme.error,
                                         modifier = Modifier.fillMaxWidth(),
                                     )
                                 }
@@ -469,7 +619,7 @@ fun BackupAndDataScreen(
                         }
                     }
 
-                    // 4. 表格导出（CSV · UTF-8 BOM）
+                    // 5. 表格导出（CSV · UTF-8 BOM）
                     item(key = "csv_export") {
                         Column(Modifier.fillMaxWidth()) {
                             SmallTitle("表格导出（CSV · UTF-8 BOM）")
@@ -479,7 +629,7 @@ fun BackupAndDataScreen(
                             ) {
                                 BasicComponent(
                                     title = "导出 Excel 兼容表格",
-                                    summary = "自动写入 UTF-8 BOM，Excel 与 WPS 打开中文均不乱码",
+                                    summary = "Excel 与 WPS 打开中文均不乱码",
                                     startAction = {
                                         Box(
                                             modifier = Modifier
@@ -524,20 +674,15 @@ fun BackupAndDataScreen(
                                     liquidGlassBackdrop = dialogBackdrop,
                                     modifier = Modifier.fillMaxWidth(),
                                 )
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                                ) {
-                                    NexioText(
-                                        text = "当前范围共 $estimatedCsvCount 条记录",
-                                        style = NexioTheme.textStyles.footnote1,
-                                        color = scheme.onSurfaceVariantSummary,
-                                    )
+                                val csvBtnLabel = when {
+                                    estimatedCsvCount <= 0 -> "当前范围暂无记录"
+                                    csvType == 0 -> "导出专注记录 CSV（$estimatedCsvCount 条）"
+                                    else -> "导出作息打卡 CSV（$estimatedCsvCount 条）"
                                 }
                                 Box(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 16.dp)) {
                                     FlatTextButton(
-                                        text = if (csvType == 0) "导出专注记录 CSV" else "导出作息打卡 CSV",
+                                        text = csvBtnLabel,
+                                        enabled = estimatedCsvCount > 0,
                                         onClick = {
                                             val typeTag = if (csvType == 0) "focus" else "clockon"
                                             val rangeTag = when (csvRange) {
@@ -555,17 +700,17 @@ fun BackupAndDataScreen(
                         }
                     }
 
-                    // 5. 空间与维护
+                    // 6. 空间与维护（统一纯文字 + 右侧轻尾值，对齐全站设置规范）
                     item(key = "storage_maintenance") {
                         Column(Modifier.fillMaxWidth()) {
                             SmallTitle("空间与维护")
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
-                                insideMargin = PaddingValues(0.dp),
+                                insideMargin = PaddingValues(vertical = 2.dp),
                             ) {
                                 ArrowPreference(
                                     title = "清理本地缓存",
-                                    summary = "清理更新安装包与过期临时文件，不影响任何待办与记录",
+                                    summary = "清理更新安装包与过期临时文件，不影响任何记录",
                                     endActions = {
                                         NexioText(
                                             text = formatStorageSize(storageStats.cacheBytes),
@@ -589,22 +734,7 @@ fun BackupAndDataScreen(
                                 )
                                 ArrowPreference(
                                     title = "清理历史已删除记录",
-                                    summary = "物理移除 30 天前的软删除墓碑并压缩数据库体积",
-                                    startAction = {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(32.dp)
-                                                .continuousBackground(semantics.nestedSurface, 10.dp),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            Icon(
-                                                imageVector = NexioIcons.Delete,
-                                                contentDescription = null,
-                                                tint = scheme.onSurfaceSecondary,
-                                                modifier = Modifier.size(16.dp),
-                                            )
-                                        }
-                                    },
+                                    summary = "物理移除 30 天前的软删除墓碑并压缩数据库",
                                     endActions = {
                                         NexioText(
                                             text = "${storageStats.softDeletedCount} 条",
@@ -753,16 +883,53 @@ fun BackupAndDataScreen(
 }
 
 @Composable
-private fun DataCountRow(label: String, value: String) {
-    BasicComponent(
-        title = label,
-        endActions = {
-            NexioText(
-                text = value,
-                style = NexioTheme.textStyles.footnote1,
-                color = NexioTheme.colorScheme.onSurfaceVariantActions,
-                textAlign = TextAlign.End,
-            )
-        },
-    )
+private fun CompactStatTile(
+    label: String,
+    value: String,
+    sub: String,
+    accent: Color,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = NexioTheme.colorScheme
+    val semantics = glazeSemanticColors()
+    Column(
+        modifier = modifier
+            .continuousBackground(semantics.nestedSurface, 14.dp)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        NexioText(label, style = NexioTheme.textStyles.footnote2, color = scheme.onSurfaceVariantSummary)
+        NexioText(
+            text = value,
+            style = NexioTheme.textStyles.headline1.copy(
+                fontWeight = FontWeight.SemiBold,
+                fontFeatureSettings = "tnum",
+            ),
+            color = accent,
+            maxLines = 1,
+        )
+        NexioText(sub, style = NexioTheme.textStyles.footnote2, color = scheme.onSurfaceVariant, maxLines = 1)
+    }
+}
+
+@Composable
+private fun CompactDetailLine(label: String, value: String) {
+    val scheme = NexioTheme.colorScheme
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        NexioText(
+            text = label,
+            style = NexioTheme.textStyles.footnote1,
+            color = scheme.onSurfaceSecondary,
+        )
+        NexioText(
+            text = value,
+            style = NexioTheme.textStyles.footnote1.copy(fontFeatureSettings = "tnum"),
+            color = scheme.onSurfaceVariantActions,
+            textAlign = TextAlign.End,
+        )
+    }
 }

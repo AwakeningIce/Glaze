@@ -395,7 +395,7 @@ fun AboutScreen(
                                     color = scheme.onSurface,
                                 )
                                 NexioText(
-                                    text = "${BuildConfig.VERSION_NAME} (V3-M4)：全特效硬核流畅度与系统级省电总攻——前台计时通知改用系统原生 Chronometer（后台唤醒与 IPC 降 98%）、专注页跳秒重组隔离与时钟表盘全量绘制缓存、统计 10 大模块异步下沉后台快照计算、根层原子快照与无重组大标题让位、接入 Baseline / Startup Profiles AOT 预编译。",
+                                    text = "${BuildConfig.VERSION_NAME} (V3 正式版)：汇总待办子步骤/彩色标签/快捷手势、4 维度界面与交互自定义与零闪烁拖拽排序、多端偏好分层云同步、全特效硬核流畅度与系统级省电总攻（原生 Chronometer 实况通知、异步统计快照、Baseline/Startup Profiles），修复极光背景二级页顶部硬切块并重构整理「数据备份与导出」页面。",
                                     style = NexioTheme.textStyles.footnote1,
                                     color = scheme.onSurfaceVariantSummary,
                                 )
