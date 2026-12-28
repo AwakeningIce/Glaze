@@ -13,8 +13,10 @@ import com.snuff.glaze.data.model.TodoReminder
 import com.snuff.glaze.data.model.TodoSubtask
 import com.snuff.glaze.data.model.TodoTag
 import com.snuff.glaze.data.model.parseIsoDateOrNull
+import com.snuff.glaze.data.prefs.GlazePreferences
 import com.snuff.glaze.data.repository.GlazeRepository
 import com.snuff.glaze.reminder.ReminderScheduler
+import com.snuff.glaze.sync.PreferenceSyncPayload
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -44,12 +46,14 @@ data class GlazeBackupSnapshot(
     val mottos: List<MottoItem> = emptyList(),
     val subtasks: List<TodoSubtask> = emptyList(),
     val tags: List<TodoTag> = emptyList(),
+    val preferences: PreferenceSyncPayload? = null,
 )
 
 data class BackupImportResult(
     val appliedCount: Int,
     val totalRecordsInFile: Int,
     val rescheduledReminders: Int,
+    val restoredPreferences: Boolean = false,
 )
 
 data class LocalStorageStats(
@@ -65,6 +69,7 @@ data class LocalStorageStats(
 class GlazeBackupManager(
     private val context: Context,
     private val repository: GlazeRepository,
+    private val preferences: GlazePreferences,
 ) {
     private val json = Json {
         prettyPrint = true
@@ -74,9 +79,17 @@ class GlazeBackupManager(
 
     private val timeFmt = DateTimeFormatter.ofPattern("HH:mm:ss")
 
-    suspend fun exportJson(outputStream: OutputStream): Result<Int> = withContext(Dispatchers.IO) {
+    suspend fun exportJson(
+        outputStream: OutputStream,
+        includePreferences: Boolean = false,
+    ): Result<Int> = withContext(Dispatchers.IO) {
         runCatching {
-            val snapshot = repository.readAllRawSnapshot()
+            val baseSnapshot = repository.readAllRawSnapshot()
+            val snapshot = if (includePreferences) {
+                baseSnapshot.copy(preferences = preferences.exportPreferencePayload(includeDevice = true))
+            } else {
+                baseSnapshot
+            }
             val encoded = json.encodeToString(snapshot)
             outputStream.bufferedWriter(Charsets.UTF_8).use { writer ->
                 writer.write(encoded)
@@ -89,18 +102,29 @@ class GlazeBackupManager(
     suspend fun importJson(
         inputStream: InputStream,
         mergeMode: Boolean,
+        restorePreferences: Boolean = false,
+        restoreDevicePreferences: Boolean = false,
     ): Result<BackupImportResult> = withContext(Dispatchers.IO) {
         runCatching {
             val raw = inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
             require(raw.isNotBlank()) { "备份文件内容为空" }
             val snapshot = json.decodeFromString<GlazeBackupSnapshot>(raw)
             val applied = repository.applySnapshot(snapshot, mergeMode = mergeMode)
+            var restoredPrefs = false
+            if (restorePreferences && snapshot.preferences != null) {
+                preferences.applyPreferencePayload(
+                    payload = snapshot.preferences,
+                    includeDevice = restoreDevicePreferences,
+                )
+                restoredPrefs = true
+            }
 
             val rescheduled = rescheduleAllReminders()
             BackupImportResult(
                 appliedCount = applied,
                 totalRecordsInFile = snapshot.totalCount(),
                 rescheduledReminders = rescheduled,
+                restoredPreferences = restoredPrefs,
             )
         }
     }

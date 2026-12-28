@@ -28,9 +28,14 @@ import com.snuff.glaze.data.model.TodoCardDensity
 import com.snuff.glaze.data.model.TodoGestureMode
 import com.snuff.glaze.data.model.TodoSwipeAction
 import com.snuff.glaze.data.model.WidgetTransparencyStyle
+import com.snuff.glaze.sync.PreferenceSyncPayload
+import com.snuff.glaze.sync.toDeviceSnapshot
+import com.snuff.glaze.sync.toSharedSnapshot
 import com.snuff.glaze.update.AppUpdater
 import com.snuff.glaze.update.UpdateChannel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 
@@ -271,28 +276,136 @@ class GlazePreferences(private val context: Context) {
         )
     }
 
-    suspend fun setThemeMode(mode: ThemeMode) = update { it[Keys.THEME_MODE] = mode.name }
-    suspend fun setMaterialLevel(level: AppMaterialLevel) = update { it[Keys.MATERIAL_LEVEL] = level.name }
-    suspend fun setAccentPreset(id: Int) = update { it[Keys.ACCENT_PRESET_ID] = id }
-    suspend fun setCustomAccent(argb: Long) = update {
+    val sharedPrefsUpdatedAtFlow: Flow<Long> = context.glazeDataStore.data
+        .map { it[Keys.SHARED_PREFS_UPDATED_AT] ?: 0L }
+        .distinctUntilChanged()
+
+    suspend fun exportPreferencePayload(includeDevice: Boolean): PreferenceSyncPayload {
+        val prefs = context.glazeDataStore.data.first()
+        val settings = settingsFlow.first()
+        val sharedTs = prefs[Keys.SHARED_PREFS_UPDATED_AT] ?: 0L
+        val deviceTs = prefs[Keys.DEVICE_PREFS_UPDATED_AT] ?: 0L
+        return PreferenceSyncPayload(
+            schemaVersion = 1,
+            updatedAt = sharedTs,
+            shared = settings.toSharedSnapshot(),
+            deviceUpdatedAt = if (includeDevice) deviceTs else 0L,
+            device = if (includeDevice) settings.toDeviceSnapshot() else null,
+        )
+    }
+
+    /** 应用偏好同步载荷（单次 DataStore edit 事务完成，保留传入时间戳防回环上传）。 */
+    suspend fun applyPreferencePayload(
+        payload: PreferenceSyncPayload,
+        includeDevice: Boolean,
+    ) = update { prefs ->
+        val s = payload.shared
+        val targetSharedTs = payload.updatedAt.takeIf { it > 0L } ?: System.currentTimeMillis()
+        prefs[Keys.SHARED_PREFS_UPDATED_AT] = targetSharedTs
+        prefs[Keys.THEME_MODE] = s.themeMode.name
+        prefs[Keys.ACCENT_PRESET_ID] = s.accentPresetId
+        prefs[Keys.CUSTOM_ACCENT_ARGB] = s.customAccentArgb
+        prefs[Keys.DEFAULT_HIDE_NEXT_DAY] = s.defaultHideNextDay
+        prefs[Keys.FIXED_SORT_ORDER] = s.fixedSortOrder
+        prefs[Keys.HIDE_STRIKETHROUGH] = s.hideStrikethrough
+        prefs[Keys.REMEMBER_COLLECTION_EXPAND] = s.rememberCollectionExpand
+        prefs[Keys.TODO_GESTURE_MODE] = s.todoGestureMode.name
+        prefs[Keys.TODO_LEFT_SWIPE_ACTION] = s.todoLeftSwipeAction.name
+        prefs[Keys.TODO_RIGHT_SWIPE_ACTION] = s.todoRightSwipeAction.name
+        prefs[Keys.DEFAULT_FOCUS_MIN] = s.defaultFocusMinutes.coerceIn(1, 180)
+        prefs[Keys.DEFAULT_SHORT_BREAK_MIN] = s.defaultShortBreakMinutes.coerceIn(1, 50)
+        prefs[Keys.DEFAULT_LONG_BREAK_MIN] = s.defaultLongBreakMinutes.coerceIn(1, 100)
+        prefs[Keys.CLOCK_STYLE] = s.clockStyle.name
+        prefs[Keys.CLOCK_DIY_FRAME] = s.clockDiy.frame.name
+        prefs[Keys.CLOCK_DIY_LAYOUT] = s.clockDiy.layout.name
+        prefs[Keys.CLOCK_DIY_PROGRESS] = s.clockDiy.progress.name
+        prefs[Keys.CLOCK_DIY_FONT] = s.clockDiy.font.name
+        prefs[Keys.CLOCK_DIY_COLOR] = s.clockDiy.color.name
+        prefs[Keys.CLOCK_DIY_SCALE] = s.clockDiy.scale.coerceIn(0.85f, 1.20f)
+        prefs[Keys.CLOCK_DIY_SHOW_PERCENT] = s.clockDiy.showPercent
+        prefs[Keys.CLOCK_DIY_COLON_PULSE] = s.clockDiy.colonPulse
+        prefs[Keys.FLIP_CLOCK_FREQ_SEC] = s.flipClockFreqSeconds
+        prefs[Keys.AUTO_CONTINUE_COUNT_UP] = s.autoContinueCountUp
+        prefs[Keys.PAUSE_LIMIT_MIN] = s.pauseLimitMinutes.coerceIn(0, 120)
+        prefs[Keys.KEEP_SCREEN_ON] = s.keepScreenOn
+        prefs[Keys.AUTO_IMMERSE] = s.autoImmerseEnabled
+        prefs[Keys.OLED_SHIFT] = s.oledShiftEnabled
+        prefs[Keys.MIDNIGHT_MODE] = s.midnightMode
+        prefs[Keys.SHOW_MOTTO_ON_TIMER] = s.showMottoOnTimer
+        // 若远端设为相册背景或自定义音频而本机无对应文件 URI，则自动安全回退
+        val hasLocalPhoto = !prefs[Keys.TIMER_BG_PHOTO_URI].isNullOrBlank()
+        prefs[Keys.TIMER_BG_MODE] = if (s.timerBgMode == TimerBgMode.PHOTO && !hasLocalPhoto) {
+            TimerBgMode.DYNAMIC.name
+        } else s.timerBgMode.name
+        val hasLocalBgm = !prefs[Keys.CUSTOM_BGM_URI].isNullOrBlank()
+        prefs[Keys.SELECTED_BGM_KEY] = if (s.selectedBgmKey == "custom" && !hasLocalBgm) "none" else s.selectedBgmKey
+        prefs[Keys.BGM_VOLUME] = s.bgmVolume.coerceIn(0f, 1f)
+        val hasLocalRing = !prefs[Keys.CUSTOM_RING_URI].isNullOrBlank()
+        prefs[Keys.SELECTED_RING_KEY] = if (s.selectedRingKey == "custom" && !hasLocalRing) "ring_complete" else s.selectedRingKey
+        prefs[Keys.VIBRATE_ON_FINISH] = s.vibrateOnFinish
+        prefs[Keys.WAKE_THRESHOLD_MIN] = s.wakeUpThresholdMinutes.coerceIn(4 * 60, 12 * 60)
+        prefs[Keys.SLEEP_THRESHOLD_MIN] = s.sleepThresholdMinutes.coerceIn(19 * 60, 23 * 60 + 59)
+        prefs[Keys.STATS_TREND_RANGE_DAYS] = if (s.statsTrendRangeDays == 30) 30 else 7
+        prefs[Keys.STATS_TREND_CURVED] = s.statsTrendCurved
+        prefs[Keys.STATS_UNIT_HOURS] = s.statsUnitHours
+        prefs[Keys.WIDGET_DAILY_GOAL_MIN] = s.widgetDailyGoalMinutes.coerceIn(15, 600)
+
+        val normTabs = normalizeMainTabOrder(s.mainTabOrder)
+        val safeHiddenTabs = s.hiddenMainTabs.filterNot { it.required }.toSet()
+        val visibleTabs = normTabs.filterNot { it in safeHiddenTabs }.ifEmpty { listOf(GlazeMainTab.TODO, GlazeMainTab.ME) }
+        val safeStartup = if (s.startupTab in visibleTabs) s.startupTab else visibleTabs.first()
+        prefs[Keys.MAIN_TAB_ORDER] = encodeEnumList(normTabs)
+        prefs[Keys.HIDDEN_MAIN_TABS] = encodeEnumList(safeHiddenTabs)
+        prefs[Keys.STARTUP_TAB] = safeStartup.name
+        prefs[Keys.STATS_MODULE_ORDER] = encodeEnumList(normalizeStatsModuleOrder(s.statsModuleOrder))
+        prefs[Keys.HIDDEN_STATS_MODULES] = encodeEnumList(s.hiddenStatsModules)
+        prefs[Keys.TODO_CARD_DENSITY] = s.todoCardDensity.name
+        prefs[Keys.TODO_CARD_SHOW_NOTE] = s.todoCardShowNote
+        prefs[Keys.TODO_CARD_SHOW_TAGS] = s.todoCardShowTags
+        prefs[Keys.TODO_CARD_SHOW_SUBTASKS] = s.todoCardShowSubtasks
+        prefs[Keys.TODO_CARD_SHOW_QUICK_ACTIONS] = s.todoCardShowQuickActions
+        prefs[Keys.TIMER_SHOW_SUBTASKS_BTN] = s.timerShowSubtasksBtn
+        prefs[Keys.TIMER_SHOW_CLOCK_STYLE_BTN] = s.timerShowClockStyleBtn
+        prefs[Keys.TIMER_SHOW_BGM_BTN] = s.timerShowBgmBtn
+        prefs[Keys.TIMER_SHOW_ORIENTATION_BTN] = s.timerShowOrientationBtn
+        prefs[Keys.TIMER_SHOW_FLOATING_BTN] = s.timerShowFloatingBtn
+        prefs[Keys.TIMER_SINGLE_TAP_ACTION] = s.timerSingleTapAction.name
+        prefs[Keys.TIMER_DOUBLE_TAP_ACTION] = s.timerDoubleTapAction.name
+
+        val d = payload.device
+        if (includeDevice && d != null) {
+            prefs[Keys.DEVICE_PREFS_UPDATED_AT] = payload.deviceUpdatedAt.takeIf { it > 0L } ?: System.currentTimeMillis()
+            prefs[Keys.MATERIAL_LEVEL] = d.materialLevel.name
+            prefs[Keys.USE_DYNAMIC_BG] = d.useDynamicBg
+            prefs[Keys.TABLET_NAV_DEFAULT_COLLAPSED] = d.tabletNavDefaultCollapsed
+            prefs[Keys.WIDGET_TRANSPARENCY] = d.widgetTransparency.name
+            prefs[Keys.UPDATE_CHANNEL] = d.updateChannel.name
+            prefs[Keys.GITEE_RELEASE_REPO] = d.giteeReleaseRepo.trim().trim('/').ifEmpty { AppUpdater.DEFAULT_GITEE_REPO }
+        }
+    }
+
+    suspend fun setThemeMode(mode: ThemeMode) = updateShared { it[Keys.THEME_MODE] = mode.name }
+    suspend fun setMaterialLevel(level: AppMaterialLevel) = updateDevice { it[Keys.MATERIAL_LEVEL] = level.name }
+    suspend fun setAccentPreset(id: Int) = updateShared { it[Keys.ACCENT_PRESET_ID] = id }
+    suspend fun setCustomAccent(argb: Long) = updateShared {
         it[Keys.CUSTOM_ACCENT_ARGB] = argb
         it[Keys.ACCENT_PRESET_ID] = -1
     }
 
-    suspend fun setUseDynamicBg(enabled: Boolean) = update { it[Keys.USE_DYNAMIC_BG] = enabled }
-    suspend fun setDefaultHideNextDay(enabled: Boolean) = update { it[Keys.DEFAULT_HIDE_NEXT_DAY] = enabled }
-    suspend fun setFixedSortOrder(enabled: Boolean) = update { it[Keys.FIXED_SORT_ORDER] = enabled }
-    suspend fun setHideStrikethrough(enabled: Boolean) = update { it[Keys.HIDE_STRIKETHROUGH] = enabled }
+    suspend fun setUseDynamicBg(enabled: Boolean) = updateDevice { it[Keys.USE_DYNAMIC_BG] = enabled }
+    suspend fun setDefaultHideNextDay(enabled: Boolean) = updateShared { it[Keys.DEFAULT_HIDE_NEXT_DAY] = enabled }
+    suspend fun setFixedSortOrder(enabled: Boolean) = updateShared { it[Keys.FIXED_SORT_ORDER] = enabled }
+    suspend fun setHideStrikethrough(enabled: Boolean) = updateShared { it[Keys.HIDE_STRIKETHROUGH] = enabled }
     suspend fun setRememberCollectionExpand(enabled: Boolean) =
-        update { it[Keys.REMEMBER_COLLECTION_EXPAND] = enabled }
+        updateShared { it[Keys.REMEMBER_COLLECTION_EXPAND] = enabled }
 
-    suspend fun setDefaultFocusMinutes(minutes: Int) = update { it[Keys.DEFAULT_FOCUS_MIN] = minutes.coerceIn(1, 180) }
+    suspend fun setDefaultFocusMinutes(minutes: Int) = updateShared { it[Keys.DEFAULT_FOCUS_MIN] = minutes.coerceIn(1, 180) }
     suspend fun setDefaultShortBreakMinutes(minutes: Int) =
-        update { it[Keys.DEFAULT_SHORT_BREAK_MIN] = minutes.coerceIn(1, 50) }
+        updateShared { it[Keys.DEFAULT_SHORT_BREAK_MIN] = minutes.coerceIn(1, 50) }
     suspend fun setDefaultLongBreakMinutes(minutes: Int) =
-        update { it[Keys.DEFAULT_LONG_BREAK_MIN] = minutes.coerceIn(1, 100) }
-    suspend fun setClockStyle(style: ClockStyle) = update { it[Keys.CLOCK_STYLE] = style.name }
-    suspend fun setClockDiy(config: ClockDiyConfig) = update {
+        updateShared { it[Keys.DEFAULT_LONG_BREAK_MIN] = minutes.coerceIn(1, 100) }
+    suspend fun setClockStyle(style: ClockStyle) = updateShared { it[Keys.CLOCK_STYLE] = style.name }
+    suspend fun setClockDiy(config: ClockDiyConfig) = updateShared {
         it[Keys.CLOCK_DIY_FRAME] = config.frame.name
         it[Keys.CLOCK_DIY_LAYOUT] = config.layout.name
         it[Keys.CLOCK_DIY_PROGRESS] = config.progress.name
@@ -303,7 +416,7 @@ class GlazePreferences(private val context: Context) {
         it[Keys.CLOCK_DIY_COLON_PULSE] = config.colonPulse
     }
 
-    suspend fun applyPresetToDiy(style: ClockStyle) = update {
+    suspend fun applyPresetToDiy(style: ClockStyle) = updateShared {
         val cfg = ClockDiyConfig.fromPreset(style)
         it[Keys.CLOCK_STYLE] = ClockStyle.CUSTOM.name
         it[Keys.CLOCK_DIY_FRAME] = cfg.frame.name
@@ -315,82 +428,82 @@ class GlazePreferences(private val context: Context) {
         it[Keys.CLOCK_DIY_SHOW_PERCENT] = cfg.showPercent
         it[Keys.CLOCK_DIY_COLON_PULSE] = cfg.colonPulse
     }
-    suspend fun setFlipClockFreqSeconds(seconds: Int) = update { it[Keys.FLIP_CLOCK_FREQ_SEC] = seconds }
-    suspend fun setAutoContinueCountUp(enabled: Boolean) = update { it[Keys.AUTO_CONTINUE_COUNT_UP] = enabled }
-    suspend fun setPauseLimitMinutes(minutes: Int) = update { it[Keys.PAUSE_LIMIT_MIN] = minutes.coerceIn(0, 120) }
-    suspend fun setKeepScreenOn(enabled: Boolean) = update { it[Keys.KEEP_SCREEN_ON] = enabled }
-    suspend fun setAutoImmerseEnabled(enabled: Boolean) = update { it[Keys.AUTO_IMMERSE] = enabled }
-    suspend fun setOledShiftEnabled(enabled: Boolean) = update { it[Keys.OLED_SHIFT] = enabled }
-    suspend fun setMidnightMode(enabled: Boolean) = update { it[Keys.MIDNIGHT_MODE] = enabled }
-    suspend fun setShowMottoOnTimer(enabled: Boolean) = update { it[Keys.SHOW_MOTTO_ON_TIMER] = enabled }
-    suspend fun setTimerBgMode(mode: TimerBgMode) = update { it[Keys.TIMER_BG_MODE] = mode.name }
+    suspend fun setFlipClockFreqSeconds(seconds: Int) = updateShared { it[Keys.FLIP_CLOCK_FREQ_SEC] = seconds }
+    suspend fun setAutoContinueCountUp(enabled: Boolean) = updateShared { it[Keys.AUTO_CONTINUE_COUNT_UP] = enabled }
+    suspend fun setPauseLimitMinutes(minutes: Int) = updateShared { it[Keys.PAUSE_LIMIT_MIN] = minutes.coerceIn(0, 120) }
+    suspend fun setKeepScreenOn(enabled: Boolean) = updateShared { it[Keys.KEEP_SCREEN_ON] = enabled }
+    suspend fun setAutoImmerseEnabled(enabled: Boolean) = updateShared { it[Keys.AUTO_IMMERSE] = enabled }
+    suspend fun setOledShiftEnabled(enabled: Boolean) = updateShared { it[Keys.OLED_SHIFT] = enabled }
+    suspend fun setMidnightMode(enabled: Boolean) = updateShared { it[Keys.MIDNIGHT_MODE] = enabled }
+    suspend fun setShowMottoOnTimer(enabled: Boolean) = updateShared { it[Keys.SHOW_MOTTO_ON_TIMER] = enabled }
+    suspend fun setTimerBgMode(mode: TimerBgMode) = updateShared { it[Keys.TIMER_BG_MODE] = mode.name }
     suspend fun setTimerBgPhotoUri(uri: String) = update {
         it[Keys.TIMER_BG_PHOTO_URI] = uri
         it[Keys.TIMER_BG_MODE] = TimerBgMode.PHOTO.name
     }
 
-    suspend fun setSelectedBgmKey(key: String) = update { it[Keys.SELECTED_BGM_KEY] = key }
+    suspend fun setSelectedBgmKey(key: String) = updateShared { it[Keys.SELECTED_BGM_KEY] = key }
     suspend fun setCustomBgmUri(uri: String) = update {
         it[Keys.CUSTOM_BGM_URI] = uri
         it[Keys.SELECTED_BGM_KEY] = "custom"
     }
-    suspend fun setBgmVolume(volume: Float) = update { it[Keys.BGM_VOLUME] = volume.coerceIn(0f, 1f) }
-    suspend fun setSelectedRingKey(key: String) = update { it[Keys.SELECTED_RING_KEY] = key }
+    suspend fun setBgmVolume(volume: Float) = updateShared { it[Keys.BGM_VOLUME] = volume.coerceIn(0f, 1f) }
+    suspend fun setSelectedRingKey(key: String) = updateShared { it[Keys.SELECTED_RING_KEY] = key }
     suspend fun setCustomRingUri(uri: String) = update {
         it[Keys.CUSTOM_RING_URI] = uri
         it[Keys.SELECTED_RING_KEY] = "custom"
     }
-    suspend fun setVibrateOnFinish(enabled: Boolean) = update { it[Keys.VIBRATE_ON_FINISH] = enabled }
+    suspend fun setVibrateOnFinish(enabled: Boolean) = updateShared { it[Keys.VIBRATE_ON_FINISH] = enabled }
 
     // M3 作息分界线与统计偏好 setter
     suspend fun setWakeUpThresholdMinutes(minutes: Int) =
-        update { it[Keys.WAKE_THRESHOLD_MIN] = minutes.coerceIn(4 * 60, 12 * 60) }
+        updateShared { it[Keys.WAKE_THRESHOLD_MIN] = minutes.coerceIn(4 * 60, 12 * 60) }
 
     suspend fun setSleepThresholdMinutes(minutes: Int) =
-        update { it[Keys.SLEEP_THRESHOLD_MIN] = minutes.coerceIn(19 * 60, 23 * 60 + 59) }
+        updateShared { it[Keys.SLEEP_THRESHOLD_MIN] = minutes.coerceIn(19 * 60, 23 * 60 + 59) }
 
     suspend fun setStatsTrendRangeDays(days: Int) =
-        update { it[Keys.STATS_TREND_RANGE_DAYS] = if (days == 30) 30 else 7 }
+        updateShared { it[Keys.STATS_TREND_RANGE_DAYS] = if (days == 30) 30 else 7 }
 
     suspend fun setStatsTrendCurved(curved: Boolean) =
-        update { it[Keys.STATS_TREND_CURVED] = curved }
+        updateShared { it[Keys.STATS_TREND_CURVED] = curved }
 
     suspend fun setStatsUnitHours(useHours: Boolean) =
-        update { it[Keys.STATS_UNIT_HOURS] = useHours }
+        updateShared { it[Keys.STATS_UNIT_HOURS] = useHours }
 
     suspend fun setOnboardingCompleted(completed: Boolean) =
         update { it[Keys.ONBOARDING_COMPLETED] = completed }
 
     suspend fun setUpdateChannel(channel: UpdateChannel) =
-        update { it[Keys.UPDATE_CHANNEL] = channel.name }
+        updateDevice { it[Keys.UPDATE_CHANNEL] = channel.name }
 
     suspend fun setGiteeReleaseRepo(repo: String) =
-        update { it[Keys.GITEE_RELEASE_REPO] = repo.trim().trim('/').ifEmpty { AppUpdater.DEFAULT_GITEE_REPO } }
+        updateDevice { it[Keys.GITEE_RELEASE_REPO] = repo.trim().trim('/').ifEmpty { AppUpdater.DEFAULT_GITEE_REPO } }
 
     suspend fun setWidgetTransparency(style: WidgetTransparencyStyle) =
-        update { it[Keys.WIDGET_TRANSPARENCY] = style.name }
+        updateDevice { it[Keys.WIDGET_TRANSPARENCY] = style.name }
 
     suspend fun setWidgetDailyGoalMinutes(minutes: Int) =
-        update { it[Keys.WIDGET_DAILY_GOAL_MIN] = minutes.coerceIn(15, 600) }
+        updateShared { it[Keys.WIDGET_DAILY_GOAL_MIN] = minutes.coerceIn(15, 600) }
 
     suspend fun setTabletNavDefaultCollapsed(collapsed: Boolean) =
-        update { it[Keys.TABLET_NAV_DEFAULT_COLLAPSED] = collapsed }
+        updateDevice { it[Keys.TABLET_NAV_DEFAULT_COLLAPSED] = collapsed }
 
     suspend fun setTodoGestureMode(mode: TodoGestureMode) =
-        update { it[Keys.TODO_GESTURE_MODE] = mode.name }
+        updateShared { it[Keys.TODO_GESTURE_MODE] = mode.name }
 
     suspend fun setTodoLeftSwipeAction(action: TodoSwipeAction) =
-        update { it[Keys.TODO_LEFT_SWIPE_ACTION] = action.name }
+        updateShared { it[Keys.TODO_LEFT_SWIPE_ACTION] = action.name }
 
     suspend fun setTodoRightSwipeAction(action: TodoSwipeAction) =
-        update { it[Keys.TODO_RIGHT_SWIPE_ACTION] = action.name }
+        updateShared { it[Keys.TODO_RIGHT_SWIPE_ACTION] = action.name }
 
     // V3-M2 导航与启动页自定义
     suspend fun setMainTabOrder(order: List<GlazeMainTab>) =
-        update { it[Keys.MAIN_TAB_ORDER] = encodeEnumList(normalizeMainTabOrder(order)) }
+        updateShared { it[Keys.MAIN_TAB_ORDER] = encodeEnumList(normalizeMainTabOrder(order)) }
 
-    suspend fun setMainTabHidden(tab: GlazeMainTab, hidden: Boolean) = update { prefs ->
-        if (tab.required) return@update
+    suspend fun setMainTabHidden(tab: GlazeMainTab, hidden: Boolean) = updateShared { prefs ->
+        if (tab.required) return@updateShared
         val order = normalizeMainTabOrder(decodeEnumList(prefs[Keys.MAIN_TAB_ORDER]))
         val currentHidden = decodeEnumList<GlazeMainTab>(prefs[Keys.HIDDEN_MAIN_TABS])
             .filterNot { it.required }
@@ -406,7 +519,7 @@ class GlazePreferences(private val context: Context) {
         }
     }
 
-    suspend fun setStartupTab(tab: GlazeMainTab) = update { prefs ->
+    suspend fun setStartupTab(tab: GlazeMainTab) = updateShared { prefs ->
         val currentHidden = decodeEnumList<GlazeMainTab>(prefs[Keys.HIDDEN_MAIN_TABS])
             .filterNot { it.required }
             .toSet()
@@ -415,7 +528,7 @@ class GlazePreferences(private val context: Context) {
         }
     }
 
-    suspend fun resetMainTabCustomization() = update { prefs ->
+    suspend fun resetMainTabCustomization() = updateShared { prefs ->
         prefs[Keys.MAIN_TAB_ORDER] = encodeEnumList(GlazeMainTab.entries)
         prefs[Keys.HIDDEN_MAIN_TABS] = ""
         prefs[Keys.STARTUP_TAB] = GlazeMainTab.TODO.name
@@ -423,58 +536,58 @@ class GlazePreferences(private val context: Context) {
 
     // V3-M2 统计图表模块自定义
     suspend fun setStatsModuleOrder(order: List<StatsModuleId>) =
-        update { it[Keys.STATS_MODULE_ORDER] = encodeEnumList(normalizeStatsModuleOrder(order)) }
+        updateShared { it[Keys.STATS_MODULE_ORDER] = encodeEnumList(normalizeStatsModuleOrder(order)) }
 
-    suspend fun setStatsModuleHidden(module: StatsModuleId, hidden: Boolean) = update { prefs ->
+    suspend fun setStatsModuleHidden(module: StatsModuleId, hidden: Boolean) = updateShared { prefs ->
         val currentHidden = decodeEnumList<StatsModuleId>(prefs[Keys.HIDDEN_STATS_MODULES]).toMutableSet()
         if (hidden) currentHidden.add(module) else currentHidden.remove(module)
         prefs[Keys.HIDDEN_STATS_MODULES] = encodeEnumList(currentHidden)
     }
 
-    suspend fun resetStatsModules() = update { prefs ->
+    suspend fun resetStatsModules() = updateShared { prefs ->
         prefs[Keys.STATS_MODULE_ORDER] = encodeEnumList(StatsModuleId.entries)
         prefs[Keys.HIDDEN_STATS_MODULES] = ""
     }
 
     // V3-M2 待办卡片密度与元素自定义
     suspend fun setTodoCardDensity(density: TodoCardDensity) =
-        update { it[Keys.TODO_CARD_DENSITY] = density.name }
+        updateShared { it[Keys.TODO_CARD_DENSITY] = density.name }
 
     suspend fun setTodoCardShowNote(show: Boolean) =
-        update { it[Keys.TODO_CARD_SHOW_NOTE] = show }
+        updateShared { it[Keys.TODO_CARD_SHOW_NOTE] = show }
 
     suspend fun setTodoCardShowTags(show: Boolean) =
-        update { it[Keys.TODO_CARD_SHOW_TAGS] = show }
+        updateShared { it[Keys.TODO_CARD_SHOW_TAGS] = show }
 
     suspend fun setTodoCardShowSubtasks(show: Boolean) =
-        update { it[Keys.TODO_CARD_SHOW_SUBTASKS] = show }
+        updateShared { it[Keys.TODO_CARD_SHOW_SUBTASKS] = show }
 
     suspend fun setTodoCardShowQuickActions(show: Boolean) =
-        update { it[Keys.TODO_CARD_SHOW_QUICK_ACTIONS] = show }
+        updateShared { it[Keys.TODO_CARD_SHOW_QUICK_ACTIONS] = show }
 
     // V3-M2 专注计时页工具栏与手势自定义
     suspend fun setTimerShowSubtasksBtn(show: Boolean) =
-        update { it[Keys.TIMER_SHOW_SUBTASKS_BTN] = show }
+        updateShared { it[Keys.TIMER_SHOW_SUBTASKS_BTN] = show }
 
     suspend fun setTimerShowClockStyleBtn(show: Boolean) =
-        update { it[Keys.TIMER_SHOW_CLOCK_STYLE_BTN] = show }
+        updateShared { it[Keys.TIMER_SHOW_CLOCK_STYLE_BTN] = show }
 
     suspend fun setTimerShowBgmBtn(show: Boolean) =
-        update { it[Keys.TIMER_SHOW_BGM_BTN] = show }
+        updateShared { it[Keys.TIMER_SHOW_BGM_BTN] = show }
 
     suspend fun setTimerShowOrientationBtn(show: Boolean) =
-        update { it[Keys.TIMER_SHOW_ORIENTATION_BTN] = show }
+        updateShared { it[Keys.TIMER_SHOW_ORIENTATION_BTN] = show }
 
     suspend fun setTimerShowFloatingBtn(show: Boolean) =
-        update { it[Keys.TIMER_SHOW_FLOATING_BTN] = show }
+        updateShared { it[Keys.TIMER_SHOW_FLOATING_BTN] = show }
 
     suspend fun setTimerSingleTapAction(action: TimerGestureAction) =
-        update { it[Keys.TIMER_SINGLE_TAP_ACTION] = action.name }
+        updateShared { it[Keys.TIMER_SINGLE_TAP_ACTION] = action.name }
 
     suspend fun setTimerDoubleTapAction(action: TimerGestureAction) =
-        update { it[Keys.TIMER_DOUBLE_TAP_ACTION] = action.name }
+        updateShared { it[Keys.TIMER_DOUBLE_TAP_ACTION] = action.name }
 
-    suspend fun resetAllInterfaceCustomization() = update { prefs ->
+    suspend fun resetAllInterfaceCustomization() = updateShared { prefs ->
         prefs[Keys.MAIN_TAB_ORDER] = encodeEnumList(GlazeMainTab.entries)
         prefs[Keys.HIDDEN_MAIN_TABS] = ""
         prefs[Keys.STARTUP_TAB] = GlazeMainTab.TODO.name
@@ -496,6 +609,20 @@ class GlazePreferences(private val context: Context) {
 
     private suspend fun update(block: (MutablePreferences) -> Unit) {
         context.glazeDataStore.edit(block)
+    }
+
+    private suspend fun updateShared(block: (MutablePreferences) -> Unit) {
+        context.glazeDataStore.edit { prefs ->
+            block(prefs)
+            prefs[Keys.SHARED_PREFS_UPDATED_AT] = System.currentTimeMillis()
+        }
+    }
+
+    private suspend fun updateDevice(block: (MutablePreferences) -> Unit) {
+        context.glazeDataStore.edit { prefs ->
+            block(prefs)
+            prefs[Keys.DEVICE_PREFS_UPDATED_AT] = System.currentTimeMillis()
+        }
     }
 
     private object Keys {
@@ -567,5 +694,7 @@ class GlazePreferences(private val context: Context) {
         val TIMER_SHOW_FLOATING_BTN = booleanPreferencesKey("timer_show_floating_btn")
         val TIMER_SINGLE_TAP_ACTION = stringPreferencesKey("timer_single_tap_action")
         val TIMER_DOUBLE_TAP_ACTION = stringPreferencesKey("timer_double_tap_action")
+        val SHARED_PREFS_UPDATED_AT = longPreferencesKey("shared_prefs_updated_at")
+        val DEVICE_PREFS_UPDATED_AT = longPreferencesKey("device_prefs_updated_at")
     }
 }

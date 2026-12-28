@@ -57,6 +57,8 @@ data class CloudSyncUiState(
     val webDavUser: String = "",
     val autoSyncEnabled: Boolean = true,
     val wifiOnlyAutoSync: Boolean = false,
+    val syncPreferencesEnabled: Boolean = true,
+    val lastPrefsSyncAt: Long = 0L,
     val syncing: Boolean = false,
     val lastSyncAt: Long = 0L,
     val lastSyncMessage: String = "",
@@ -81,6 +83,7 @@ data class SyncResult(
     val totalRecords: Int,
     val syncedAt: Long,
     val summary: String,
+    val preferencesSynced: Boolean = false,
 )
 
 data class RemoteFile(

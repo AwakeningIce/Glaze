@@ -56,6 +56,7 @@ import com.haooz.nexioui.scaffold.Scaffold
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.scrollhaptic.scrollEndHaptic
 import com.haooz.nexioui.smalltitle.SmallTitle
+import com.haooz.nexioui.switchpreference.SwitchPreference
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
@@ -117,6 +118,8 @@ fun BackupAndDataScreen(
     val listState = rememberLazyListState()
 
     var importMergeMode by remember { mutableStateOf(true) }
+    var includePrefsInExport by remember { mutableStateOf(true) }
+    var restorePrefsOnImport by remember { mutableStateOf(false) }
     var pendingOverwriteUri by remember { mutableStateOf<Uri?>(null) }
     var showOverwriteConfirm by remember { mutableStateOf(false) }
 
@@ -168,12 +171,18 @@ fun BackupAndDataScreen(
             val res = runCatching {
                 val input = context.contentResolver.openInputStream(uri)
                     ?: error("无法读取所选文件")
-                backupManager.importJson(input, mergeMode = mergeMode).getOrThrow()
+                backupManager.importJson(
+                    inputStream = input,
+                    mergeMode = mergeMode,
+                    restorePreferences = restorePrefsOnImport,
+                    restoreDevicePreferences = false,
+                ).getOrThrow()
             }
             busyMessage = ""
             res.onSuccess { r ->
                 val modeText = if (mergeMode) "合并" else "覆盖"
-                lastResult = "${modeText}恢复完成：更新 ${r.appliedCount}/${r.totalRecordsInFile} 条，重排 ${r.rescheduledReminders} 条提醒"
+                val prefText = if (r.restoredPreferences) "，已同步还原跨端偏好" else ""
+                lastResult = "${modeText}恢复完成：更新 ${r.appliedCount}/${r.totalRecordsInFile} 条，重排 ${r.rescheduledReminders} 条提醒$prefText"
                 snackbar?.show(lastResult)
                 refreshStorageStats()
             }.onFailure { err ->
@@ -192,11 +201,12 @@ fun BackupAndDataScreen(
             val res = runCatching {
                 val out = context.contentResolver.openOutputStream(uri)
                     ?: error("无法打开目标文件")
-                backupManager.exportJson(out).getOrThrow()
+                backupManager.exportJson(out, includePreferences = includePrefsInExport).getOrThrow()
             }
             busyMessage = ""
             res.onSuccess { count ->
-                lastResult = "JSON 备份成功：共导出 $count 条记录"
+                val prefText = if (includePrefsInExport) "（含偏好快照）" else ""
+                lastResult = "JSON 备份成功：共导出 $count 条记录$prefText"
                 snackbar?.show(lastResult)
             }.onFailure { err ->
                 lastResult = "备份失败：${err.message ?: "未知错误"}"
@@ -264,6 +274,8 @@ fun BackupAndDataScreen(
                 subtasksCount,
                 tagsCount,
                 importMergeMode,
+                includePrefsInExport,
+                restorePrefsOnImport,
                 csvType,
                 csvRange,
                 estimatedCsvCount,
@@ -330,7 +342,7 @@ fun BackupAndDataScreen(
                         }
                     }
 
-                    // 2. 本地数据概览（完整 8 张业务表 + 数据库体积）
+                    // 2. 本地数据概览（完整 10 张业务表 + 数据库体积）
                     item(key = "local_overview") {
                         Column(Modifier.fillMaxWidth()) {
                             SmallTitle("本地数据概览")
@@ -378,7 +390,7 @@ fun BackupAndDataScreen(
                             ) {
                                 BasicComponent(
                                     title = "完整数据快照",
-                                    summary = "包含全部 8 张业务表与软删除标记，与云同步格式完全一致",
+                                    summary = "包含全部 10 张业务表与软删除标记，可选附带偏好设置",
                                     startAction = {
                                         Box(
                                             modifier = Modifier
@@ -428,6 +440,18 @@ fun BackupAndDataScreen(
                                     ),
                                     liquidGlassBackdrop = dialogBackdrop,
                                     modifier = Modifier.fillMaxWidth(),
+                                )
+                                SwitchPreference(
+                                    checked = includePrefsInExport,
+                                    onCheckedChange = { includePrefsInExport = it },
+                                    title = "导出时包含偏好设置",
+                                    summary = "一并备份配色、DIY 时钟、界面自定义与材质设置",
+                                )
+                                SwitchPreference(
+                                    checked = restorePrefsOnImport,
+                                    onCheckedChange = { restorePrefsOnImport = it },
+                                    title = "恢复时同步还原偏好",
+                                    summary = "仅当备份含偏好快照时生效，保留本机设备专属材质",
                                 )
                                 Box(modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
                                     FlatTextButton(

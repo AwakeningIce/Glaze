@@ -395,7 +395,7 @@ fun AboutScreen(
                                     color = scheme.onSurface,
                                 )
                                 NexioText(
-                                    text = "${BuildConfig.VERSION_NAME} (V3-M2)：新增「界面与交互自定义」设置页（导航排序/显隐与冷启动默认页、统计 10 个图表模块动态排序与显隐、待办卡片三档密度与元素显隐、专注计时页顶栏工具按钮显隐与单击/双击手势），并拆分瘦身主应用框架。",
+                                    text = "${BuildConfig.VERSION_NAME} (V3-M3)：新增多端偏好分层云同步（跨端通用配置自动双向合并、玻璃材质/极光/平板侧栏等设备专属偏好保持独立，并支持一键推送/拉取全部设置），本地 JSON 备份可选包含与还原偏好快照。",
                                     style = NexioTheme.textStyles.footnote1,
                                     color = scheme.onSurfaceVariantSummary,
                                 )

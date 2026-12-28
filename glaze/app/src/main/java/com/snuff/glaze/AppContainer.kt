@@ -28,8 +28,8 @@ class AppContainer(context: Context) {
     val repository = GlazeRepository(databaseHelper)
     val preferences = GlazePreferences(appContext)
     val audioManager = GlazeAudioManager(appContext)
-    val backupManager = GlazeBackupManager(appContext, repository)
-    val cloudSyncManager = CloudSyncManager(appContext, repository, backupManager)
+    val backupManager = GlazeBackupManager(appContext, repository, preferences)
+    val cloudSyncManager = CloudSyncManager(appContext, repository, backupManager, preferences)
     val timerEngine = FocusTimerEngine(appContext, repository, audioManager)
 
     /** 在 Application 创建时提前并发预热 SQLite、DataStore 与云同步状态，缩短冷启动首屏等待。 */

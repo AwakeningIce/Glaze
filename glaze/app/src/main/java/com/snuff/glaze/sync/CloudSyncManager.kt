@@ -19,6 +19,7 @@ import com.snuff.glaze.BuildConfig
 import com.snuff.glaze.data.backup.GlazeBackupManager
 import com.snuff.glaze.data.backup.GlazeBackupSnapshot
 import com.snuff.glaze.data.model.nowMillis
+import com.snuff.glaze.data.prefs.GlazePreferences
 import com.snuff.glaze.data.repository.GlazeRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -45,13 +46,14 @@ private val Context.glazeSyncDataStore: DataStore<Preferences> by preferencesDat
  *
  * - 支持 GitHub 私有仓库多账号体系（`accounts/<username>/profile.json` + `sync.json`）与标准 WebDAV 双后端；
  * - 敏感凭证经 Android Keystore AES-GCM 加密保存在独立 DataStore，绝不混入备份 JSON 或日志；
- * - 仅同步 8 张 SQLite 业务表与账号资料（昵称 + 压缩圆形头像），外观与设置各端独立。
+ * - 仅同步 10 张 SQLite 业务表、账号资料（昵称 + 压缩圆形头像），并支持分层双向同步跨端通用偏好。
  */
 @OptIn(FlowPreview::class)
 class CloudSyncManager(
     private val context: Context,
     private val repository: GlazeRepository,
     private val backupManager: GlazeBackupManager,
+    private val preferences: GlazePreferences,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val syncMutex = Mutex()
@@ -66,6 +68,9 @@ class CloudSyncManager(
 
     @Volatile
     private var lastAutoTriggerAt: Long = 0L
+
+    @Volatile
+    private var lastAppliedRemotePrefsUpdatedAt: Long = 0L
 
     @Volatile
     private var initialized: Boolean = false
@@ -90,6 +95,8 @@ class CloudSyncManager(
         val PROFILE_UPDATED_AT = longPreferencesKey("profile_updated_at")
         val AUTO_SYNC = booleanPreferencesKey("auto_sync")
         val WIFI_ONLY = booleanPreferencesKey("wifi_only")
+        val SYNC_PREFS_ENABLED = booleanPreferencesKey("sync_prefs_enabled")
+        val LAST_PREFS_SYNC_AT = longPreferencesKey("last_prefs_sync_at")
         val LAST_SYNC_AT = longPreferencesKey("last_sync_at")
         val LAST_SYNC_MESSAGE = stringPreferencesKey("last_sync_message")
         val LAST_SYNC_ERROR = stringPreferencesKey("last_sync_error")
@@ -104,6 +111,25 @@ class CloudSyncManager(
                 .collect {
                     val state = _uiState.value
                     if (state.loggedIn && state.autoSyncEnabled && !state.syncing && isNetworkAllowed(state.wifiOnlyAutoSync)) {
+                        syncNow(SyncMode.MERGE, silent = true)
+                    }
+                }
+        }
+        scope.launch {
+            ensureLoaded()
+            preferences.sharedPrefsUpdatedAtFlow
+                .drop(1)
+                .debounce(5_000L)
+                .collect { updatedAt ->
+                    if (updatedAt == 0L || updatedAt == lastAppliedRemotePrefsUpdatedAt) return@collect
+                    val state = _uiState.value
+                    if (
+                        state.loggedIn &&
+                        state.autoSyncEnabled &&
+                        state.syncPreferencesEnabled &&
+                        !state.syncing &&
+                        isNetworkAllowed(state.wifiOnlyAutoSync)
+                    ) {
                         syncNow(SyncMode.MERGE, silent = true)
                     }
                 }
@@ -139,6 +165,8 @@ class CloudSyncManager(
             webDavUser = this[Keys.WEBDAV_USER].orEmpty(),
             autoSyncEnabled = this[Keys.AUTO_SYNC] ?: true,
             wifiOnlyAutoSync = this[Keys.WIFI_ONLY] ?: false,
+            syncPreferencesEnabled = this[Keys.SYNC_PREFS_ENABLED] ?: true,
+            lastPrefsSyncAt = this[Keys.LAST_PREFS_SYNC_AT] ?: 0L,
             syncing = _uiState.value.syncing,
             lastSyncAt = this[Keys.LAST_SYNC_AT] ?: 0L,
             lastSyncMessage = this[Keys.LAST_SYNC_MESSAGE].orEmpty(),
@@ -237,6 +265,7 @@ class CloudSyncManager(
 
     private fun profilePath(username: String) = "accounts/$username/profile.json"
     private fun syncDataPath(username: String) = "accounts/$username/sync.json"
+    private fun preferencesPath(username: String) = "accounts/$username/preferences.json"
 
     suspend fun testConnection(
         backend: SyncBackendType,
@@ -516,6 +545,92 @@ class CloudSyncManager(
 
     suspend fun setWifiOnlyAutoSync(enabled: Boolean) = editPrefs { it[Keys.WIFI_ONLY] = enabled }
 
+    suspend fun setSyncPreferencesEnabled(enabled: Boolean) = editPrefs { it[Keys.SYNC_PREFS_ENABLED] = enabled }
+
+    /** 一键将包含设备专属项在内的全部设置推送至云端。 */
+    suspend fun pushAllPreferencesIncludingDevice(): Result<String> = withContext(Dispatchers.IO) {
+        ensureLoaded()
+        if (!syncMutex.tryLock()) {
+            return@withContext Result.failure(IllegalStateException("正在同步中，请稍候"))
+        }
+        _uiState.value = _uiState.value.copy(syncing = true, lastSyncError = "")
+        try {
+            val prefs = context.glazeSyncDataStore.data.first()
+            require(prefs[Keys.LOGGED_IN] == true) { "当前未登录云同步账号" }
+            val username = prefs[Keys.USERNAME].orEmpty()
+            val adapter = buildCurrentAdapter()
+            val remoteFile = adapter.readFile(preferencesPath(username))
+            val now = nowMillis()
+            val payload = preferences.exportPreferencePayload(includeDevice = true).copy(
+                updatedAt = now,
+                deviceUpdatedAt = now,
+            )
+            adapter.writeFile(
+                relativePath = preferencesPath(username),
+                content = json.encodeToString(payload),
+                expectedRevision = remoteFile?.revision,
+                commitMessage = "sync: force push all preferences for $username",
+            )
+            val msg = "已推送全部设置（含设备专属）至云端"
+            editPrefs { p ->
+                p[Keys.LAST_PREFS_SYNC_AT] = now
+                p[Keys.LAST_SYNC_MESSAGE] = msg
+                p[Keys.LAST_SYNC_ERROR] = ""
+            }
+            Result.success(msg)
+        } catch (err: Throwable) {
+            val msg = err.message ?: err.javaClass.simpleName
+            editPrefs { p -> p[Keys.LAST_SYNC_ERROR] = msg }
+            Result.failure(err)
+        } finally {
+            _uiState.value = _uiState.value.copy(syncing = false)
+            syncMutex.unlock()
+        }
+    }
+
+    /** 一键从云端拉取全部设置（含设备专属项）并应用到本机。 */
+    suspend fun pullAllPreferencesIncludingDevice(): Result<String> = withContext(Dispatchers.IO) {
+        ensureLoaded()
+        if (!syncMutex.tryLock()) {
+            return@withContext Result.failure(IllegalStateException("正在同步中，请稍候"))
+        }
+        _uiState.value = _uiState.value.copy(syncing = true, lastSyncError = "")
+        try {
+            val prefs = context.glazeSyncDataStore.data.first()
+            require(prefs[Keys.LOGGED_IN] == true) { "当前未登录云同步账号" }
+            val username = prefs[Keys.USERNAME].orEmpty()
+            val adapter = buildCurrentAdapter()
+            val remoteFile = adapter.readFile(preferencesPath(username))
+                ?: throw IllegalStateException("云端暂无偏好设置快照")
+            val remotePayload = json.decodeFromString<PreferenceSyncPayload>(remoteFile.content)
+            val hasDevice = remotePayload.device != null
+            lastAppliedRemotePrefsUpdatedAt = remotePayload.updatedAt.takeIf { it > 0L } ?: nowMillis()
+            preferences.applyPreferencePayload(
+                payload = remotePayload.copy(updatedAt = lastAppliedRemotePrefsUpdatedAt),
+                includeDevice = hasDevice,
+            )
+            val now = nowMillis()
+            val msg = if (hasDevice) {
+                "已从云端拉取全部设置（含设备专属）"
+            } else {
+                "已拉取跨端通用偏好（云端暂无设备专属快照）"
+            }
+            editPrefs { p ->
+                p[Keys.LAST_PREFS_SYNC_AT] = now
+                p[Keys.LAST_SYNC_MESSAGE] = msg
+                p[Keys.LAST_SYNC_ERROR] = ""
+            }
+            Result.success(msg)
+        } catch (err: Throwable) {
+            val msg = err.message ?: err.javaClass.simpleName
+            editPrefs { p -> p[Keys.LAST_SYNC_ERROR] = msg }
+            Result.failure(err)
+        } finally {
+            _uiState.value = _uiState.value.copy(syncing = false)
+            syncMutex.unlock()
+        }
+    }
+
     suspend fun logout() {
         editPrefs { p ->
             p[Keys.LOGGED_IN] = false
@@ -619,9 +734,80 @@ class CloudSyncManager(
                         }
                     }
 
+                    // 3. 分层同步跨端通用偏好（不覆盖本机设备专属材质/极光/侧栏）
+                    var prefsSynced = false
+                    val syncPrefsOn = prefs[Keys.SYNC_PREFS_ENABLED] ?: true
+                    if (syncPrefsOn) {
+                        val remotePrefsFile = adapter.readFile(preferencesPath(username))
+                        val remotePrefs = remotePrefsFile?.let {
+                            runCatching { json.decodeFromString<PreferenceSyncPayload>(it.content) }.getOrNull()
+                        }
+                        val localPrefs = preferences.exportPreferencePayload(includeDevice = false)
+                        when (mode) {
+                            SyncMode.MERGE -> {
+                                when {
+                                    remotePrefs == null -> {
+                                        val upload = localPrefs.copy(
+                                            updatedAt = localPrefs.updatedAt.takeIf { it > 0L } ?: nowMillis(),
+                                        )
+                                        adapter.writeFile(
+                                            relativePath = preferencesPath(username),
+                                            content = json.encodeToString(upload),
+                                            expectedRevision = null,
+                                            commitMessage = "sync: init shared preferences for $username",
+                                        )
+                                        prefsSynced = true
+                                    }
+                                    remotePrefs.updatedAt > localPrefs.updatedAt && remotePrefs.shared != localPrefs.shared -> {
+                                        lastAppliedRemotePrefsUpdatedAt = remotePrefs.updatedAt
+                                        preferences.applyPreferencePayload(remotePrefs, includeDevice = false)
+                                        prefsSynced = true
+                                    }
+                                    localPrefs.updatedAt > remotePrefs.updatedAt && remotePrefs.shared != localPrefs.shared -> {
+                                        val upload = localPrefs.copy(
+                                            device = remotePrefs.device,
+                                            deviceUpdatedAt = remotePrefs.deviceUpdatedAt,
+                                        )
+                                        adapter.writeFile(
+                                            relativePath = preferencesPath(username),
+                                            content = json.encodeToString(upload),
+                                            expectedRevision = remotePrefsFile.revision,
+                                            commitMessage = "sync: merge shared preferences for $username",
+                                        )
+                                        prefsSynced = true
+                                    }
+                                }
+                            }
+                            SyncMode.FORCE_PUSH_LOCAL -> {
+                                val upload = localPrefs.copy(
+                                    updatedAt = nowMillis(),
+                                    device = remotePrefs?.device,
+                                    deviceUpdatedAt = remotePrefs?.deviceUpdatedAt ?: 0L,
+                                )
+                                adapter.writeFile(
+                                    relativePath = preferencesPath(username),
+                                    content = json.encodeToString(upload),
+                                    expectedRevision = remotePrefsFile?.revision,
+                                    commitMessage = "sync: force push shared preferences for $username",
+                                )
+                                prefsSynced = true
+                            }
+                            SyncMode.FORCE_PULL_REMOTE -> {
+                                if (remotePrefs != null) {
+                                    lastAppliedRemotePrefsUpdatedAt = remotePrefs.updatedAt.takeIf { it > 0L } ?: nowMillis()
+                                    preferences.applyPreferencePayload(
+                                        remotePrefs.copy(updatedAt = lastAppliedRemotePrefsUpdatedAt),
+                                        includeDevice = false,
+                                    )
+                                    prefsSynced = true
+                                }
+                            }
+                        }
+                    }
+
                     val total = finalSnap.recordCount()
                     val now = nowMillis()
-                    val summary = when (mode) {
+                    val baseSummary = when (mode) {
                         SyncMode.FORCE_PUSH_LOCAL -> "已用本地覆盖云端（共 $total 条）"
                         SyncMode.FORCE_PULL_REMOTE -> "已用云端覆盖本地（共 $appliedLocal 条）"
                         SyncMode.MERGE -> when {
@@ -631,8 +817,10 @@ class CloudSyncManager(
                             else -> "云端与本地已是最新一致"
                         }
                     }
+                    val summary = if (prefsSynced) "$baseSummary · 跨端偏好已同步" else baseSummary
                     editPrefs { p ->
                         p[Keys.LAST_SYNC_AT] = now
+                        if (prefsSynced) p[Keys.LAST_PREFS_SYNC_AT] = now
                         p[Keys.LAST_SYNC_MESSAGE] = summary
                         p[Keys.LAST_SYNC_ERROR] = ""
                     }
@@ -643,6 +831,7 @@ class CloudSyncManager(
                             totalRecords = total,
                             syncedAt = now,
                             summary = summary,
+                            preferencesSynced = prefsSynced,
                         ),
                     )
                 } catch (conflict: SyncConflictException) {
@@ -672,7 +861,8 @@ class CloudSyncManager(
 
     private fun GlazeBackupSnapshot.recordCount(): Int =
         collections.size + todos.size + habitCheckIns.size + futureCountdowns.size +
-            focusSessions.size + clockOnRecords.size + reminders.size + mottos.size
+            focusSessions.size + clockOnRecords.size + reminders.size + mottos.size +
+            subtasks.size + tags.size
 
     companion object {
         /** 将用户选择的图片居中裁剪并压缩为 160×160 JPEG Base64（约 10–25KB）。 */

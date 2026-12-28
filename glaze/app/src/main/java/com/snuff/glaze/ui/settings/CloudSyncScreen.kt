@@ -52,6 +52,8 @@ import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.card.CardDefaults
+import com.haooz.nexioui.cardexpand.CardExpand
+import com.haooz.nexioui.cardexpand.cardContentSize
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.ChevronBackward
 import com.haooz.nexioui.icon.extended.CloudFill
@@ -96,6 +98,8 @@ import kotlinx.coroutines.launch
 private enum class CloudConfirmAction {
     FORCE_PUSH,
     FORCE_PULL,
+    PUSH_ALL_PREFS,
+    PULL_ALL_PREFS,
     LOGOUT,
 }
 
@@ -176,6 +180,8 @@ fun CloudSyncScreen(
         useDynamicBg,
         syncState.loggedIn,
         syncState.syncing,
+        syncState.syncPreferencesEnabled,
+        syncState.lastPrefsSyncAt,
         syncState.lastSyncAt,
         syncState.lastSyncMessage,
         syncState.lastSyncError,
@@ -191,6 +197,8 @@ fun CloudSyncScreen(
             useDynamicBg,
             syncState.loggedIn,
             syncState.syncing,
+            syncState.syncPreferencesEnabled,
+            syncState.lastPrefsSyncAt,
             syncState.lastSyncAt,
             syncState.lastSyncMessage,
             syncState.lastSyncError,
@@ -612,7 +620,7 @@ fun CloudSyncScreen(
                                     insideMargin = PaddingValues(14.dp),
                                 ) {
                                     NexioText(
-                                        text = "同步范围：待办集、待办 / 目标 / 习惯、习惯打卡、未来倒计时、专注记录、作息打卡、定时提醒与格言（共 8 张业务表）及昵称头像。外观材质与时钟设置各设备独立保留，凭证经 Android Keystore 加密存储。",
+                                        text = "同步范围：待办集、待办 / 目标 / 习惯、子步骤、标签、习惯打卡、未来倒计时、专注记录、作息打卡、定时提醒与格言（共 10 张业务表）、昵称头像，以及可选分层同步的跨端通用偏好。凭证经 Android Keystore 加密存储。",
                                         style = NexioTheme.textStyles.footnote1,
                                         color = scheme.onSurfaceVariantSummary,
                                         lineHeight = 19.sp,
@@ -788,6 +796,43 @@ fun CloudSyncScreen(
                             }
                         }
 
+                        item(key = "layered_prefs_sync_group") {
+                            Column(Modifier.fillMaxWidth()) {
+                                SmallTitle("偏好分层云同步")
+                                Card(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .cardContentSize(),
+                                    insideMargin = PaddingValues(vertical = 2.dp),
+                                ) {
+                                    SwitchPreference(
+                                        checked = syncState.syncPreferencesEnabled,
+                                        onCheckedChange = { on -> scope.launch { syncManager.setSyncPreferencesEnabled(on) } },
+                                        title = "同步跨端通用偏好",
+                                        summary = "主题配色、DIY 时钟、计时规则、待办与统计自定义",
+                                    )
+                                    BasicComponent(
+                                        title = "设备专属偏好保持独立",
+                                        summary = "玻璃材质档位、极光背景与平板侧栏手机/平板各自保留",
+                                    )
+                                    CardExpand(visible = syncState.syncPreferencesEnabled) {
+                                        Column(Modifier.fillMaxWidth()) {
+                                            ArrowPreference(
+                                                title = "推送全部设置至云端",
+                                                summary = "包含材质、极光与侧栏等设备专属偏好",
+                                                onClick = { confirmAction = CloudConfirmAction.PUSH_ALL_PREFS },
+                                            )
+                                            ArrowPreference(
+                                                title = "从云端拉取全部设置",
+                                                summary = "将通用与设备专属设置一并应用到本机",
+                                                onClick = { confirmAction = CloudConfirmAction.PULL_ALL_PREFS },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
                         item(key = "device_and_endpoint_group") {
                             Column(Modifier.fillMaxWidth()) {
                                 SmallTitle("跨设备与云端配置")
@@ -841,7 +886,7 @@ fun CloudSyncScreen(
                                 ) {
                                     ArrowPreference(
                                         title = "强制用本地覆盖云端",
-                                        summary = "以当前设备 8 张业务表为准覆写远端快照",
+                                        summary = "以当前设备 10 张业务表为准覆写远端快照",
                                         onClick = { confirmAction = CloudConfirmAction.FORCE_PUSH },
                                     )
                                     ArrowPreference(
@@ -1067,12 +1112,16 @@ fun CloudSyncScreen(
                 title = when (activeConfirm) {
                     CloudConfirmAction.FORCE_PUSH -> "强制覆盖云端？"
                     CloudConfirmAction.FORCE_PULL -> "强制覆盖本地？"
+                    CloudConfirmAction.PUSH_ALL_PREFS -> "推送全部设置至云端？"
+                    CloudConfirmAction.PULL_ALL_PREFS -> "拉取全部设置到本机？"
                     CloudConfirmAction.LOGOUT -> "退出当前账号？"
                     null -> ""
                 },
                 summary = when (activeConfirm) {
                     CloudConfirmAction.FORCE_PUSH -> "将以本机当前全部业务数据直接覆写云端快照，其他设备的未合并改动可能会被覆盖。"
-                    CloudConfirmAction.FORCE_PULL -> "将清空本机 8 张业务表并以云端快照为准重建，此操作不可撤销。"
+                    CloudConfirmAction.FORCE_PULL -> "将清空本机 10 张业务表并以云端快照为准重建，此操作不可撤销。"
+                    CloudConfirmAction.PUSH_ALL_PREFS -> "将以本机的全部设置（含玻璃材质、极光背景与平板侧栏等设备专属偏好）覆写云端偏好快照。"
+                    CloudConfirmAction.PULL_ALL_PREFS -> "将云端的通用与设备专属设置一并应用到本机（本地私有音频与相册路径仍受保护）。"
                     CloudConfirmAction.LOGOUT -> "仅清除本机登录态与加密凭证，全部本地待办与专注记录会完整保留。"
                     null -> ""
                 },
@@ -1110,6 +1159,16 @@ fun CloudSyncScreen(
                                     CloudConfirmAction.FORCE_PULL -> {
                                         syncManager.syncNow(SyncMode.FORCE_PULL_REMOTE)
                                             .onSuccess { snackbar?.show(it.summary) }
+                                            .onFailure { snackbar?.show("拉取失败：${it.message ?: "请检查网络"}") }
+                                    }
+                                    CloudConfirmAction.PUSH_ALL_PREFS -> {
+                                        syncManager.pushAllPreferencesIncludingDevice()
+                                            .onSuccess { snackbar?.show(it) }
+                                            .onFailure { snackbar?.show("推送失败：${it.message ?: "请检查网络"}") }
+                                    }
+                                    CloudConfirmAction.PULL_ALL_PREFS -> {
+                                        syncManager.pullAllPreferencesIncludingDevice()
+                                            .onSuccess { snackbar?.show(it) }
                                             .onFailure { snackbar?.show("拉取失败：${it.message ?: "请检查网络"}") }
                                     }
                                     CloudConfirmAction.LOGOUT -> {
