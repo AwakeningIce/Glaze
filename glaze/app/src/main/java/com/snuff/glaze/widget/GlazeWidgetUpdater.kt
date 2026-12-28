@@ -40,7 +40,7 @@ object GlazeWidgetUpdater {
 
         val container = (appContext as GlazeApplication).container
         if (!container.repository.isLoaded.value) {
-            runCatching { container.repository.reloadAll() }
+            runCatching { container.repository.reloadAll() }.getOrNull()
         }
         val settings = runCatching { container.preferences.settingsFlow.first() }.getOrDefault(GlazeSettings())
 
@@ -63,7 +63,7 @@ object GlazeWidgetUpdater {
 
         val container = (appContext as GlazeApplication).container
         if (!container.repository.isLoaded.value) {
-            runCatching { container.repository.reloadAll() }
+            runCatching { container.repository.reloadAll() }.getOrNull()
         }
         val settings = runCatching { container.preferences.settingsFlow.first() }.getOrDefault(GlazeSettings())
         updateFocusWidgets(appContext, manager, focusIds, settings)
@@ -78,7 +78,7 @@ object GlazeWidgetUpdater {
 
         val container = (appContext as GlazeApplication).container
         if (!container.repository.isLoaded.value) {
-            runCatching { container.repository.reloadAll() }
+            runCatching { container.repository.reloadAll() }.getOrNull()
         }
         val settings = runCatching { container.preferences.settingsFlow.first() }.getOrDefault(GlazeSettings())
         updateTodoWidgets(appContext, manager, ids, settings)
@@ -93,7 +93,7 @@ object GlazeWidgetUpdater {
 
         val container = (appContext as GlazeApplication).container
         if (!container.repository.isLoaded.value) {
-            runCatching { container.repository.reloadAll() }
+            runCatching { container.repository.reloadAll() }.getOrNull()
         }
         val settings = runCatching { container.preferences.settingsFlow.first() }.getOrDefault(GlazeSettings())
         updateCountdownWidgets(appContext, manager, ids, settings)

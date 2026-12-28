@@ -156,22 +156,27 @@
 
 ### 7.3 V3 里程碑路线图（目标正式版 `re-0.3.0`）
 
-- **V3-M1（`beta-0.36`，`versionCode = 46`）— 待办顺手 3 件套**
+- **V3-M1（`beta-0.36`，`versionCode = 46`）— 待办顺手 3 件套（已完成）**
   - 数据库增量升至 `DB_VERSION = 3`，补齐 `todo_subtasks` / `todo_tags` 索引、CRUD 与备份/云同步映射。
   - 按单一职责拆出独立文件：`TodoSubtaskPanel.kt`、`TodoTagComponents.kt`、`TodoSwipeItemCard.kt`。
   - 落地：待办卡片原地 `CardExpand` 勾选子步骤 + 详情页管理 + 专注计时页内快捷勾选；彩色标签管理与多标签筛选；默认左滑快捷动作（编辑/置顶/删除），支持自定义左/右滑动作及切换长按液态玻璃快捷菜单。
-- **V3-M2（`beta-0.37`，`versionCode = 47`）— 4 维度高度自定义 & `GlazeApp` 拆解瘦身**
-  - 借机拆分 `GlazeApp.kt`（抽离主顶栏组件、全局弹窗宿主、导航路由渲染），新建独立 `InterfaceCustomizationScreen.kt`。
-  - 落地：统计页 8 大图表显隐与顺序调整；冷启动默认 Tab、底栏/侧栏顺序与可选隐藏；待办卡片三档密度及信息元素显隐；专注计时页顶栏工具显隐与单击/双击屏幕手势动作自定义。
-- **V3-M3（`beta-0.38`，`versionCode = 48`）— 多端偏好分层云同步**
-  - 在 `com.snuff.glaze.sync` 新增独立 `PreferenceSyncPayload` 与冲突合并逻辑（带总开关，跨端通用配置自动双向合并、本机设备专属各端隔离、支持「一键强制同步全部设置」）。
-  - 升级 `BackupAndDataScreen` 支持本地 JSON 备份可选包含偏好设置快照。
-- **V3-M4（`beta-0.39`，`versionCode = 49`）— 全特效硬核流畅度与系统级省电总攻**
-  - 在全特效（玻璃材质、极光背景、全动效）开启状态下做系统级性能压榨：
-    - 接入 Baseline Profiles + Startup Profiles AOT 预编译，消除冷启动与首帧 JIT 掉帧；
-    - 抽取独立 `StatsComputeEngine`，将统计/热力图/多条件筛选全量下沉 `Dispatchers.Default` 后台异步快照计算；
-    - 全站 `layerBackdrop` 录制范围审计 + `ClockFaces` / `StatsCharts` 全量 `drawWithCache` 零每帧分配改造；
-    - 前台/实况通知改用系统原生 `Chronometer` 计时内核，显著降低专注期间后台 CPU 唤醒；
-    - 使用小米 17 Ultra 真机 `adb shell dumpsys gfxinfo` 采集滑动/切页/计时帧率与 Jank 基线并逐项清零，顺手完成一轮全项目无用导入、冗余状态与文件整洁度清扫。
+- **V3-M2（`beta-0.37`，`versionCode = 47`）— 4 维度高度自定义 & `GlazeApp` 拆解瘦身（已完成）**
+  - 借机拆分 `GlazeApp.kt`（抽离 `GlazeMainTopBar.kt`、`GlazeMainDialogs.kt`、`GlazeRoutes.kt`），新建独立 `InterfaceCustomizationScreen.kt`。
+  - 落地：统计页 10 大图表显隐与顺序调整；冷启动默认 Tab、底栏/侧栏顺序与可选隐藏；待办卡片三档密度及信息元素显隐；专注计时页顶栏工具显隐与单击/双击屏幕手势动作自定义；封装零重排纯位移跟手拖拽组件 `GlazeReorderableList.kt` 并修复待办卡片静止态右缘红边露出。
+- **V3-M3（`beta-0.38`，`versionCode = 48`）— 多端偏好分层云同步（已完成）**
+  - 在 `com.snuff.glaze.sync` 新增独立 `PreferenceSyncModels.kt`（`PreferenceSyncPayload` / `SharedPreferencesSnapshot` / `DevicePreferencesSnapshot`）与独立云端文件 `accounts/<username>/preferences.json`，跨端通用配置自动双向合并、本机设备专属各端隔离、支持「一键推送/拉取全部设置」。
+  - 升级 `BackupAndDataScreen` 支持本地 JSON 备份可选包含/还原偏好设置快照，并统一修正 10 张业务表概览文案。
+- **V3-M4（`beta-0.39`，`versionCode = 49`）— 全特效硬核流畅度与系统级省电总攻（已完成）**
+  - **后台计时与实况通知零刷屏**：`FocusForegroundService` 接入系统原生 `Chronometer`（保留 `PROMOTED_ONGOING` 实况通知），取消每秒 `nm.notify()` 与反射 `recoverBuilder`；`FocusTimerEngine` 按前后台/悬浮窗状态智能切换整秒对齐与事件对齐低功耗唤醒（纯后台静默期 60 次/分 → ≤1 次/分，切回前台 0ms 误差同步）。
+  - **专注跳秒重组隔离与时钟绘制缓存**：`FocusTimerScreen` 抽离 `TimerScreenShellState` / `LiveClockFaceSlot` / `LivePausedLimitHint`，修复沉浸模式底提示 `28.dp` 安全距；`ClockFaces` 全量 `drawWithCache` 预计算 60 刻度线、分针 `Path`、静态光栅/铰链与渐变 `Brush`。
+  - **独立 `StatsComputeEngine` 异步快照与图表缓存**：新建 `StatsComputeEngine.kt` 将 10 大统计模块计算全量下沉 `Dispatchers.Default`；`YearHeatmapData` 预计算 `dayLevels` 与 `todayIndex`；`FocusDonutChart`、`SleepWakeTrendChart`、`YearHeatmapCanvas`、`HourlyDistributionCard`、`WeekOverviewSection` 全量 `drawWithCache` 化并清理重复导入。
+  - **根层原子快照、无重组折叠让位与无损渲染减负**：`GlazeRepository` 新增 `GlazeDataSnapshot` 单一流订阅；`GlazePreferences` 新增内存 `cachedSettings` + `warmUp()`；`AppContainer` 延迟非首帧云同步预热；`GlazeApp` 移除全部组合期 `currentHeightPx` 读取（`StatsMainTab`/`MeMainTab` 改用官方 `Modifier.collapsibleTopInset`），`pageBackdrop` 调至 `recordScale = 0.35f`，纯色底跳过 `meSearchBgBackdrop` 与重复底色填充；`TodoSwipeItemCard` 移除 `IntrinsicSize.Min` 双倍测量并改用 `derivedStateOf`。
+  - **Baseline / Startup Profiles AOT 预编译**：接入 `androidx.profileinstaller:1.4.1`，新建 `baseline-prof.txt` 与 `startup-prof.txt`，验证双变体 APK 均打包 `assets/dexopt/baseline.prof`（`9,069/9,070` bytes），体积 `5.15 MB → 5.02 MB`。
+  - **小米 17 Ultra（`4a0fe7e4`，120Hz，全特效保持）优化前（`beta-0.38`）vs 优化后（`beta-0.39`）真机实测对比**：
+    - 4 Tab 切换 + 统计快滑 `Janky frames (legacy 16ms)`：`454/1664 (27.28%)` → **`112/1668 (6.71%)`（-75.4%）**
+    - 帧耗时 `90th / 95th percentile`：`17ms / 18ms` → **`13ms / 16ms`**
+    - GPU 耗时 `50th / 90th / 95th`：`10ms / 16ms / 16ms` → **`9ms / 10ms / 12ms`（P90 降 37.5%）**
+    - `Dalvik Heap` 堆内存：`17.6 MB` → **`10.2 MB`（-42.0%）**
+    - 纯静止 5 秒待办页：`0 帧`（绝对 `0.0 FPS`）；退后台专注 15 秒实测通知 IPC 刷屏：`15 次 → 0 次`（原 60 次/分 → ≤1 次/分，降 **98.3%**）
 - **V3 正式版（`re-0.3.0`，`versionCode = 50`）**
   - 手机 + 平板宽屏全量回归验收，编译双变体包（公开包严格零令牌），打标并发布 GitHub & Gitee 双仓 Release（正文标注 `versionCode: 50`）。

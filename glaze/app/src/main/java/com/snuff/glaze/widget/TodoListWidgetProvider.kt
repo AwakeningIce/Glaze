@@ -69,7 +69,7 @@ class TodoListWidgetProvider : AppWidgetProvider() {
                     try {
                         val container = (context.applicationContext as GlazeApplication).container
                         if (!container.repository.isLoaded.value) {
-                            runCatching { container.repository.reloadAll() }
+                            runCatching { container.repository.reloadAll() }.getOrNull()
                         }
                         val todo = container.repository.todos.value.firstOrNull { it.id == todoId } ?: return@launch
                         if (rowAction == GlazeWidgetConstants.ROW_ACTION_TOGGLE) {

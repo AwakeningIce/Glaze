@@ -43,6 +43,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        (application as GlazeApplication).container.timerEngine.onAppForegroundChanged(true)
+    }
+
     override fun onResume() {
         super.onResume()
         GlazeDiagnostics.log("ACT", "MainActivity onResume")
@@ -57,7 +62,9 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         GlazeDiagnostics.log("ACT", "MainActivity onStop")
-        (application as GlazeApplication).container.cloudSyncManager.onAppBackground()
+        val container = (application as GlazeApplication).container
+        container.timerEngine.onAppForegroundChanged(false)
+        container.cloudSyncManager.onAppBackground()
     }
 
     override fun onNewIntent(intent: Intent) {

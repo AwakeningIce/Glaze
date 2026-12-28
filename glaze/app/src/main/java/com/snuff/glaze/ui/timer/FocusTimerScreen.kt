@@ -45,6 +45,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -120,9 +121,115 @@ import com.snuff.glaze.ui.components.GlazeTag
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
+
+/** 专注页壳层状态：排除每秒变化的 elapsedSeconds / pausedSeconds，实现跳秒零全页重组。 */
+@Immutable
+private data class TimerScreenShellState(
+    val phase: TimerPhase = TimerPhase.IDLE,
+    val currentTodoId: String? = null,
+    val currentTodoTitle: String? = null,
+    val queueSize: Int = 0,
+    val queueIndex: Int = 0,
+    val collectionName: String? = null,
+    val currentCycle: Int = 1,
+    val totalCycles: Int = 1,
+    val isAutoContinuedCountUp: Boolean = false,
+    val pauseLimitMinutes: Int = 10,
+    val sessionStartAt: Long = 0L,
+    val lastSavedSessionId: String? = null,
+    val lastSavedDurationSeconds: Int = 0,
+    val lastSavedTodo: com.snuff.glaze.data.model.TodoItem? = null,
+    val lastStatus: com.snuff.glaze.data.model.FocusStatus = com.snuff.glaze.data.model.FocusStatus.COMPLETED,
+    val bgmMutedTemp: Boolean = false,
+    val floatingActive: Boolean = false,
+)
+
+private fun FocusTimerState.toShellState(): TimerScreenShellState = TimerScreenShellState(
+    phase = phase,
+    currentTodoId = currentTodo?.id,
+    currentTodoTitle = currentTodo?.title,
+    queueSize = queue.size,
+    queueIndex = queueIndex,
+    collectionName = collectionName,
+    currentCycle = currentCycle,
+    totalCycles = totalCycles,
+    isAutoContinuedCountUp = isAutoContinuedCountUp,
+    pauseLimitMinutes = pauseLimitMinutes,
+    sessionStartAt = sessionStartAt,
+    lastSavedSessionId = lastSavedSessionId,
+    lastSavedDurationSeconds = lastSavedDurationSeconds,
+    lastSavedTodo = lastSavedTodo,
+    lastStatus = lastStatus,
+    bgmMutedTemp = bgmMutedTemp,
+    floatingActive = floatingActive,
+)
+
+private data class ClockTickState(
+    val displaySeconds: Int,
+    val progressFraction: Float,
+)
+
+/** 仅订阅秒数与进度的隔离时钟槽位，跳秒只重组时钟自身。 */
+@Composable
+private fun LiveClockFaceSlot(
+    timerStateFlow: StateFlow<FocusTimerState>,
+    style: ClockStyle,
+    flipFreqSeconds: Int,
+    accentColor: Color,
+    textColor: Color,
+    subtleColor: Color,
+    isDark: Boolean,
+    compact: Boolean,
+    diyConfig: com.snuff.glaze.data.model.ClockDiyConfig,
+    backdrop: com.haooz.softglass.backdrop.GlassBackdrop?,
+) {
+    val initial = remember(timerStateFlow) {
+        val st = timerStateFlow.value
+        ClockTickState(st.displaySeconds(), st.progressFraction())
+    }
+    val tick by remember(timerStateFlow) {
+        timerStateFlow
+            .map { ClockTickState(it.displaySeconds(), it.progressFraction()) }
+            .distinctUntilChanged()
+    }.collectAsState(initial = initial)
+
+    ClockFaceDisplay(
+        style = style,
+        seconds = tick.displaySeconds,
+        progress = tick.progressFraction,
+        flipFreqSeconds = flipFreqSeconds,
+        accentColor = accentColor,
+        textColor = textColor,
+        subtleColor = subtleColor,
+        isDark = isDark,
+        compact = compact,
+        diyConfig = diyConfig,
+        backdrop = backdrop,
+    )
+}
+
+/** 仅订阅暂停已用秒数的提示文本。 */
+@Composable
+private fun LivePausedLimitHint(
+    timerStateFlow: StateFlow<FocusTimerState>,
+    pauseLimitMinutes: Int,
+    color: Color,
+) {
+    val pausedSec by remember(timerStateFlow) {
+        timerStateFlow.map { it.pausedSeconds }.distinctUntilChanged()
+    }.collectAsState(initial = timerStateFlow.value.pausedSeconds)
+    val left = (pauseLimitMinutes * 60 - pausedSec).coerceAtLeast(0)
+    NexioText(
+        text = "剩余暂停时长 %02d:%02d".format(left / 60, left % 60),
+        style = NexioTheme.textStyles.footnote1,
+        color = color,
+    )
+}
 
 private val ABANDON_REASONS = listOf("临时有事", "走神分心", "身体疲惫", "任务调整", "计划被打断")
 
@@ -147,15 +254,15 @@ fun FocusTimerScreen(
     currentTodoSubtasks: List<TodoSubtask> = emptyList(),
     onToggleSubtask: (String) -> Unit = {},
 ) {
-    val timerState by timerStateFlow.collectAsState()
+    val timerState by remember(timerStateFlow) {
+        timerStateFlow.map { it.toShellState() }.distinctUntilChanged()
+    }.collectAsState(initial = remember(timerStateFlow) { timerStateFlow.value.toShellState() })
     val context = LocalContext.current
     val activity = context as? Activity
     val hostView = LocalView.current
     val scheme = NexioTheme.colorScheme
     val semantics = glazeSemanticColors()
     val isDark = NexioTheme.isDark
-    val pageVisible = LocalPageVisible.current
-    val contentFrozen = LocalContentFrozen.current
     val timerBackdrop = rememberGlazeSampleBackdrop()
 
     var isLandscape by remember { mutableStateOf(false) }
@@ -370,14 +477,15 @@ fun FocusTimerScreen(
         )
         val safeStart = safeInsets.calculateStartPadding(layoutDirection)
         val safeEnd = safeInsets.calculateEndPadding(layoutDirection)
-        val dynamicBgOn = settings.timerBgMode == TimerBgMode.DYNAMIC &&
-            !immersed &&
-            pageVisible &&
-            !contentFrozen
         var bgTransitionActive by remember { mutableStateOf(false) }
+        var bgInitDone by remember { mutableStateOf(false) }
         LaunchedEffect(immersed, settings.timerBgMode, isDark, settings.accentPresetId, settings.customAccentArgb) {
+            if (!bgInitDone) {
+                bgInitDone = true
+                return@LaunchedEffect
+            }
             bgTransitionActive = true
-            delay(680L)
+            delay(480L)
             bgTransitionActive = false
         }
         val bgMustRecord: () -> Boolean = remember { { bgTransitionActive } }
@@ -635,10 +743,9 @@ fun FocusTimerScreen(
                                     .then(clockStageTapModifier),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                ClockFaceDisplay(
+                                LiveClockFaceSlot(
+                                    timerStateFlow = timerStateFlow,
                                     style = settings.clockStyle,
-                                    seconds = timerState.displaySeconds(),
-                                    progress = timerState.progressFraction(),
                                     flipFreqSeconds = settings.flipClockFreqSeconds,
                                     accentColor = scheme.primary,
                                     textColor = contentTextColor,
@@ -685,7 +792,7 @@ fun FocusTimerScreen(
                                         }
                                     }
                                     NexioText(
-                                        text = timerState.currentTodo?.title ?: "专注计时",
+                                        text = timerState.currentTodoTitle ?: "专注计时",
                                         style = NexioTheme.textStyles.title2,
                                         color = contentTextColor,
                                         maxLines = 2,
@@ -715,10 +822,9 @@ fun FocusTimerScreen(
                                         )
                                     }
                                     if (timerState.phase == TimerPhase.PAUSED && timerState.pauseLimitMinutes > 0) {
-                                        val left = (timerState.pauseLimitMinutes * 60 - timerState.pausedSeconds).coerceAtLeast(0)
-                                        NexioText(
-                                            text = "剩余暂停时长 %02d:%02d".format(left / 60, left % 60),
-                                            style = NexioTheme.textStyles.footnote1,
+                                        LivePausedLimitHint(
+                                            timerStateFlow = timerStateFlow,
+                                            pauseLimitMinutes = timerState.pauseLimitMinutes,
                                             color = contentSubtleColor,
                                         )
                                     }
@@ -827,9 +933,9 @@ fun FocusTimerScreen(
                                             contentColor = scheme.onSurfaceSecondary,
                                         )
                                     }
-                                    if (timerState.collectionName != null && timerState.queue.size > 1) {
+                                    if (timerState.collectionName != null && timerState.queueSize > 1) {
                                         GlazeTag(
-                                            text = "${timerState.collectionName} ${timerState.queueIndex + 1}/${timerState.queue.size}",
+                                            text = "${timerState.collectionName} ${timerState.queueIndex + 1}/${timerState.queueSize}",
                                             containerColor = scheme.secondaryContainer,
                                             contentColor = scheme.onSurfaceSecondary,
                                         )
@@ -838,7 +944,7 @@ fun FocusTimerScreen(
                             }
 
                             NexioText(
-                                text = timerState.currentTodo?.title ?: "专注计时",
+                                text = timerState.currentTodoTitle ?: "专注计时",
                                 style = NexioTheme.textStyles.title3,
                                 color = contentTextColor,
                             )
@@ -869,10 +975,9 @@ fun FocusTimerScreen(
                                 .align(Alignment.Center)
                                 .then(clockStageTapModifier),
                         ) {
-                            ClockFaceDisplay(
+                            LiveClockFaceSlot(
+                                timerStateFlow = timerStateFlow,
                                 style = settings.clockStyle,
-                                seconds = timerState.displaySeconds(),
-                                progress = timerState.progressFraction(),
                                 flipFreqSeconds = settings.flipClockFreqSeconds,
                                 accentColor = if (immersed) semantics.immersiveText else scheme.primary,
                                 textColor = contentTextColor,
@@ -887,15 +992,14 @@ fun FocusTimerScreen(
                         Column(
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
-                                .padding(bottom = 12.dp),
+                                .padding(bottom = if (immersed) 28.dp else 12.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             if (timerState.phase == TimerPhase.PAUSED && timerState.pauseLimitMinutes > 0) {
-                                val left = (timerState.pauseLimitMinutes * 60 - timerState.pausedSeconds).coerceAtLeast(0)
-                                NexioText(
-                                    text = "剩余暂停时长 %02d:%02d".format(left / 60, left % 60),
-                                    style = NexioTheme.textStyles.footnote1,
+                                LivePausedLimitHint(
+                                    timerStateFlow = timerStateFlow,
+                                    pauseLimitMinutes = timerState.pauseLimitMinutes,
                                     color = contentSubtleColor,
                                 )
                             }
@@ -1035,7 +1139,7 @@ fun FocusTimerScreen(
         val dialogBackdrop = overlayDialogBackdrop(timerBackdrop)
         FocusTimerSubtaskDialog(
             show = showSubtaskDialog,
-            todoTitle = timerState.currentTodo?.title.orEmpty(),
+            todoTitle = timerState.currentTodoTitle.orEmpty(),
             subtasks = currentTodoSubtasks,
             dialogBackdrop = dialogBackdrop,
             onToggleSubtask = onToggleSubtask,
@@ -1120,7 +1224,7 @@ fun FocusTimerScreen(
                                 Uri.parse("package:${context.packageName}"),
                             )
                             context.startActivity(intent)
-                        }
+                        }.getOrNull()
                     },
                     textColor = scheme.primary,
                     modifier = Modifier.weight(1f),

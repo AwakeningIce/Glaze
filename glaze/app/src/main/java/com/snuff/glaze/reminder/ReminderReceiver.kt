@@ -43,7 +43,7 @@ class ReminderReceiver : BroadcastReceiver() {
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .build()
-        runCatching { nm.notify(reminderId.hashCode(), notification) }
+        runCatching { nm.notify(reminderId.hashCode(), notification) }.getOrNull()
 
         // 自动安排下一次周期提醒
         val pending = goAsync()

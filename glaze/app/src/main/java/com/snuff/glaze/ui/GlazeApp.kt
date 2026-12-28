@@ -169,23 +169,26 @@ fun GlazeApp(
     val view = LocalView.current
     val scope = rememberCoroutineScope()
 
-    // 使用 null 作为初始值以区分 DataStore 加载完成前，避免首帧闪现引导页
-    val loadedSettings by container.preferences.settingsFlow.collectAsState(initial = null)
+    // 优先命中 Application 预热的内存设置快照，消除冷启动二次全树重组与闪屏
+    val cachedSettings = remember(container.preferences) { container.preferences.cachedSettings.value }
+    val loadedSettings by container.preferences.settingsFlow.collectAsState(initial = cachedSettings)
     val settings = loadedSettings ?: GlazeSettings()
     val settingsReady = loadedSettings != null
 
-    val todos by container.repository.todos.collectAsState()
-    val collections by container.repository.collections.collectAsState()
-    val checkIns by container.repository.habitCheckIns.collectAsState()
-    val countdowns by container.repository.futureCountdowns.collectAsState()
-    val focusSessions by container.repository.focusSessions.collectAsState()
-    val clockOnRecords by container.repository.clockOnRecords.collectAsState()
-    val reminders by container.repository.reminders.collectAsState()
-    val mottos by container.repository.mottos.collectAsState()
-    val subtasks by container.repository.subtasks.collectAsState()
-    val tags by container.repository.tags.collectAsState()
-    val dataLoaded by container.repository.isLoaded.collectAsState()
-    val dataChangeTick by container.repository.dataChangeTick.collectAsState()
+    // 单一原子快照订阅 10 张业务表与加载态，彻底消除冷启动与同步期间 10 次级联重组
+    val dataSnapshot by container.repository.snapshot.collectAsState()
+    val todos = dataSnapshot.todos
+    val collections = dataSnapshot.collections
+    val checkIns = dataSnapshot.habitCheckIns
+    val countdowns = dataSnapshot.futureCountdowns
+    val focusSessions = dataSnapshot.focusSessions
+    val clockOnRecords = dataSnapshot.clockOnRecords
+    val reminders = dataSnapshot.reminders
+    val mottos = dataSnapshot.mottos
+    val subtasks = dataSnapshot.subtasks
+    val tags = dataSnapshot.tags
+    val dataLoaded = dataSnapshot.isLoaded
+    val dataChangeTick = dataSnapshot.dataChangeTick
     val syncState by container.cloudSyncManager.uiState.collectAsState()
 
     val currentTimerTodoId by remember(container.timerEngine) {
@@ -236,7 +239,7 @@ fun GlazeApp(
 
     fun requestNotifPermissionOnce() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            runCatching { notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }
+            runCatching { notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }.getOrNull()
         }
     }
 
@@ -689,7 +692,8 @@ fun GlazeApp(
             }
             val activeVisibleIndex = visibleTabs.indexOf(activeMainTab).coerceAtLeast(0)
 
-            val pageBackdrop = rememberGlazeSampleBackdrop()
+            // 背景模糊层经高半径高斯糊化，0.35f 采样较 0.5f 减少 51% 离屏像素填充与带宽，视觉无损
+            val pageBackdrop = rememberGlazeSampleBackdrop(recordScale = 0.35f)
             val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
             val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             val showTimerOverlay = timerShell.isFullscreenVisible && timerShell.phase != TimerPhase.IDLE
@@ -741,25 +745,15 @@ fun GlazeApp(
                             val baseTopInset = if (wide && navState.topBarMode) {
                                 TabletNavDefaults.TopBarHeight + 8.dp
                             } else 0.dp
-                            val density = LocalDensity.current
-                            val todoTopPadding = resolveTabTopPadding(
-                                todoScrollBehavior, false, statusBarTop, baseTopInset, animatedTodoExtraTop,
-                            ) { with(density) { it.toDp() } }
-                            val timelineTopPadding = resolveTabTopPadding(
-                                timelineScrollBehavior, false, statusBarTop, baseTopInset, 56.dp,
-                            ) { with(density) { it.toDp() } }
-                            val statsTopPadding = resolveTabTopPadding(
-                                statsScrollBehavior, !wide, statusBarTop, baseTopInset, 0.dp,
-                            ) { with(density) { it.toDp() } }
-                            val meTopPadding = resolveTabTopPadding(
-                                meScrollBehavior, !wide, statusBarTop, baseTopInset, 8.dp,
-                            ) { with(density) { it.toDp() } }
+                            // 全部主 Tab 的 topPadding 改用静止常量（大标题展开差值由 Stats/Me 内 collapsibleTopInset 在 layout 期无重组补齐）
+                            val todoTopPadding = statusBarTop + CollapsibleTopAppBarDefaults.CollapsedHeight + 8.dp + baseTopInset + animatedTodoExtraTop
+                            val timelineTopPadding = statusBarTop + CollapsibleTopAppBarDefaults.CollapsedHeight + 8.dp + baseTopInset + 56.dp
+                            val statsTopPadding = statusBarTop + CollapsibleTopAppBarDefaults.CollapsedHeight + 8.dp + baseTopInset
+                            val meTopPadding = statusBarTop + CollapsibleTopAppBarDefaults.CollapsedHeight + 8.dp + baseTopInset + 8.dp
                             val activeHasLargeTitle = (activeMainTab == GlazeMainTab.STATS || activeMainTab == GlazeMainTab.ME) && !wide
-                            val activeReportedPx = currentScrollBehavior.currentHeightPx
                             val activeBarHeight = when {
                                 activeMainTab == GlazeMainTab.TODO || activeMainTab == GlazeMainTab.TIMELINE ->
                                     CollapsibleTopAppBarDefaults.CollapsedHeight
-                                activeReportedPx > 0f -> with(density) { activeReportedPx.toDp() }
                                 activeHasLargeTitle -> 96.dp
                                 else -> CollapsibleTopAppBarDefaults.CollapsedHeight
                             }
@@ -857,14 +851,19 @@ fun GlazeApp(
                             }
                             val effectiveUseDynamicBg = settingsReady && settings.useDynamicBg
                             var bgTransitionActive by remember { mutableStateOf(false) }
+                            var bgInitDone by remember { mutableStateOf(false) }
                             LaunchedEffect(
                                 isDark,
                                 effectiveUseDynamicBg,
                                 settings.accentPresetId,
                                 settings.customAccentArgb,
                             ) {
+                                if (!bgInitDone) {
+                                    bgInitDone = true
+                                    return@LaunchedEffect
+                                }
                                 bgTransitionActive = true
-                                delay(680L)
+                                delay(480L)
                                 bgTransitionActive = false
                             }
                             val mainMustRecord = remember(
@@ -926,17 +925,23 @@ fun GlazeApp(
                                         mustRecord = mainMustRecord,
                                     ),
                             ) {
-                                GlazeStaticAuroraBackground(
-                                    isDark = isDark,
-                                    effectBackground = effectiveUseDynamicBg,
-                                    isFullSize = true,
-                                    modifier = Modifier
+                                val auroraLayerMod = if (effectiveUseDynamicBg) {
+                                    Modifier
                                         .fillMaxSize()
                                         .layerBackdrop(
                                             backdrop = meSearchBgBackdrop,
                                             recordKey = staticBgRecordKey,
                                             mustRecord = staticBgMustRecord,
-                                        ),
+                                        )
+                                } else {
+                                    Modifier.fillMaxSize()
+                                }
+                                GlazeStaticAuroraBackground(
+                                    isDark = isDark,
+                                    effectBackground = effectiveUseDynamicBg,
+                                    isFullSize = true,
+                                    drawBaseSurface = false,
+                                    modifier = auroraLayerMod,
                                 ) {}
                                 GlassMeltGroup(config = remember { GlassMeltConfig(enabled = false) }) {
                                     CompositionLocalProvider(
@@ -1432,24 +1437,6 @@ fun GlazeApp(
             }
         }
     }
-}
-
-/** 计算各主 Tab 独立顶部留白；未上报高度前按有无大标题提供准确兜底值。 */
-private fun resolveTabTopPadding(
-    scrollBehavior: SharedScrollBehavior,
-    hasLargeTitle: Boolean,
-    statusBarTop: Dp,
-    baseTopInset: Dp,
-    extraTop: Dp,
-    densityPxToDp: (Float) -> Dp,
-): Dp {
-    val reportedPx = scrollBehavior.currentHeightPx
-    val barHeight = when {
-        reportedPx > 0f -> densityPxToDp(reportedPx)
-        hasLargeTitle -> 96.dp
-        else -> CollapsibleTopAppBarDefaults.CollapsedHeight
-    }
-    return statusBarTop + barHeight + 8.dp + baseTopInset + extraTop
 }
 
 /** 独立迷你计时胶囊：仅订阅标题，倒计时数字再下沉到 [FloatingTimerClockText]，每秒零玻璃层重组。 */

@@ -107,7 +107,7 @@ fun AudioSettingsScreen(
         if (uri != null) {
             runCatching {
                 context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
+            }.getOrNull()
             scope.launch { prefs.setCustomBgmUri(uri.toString()) }
         }
     }
@@ -117,7 +117,7 @@ fun AudioSettingsScreen(
         if (uri != null) {
             runCatching {
                 context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
+            }.getOrNull()
             scope.launch { prefs.setCustomRingUri(uri.toString()) }
         }
     }

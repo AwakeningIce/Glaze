@@ -187,7 +187,7 @@ class FloatingTimerService : Service() {
                     if (abs(dx) > 8 || abs(dy) > 8) moved = true
                     lp.x = startX + dx
                     lp.y = startY + dy
-                    runCatching { wm.updateViewLayout(container, lp) }
+                    runCatching { wm.updateViewLayout(container, lp) }.getOrNull()
                     true
                 }
                 MotionEvent.ACTION_UP -> {
@@ -207,7 +207,7 @@ class FloatingTimerService : Service() {
         runCatching {
             wm.addView(container, lp)
             rootView = container
-        }
+        }.getOrNull()
     }
 
     override fun onDestroy() {
@@ -215,7 +215,7 @@ class FloatingTimerService : Service() {
         engine.setFloatingActive(false)
         collectJob?.cancel()
         scope.cancel()
-        rootView?.let { runCatching { windowManager?.removeView(it) } }
+        rootView?.let { runCatching { windowManager?.removeView(it) }.getOrNull() }
         rootView = null
         super.onDestroy()
     }

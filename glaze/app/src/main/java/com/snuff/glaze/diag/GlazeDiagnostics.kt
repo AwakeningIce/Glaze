@@ -66,7 +66,7 @@ object GlazeDiagnostics {
                     if (!dir.exists()) dir.mkdirs()
                     File(dir, FILE_NAME)
                 }
-            }
+            }.getOrNull()
             val header = buildString {
                 appendLine("========== Glaze Session Start ==========")
                 append("app=").append(BuildConfig.VERSION_NAME)
@@ -97,7 +97,7 @@ object GlazeDiagnostics {
             val sw = StringWriter()
             throwable.printStackTrace(PrintWriter(sw))
             logSync("UNCAUGHT", "thread=${thread.name}\n$sw")
-        }
+        }.getOrNull()
         defaultHandler?.uncaughtException(thread, throwable)
     }
 
@@ -212,13 +212,13 @@ object GlazeDiagnostics {
                 val tail = String(bytes, start, bytes.size - start, StandardCharsets.UTF_8)
                 file.writeText("[... truncated to tail ...]\n$tail", StandardCharsets.UTF_8)
             }
-        }
+        }.getOrNull()
         runCatching {
             java.io.FileOutputStream(file, true).use { fos ->
                 fos.write(line.toByteArray(StandardCharsets.UTF_8))
                 fos.flush()
             }
-        }
+        }.getOrNull()
     }
 
     fun readAll(): String = synchronized(lock) {
@@ -230,8 +230,8 @@ object GlazeDiagnostics {
     }
 
     fun clear() = synchronized(lock) {
-        runCatching { internalFile?.writeText("", StandardCharsets.UTF_8) }
-        runCatching { externalFile?.writeText("", StandardCharsets.UTF_8) }
+        runCatching { internalFile?.writeText("", StandardCharsets.UTF_8) }.getOrNull()
+        runCatching { externalFile?.writeText("", StandardCharsets.UTF_8) }.getOrNull()
     }
 
     fun externalLogPath(): String =

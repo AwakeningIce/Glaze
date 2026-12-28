@@ -45,8 +45,8 @@ android {
         applicationId = "com.snuff.glaze"
         minSdk = 26
         targetSdk = 36
-        versionCode = 48
-        versionName = "beta-0.38"
+        versionCode = 49
+        versionName = "beta-0.39"
 
         // 公开包默认不包含任何私有同步令牌
         buildConfigField("String", "BUILTIN_GITHUB_REPO", quoteForBuildConfig("AwakeningIce/glaze-cloud"))
@@ -125,6 +125,7 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.profileinstaller)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.datetime)

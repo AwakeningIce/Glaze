@@ -99,15 +99,22 @@ fun FocusDonutChart(
                     .height(140.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Canvas(modifier = Modifier.size(120.dp)) {
-                    drawArc(
-                        color = trackColor,
-                        startAngle = 0f,
-                        sweepAngle = 360f,
-                        useCenter = false,
-                        style = Stroke(width = 22.dp.toPx(), cap = StrokeCap.Round),
-                    )
-                }
+                Box(
+                    modifier = Modifier
+                        .size(120.dp)
+                        .drawWithCache {
+                            val strokeStyle = Stroke(width = 22.dp.toPx(), cap = StrokeCap.Round)
+                            onDrawBehind {
+                                drawArc(
+                                    color = trackColor,
+                                    startAngle = 0f,
+                                    sweepAngle = 360f,
+                                    useCenter = false,
+                                    style = strokeStyle,
+                                )
+                            }
+                        },
+                )
                 NexioText("暂无数据", style = NexioTheme.textStyles.body2, color = scheme.onSurfaceVariantSummary)
             }
             return
@@ -119,25 +126,36 @@ fun FocusDonutChart(
                 .height(168.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Canvas(modifier = Modifier.size(148.dp)) {
-                val strokeWidth = 22.dp.toPx()
-                val safeTotal = totalSeconds.coerceAtLeast(1).toFloat()
-                var startAngle = -90f
-                val gap = if (slices.size > 1) 2.5f else 0f
-
-                slices.forEach { slice ->
-                    val sweep = (slice.seconds / safeTotal) * 360f
-                    val drawSweep = (sweep - gap).coerceAtLeast(1.5f)
-                    drawArc(
-                        color = slice.color,
-                        startAngle = startAngle,
-                        sweepAngle = drawSweep,
-                        useCenter = false,
-                        style = Stroke(width = strokeWidth, cap = StrokeCap.Butt),
-                    )
-                    startAngle += sweep
-                }
-            }
+            Box(
+                modifier = Modifier
+                    .size(148.dp)
+                    .drawWithCache {
+                        val strokeWidth = 22.dp.toPx()
+                        val strokeStyle = Stroke(width = strokeWidth, cap = StrokeCap.Butt)
+                        val safeTotal = totalSeconds.coerceAtLeast(1).toFloat()
+                        val gap = if (slices.size > 1) 2.5f else 0f
+                        val startAngles = FloatArray(slices.size)
+                        val sweepAngles = FloatArray(slices.size)
+                        var cursor = -90f
+                        for (i in slices.indices) {
+                            val sweep = (slices[i].seconds / safeTotal) * 360f
+                            startAngles[i] = cursor
+                            sweepAngles[i] = (sweep - gap).coerceAtLeast(1.5f)
+                            cursor += sweep
+                        }
+                        onDrawBehind {
+                            for (i in slices.indices) {
+                                drawArc(
+                                    color = slices[i].color,
+                                    startAngle = startAngles[i],
+                                    sweepAngle = sweepAngles[i],
+                                    useCenter = false,
+                                    style = strokeStyle,
+                                )
+                            }
+                        }
+                    },
+            )
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 NexioText(
                     text = formatDurationShort(totalSeconds),
@@ -611,56 +629,64 @@ fun SleepWakeTrendChart(
             )
         }
 
-        Canvas(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(86.dp),
-        ) {
-            val leftPad = 6.dp.toPx()
-            val rightPad = 6.dp.toPx()
-            val topPad = 8.dp.toPx()
-            val bottomPad = 8.dp.toPx()
-            val w = (size.width - leftPad - rightPad).coerceAtLeast(1f)
-            val h = (size.height - topPad - bottomPad).coerceAtLeast(1f)
+                .height(86.dp)
+                .drawWithCache {
+                    val leftPad = 6.dp.toPx()
+                    val rightPad = 6.dp.toPx()
+                    val topPad = 8.dp.toPx()
+                    val bottomPad = 8.dp.toPx()
+                    val w = (size.width - leftPad - rightPad).coerceAtLeast(1f)
+                    val h = (size.height - topPad - bottomPad).coerceAtLeast(1f)
+                    val threshY = topPad + h * ((thresholdMinutes - minMinute) / range).coerceIn(0f, 1f)
+                    val threshColor = accentColor.copy(alpha = 0.5f)
+                    val dashEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f))
+                    val lineStrokeW = 2.2.dp.toPx()
+                    val dotRadius = 3.6.dp.toPx()
+                    val stepX = if (points.size > 1) w / (points.size - 1) else 0f
 
-            val threshY = topPad + h * ((thresholdMinutes - minMinute) / range).coerceIn(0f, 1f)
-            drawLine(
-                color = accentColor.copy(alpha = 0.5f),
-                start = Offset(leftPad, threshY),
-                end = Offset(size.width - rightPad, threshY),
-                strokeWidth = 1.5f,
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f)),
-            )
-
-            val stepX = if (points.size > 1) w / (points.size - 1) else 0f
-            var prev: Offset? = null
-            points.forEachIndexed { idx, pt ->
-                val m = pt.minutesOfDay
-                if (m != null) {
-                    val x = leftPad + idx * stepX
-                    val y = topPad + h * ((m - minMinute) / range).coerceIn(0f, 1f)
-                    val cur = Offset(x, y)
-                    val prevPoint = prev
-                    if (prevPoint != null) {
-                        drawLine(
-                            color = accentColor,
-                            start = prevPoint,
-                            end = cur,
-                            strokeWidth = 2.2.dp.toPx(),
-                            cap = StrokeCap.Round,
-                        )
+                    val linePath = Path()
+                    val dotCenters = ArrayList<Offset>(points.size)
+                    val dotColors = ArrayList<Color>(points.size)
+                    var connected = false
+                    points.forEachIndexed { idx, pt ->
+                        val m = pt.minutesOfDay
+                        if (m != null) {
+                            val x = leftPad + idx * stepX
+                            val y = topPad + h * ((m - minMinute) / range).coerceIn(0f, 1f)
+                            if (!connected) {
+                                linePath.moveTo(x, y)
+                                connected = true
+                            } else {
+                                linePath.lineTo(x, y)
+                            }
+                            dotCenters.add(Offset(x, y))
+                            dotColors.add(if (pt.isEarly) semantics.positive else semantics.warning)
+                        } else {
+                            connected = false
+                        }
                     }
-                    drawCircle(
-                        color = if (pt.isEarly) semantics.positive else semantics.warning,
-                        radius = 3.6.dp.toPx(),
-                        center = cur,
-                    )
-                    prev = cur
-                } else {
-                    prev = null
-                }
-            }
-        }
+                    val lineStroke = Stroke(width = lineStrokeW, cap = StrokeCap.Round)
+
+                    onDrawBehind {
+                        drawLine(
+                            color = threshColor,
+                            start = Offset(leftPad, threshY),
+                            end = Offset(size.width - rightPad, threshY),
+                            strokeWidth = 1.5f,
+                            pathEffect = dashEffect,
+                        )
+                        if (dotCenters.size > 1) {
+                            drawPath(path = linePath, color = accentColor, style = lineStroke)
+                        }
+                        for (i in dotCenters.indices) {
+                            drawCircle(color = dotColors[i], radius = dotRadius, center = dotCenters[i])
+                        }
+                    }
+                },
+        )
     }
 }
 

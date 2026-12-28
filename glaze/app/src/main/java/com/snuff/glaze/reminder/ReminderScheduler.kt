@@ -38,7 +38,7 @@ object ReminderScheduler {
             } else {
                 am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
             }
-        }
+        }.getOrNull()
     }
 
     fun cancel(context: Context, reminderId: String) {
@@ -50,7 +50,7 @@ object ReminderScheduler {
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        runCatching { am.cancel(pi) }
+        runCatching { am.cancel(pi) }.getOrNull()
     }
 
     private fun nextTriggerMillis(reminder: TodoReminder): Long? {
@@ -66,6 +66,7 @@ object ReminderScheduler {
                 DayOfWeek.FRIDAY -> 4
                 DayOfWeek.SATURDAY -> 5
                 DayOfWeek.SUNDAY -> 6
+                null -> continue
             }
             if ((mask and (1 shl bit)) == 0) continue
             val candidate = candidateDate.atTime(reminder.hour.coerceIn(0, 23), reminder.minute.coerceIn(0, 59))

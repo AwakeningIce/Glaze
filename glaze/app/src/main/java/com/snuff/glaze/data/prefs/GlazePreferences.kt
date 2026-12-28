@@ -34,9 +34,13 @@ import com.snuff.glaze.sync.toSharedSnapshot
 import com.snuff.glaze.update.AppUpdater
 import com.snuff.glaze.update.UpdateChannel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.serialization.Serializable
 
 private val Context.glazeDataStore: DataStore<Preferences> by preferencesDataStore(name = "glaze_prefs")
@@ -170,6 +174,16 @@ private fun <T : Enum<T>> encodeEnumList(items: Collection<T>): String =
 
 class GlazePreferences(private val context: Context) {
 
+    private val _cachedSettings = MutableStateFlow<GlazeSettings?>(null)
+    /** 内存预热后的最新设置快照，供首帧直接命中避免二次闪屏与重组。 */
+    val cachedSettings: StateFlow<GlazeSettings?> = _cachedSettings.asStateFlow()
+
+    suspend fun warmUp(): GlazeSettings {
+        val loaded = settingsFlow.first()
+        _cachedSettings.value = loaded
+        return loaded
+    }
+
     val settingsFlow: Flow<GlazeSettings> = context.glazeDataStore.data.map { p ->
         GlazeSettings(
             themeMode = p[Keys.THEME_MODE]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
@@ -274,7 +288,7 @@ class GlazePreferences(private val context: Context) {
                 runCatching { TimerGestureAction.valueOf(it) }.getOrNull()
             } ?: TimerGestureAction.TOGGLE_PAUSE,
         )
-    }
+    }.onEach { _cachedSettings.value = it }
 
     val sharedPrefsUpdatedAtFlow: Flow<Long> = context.glazeDataStore.data
         .map { it[Keys.SHARED_PREFS_UPDATED_AT] ?: 0L }

@@ -22,7 +22,7 @@ class BootReceiver : BroadcastReceiver() {
                     val title = todoMap[rem.todoId]?.title ?: "待办提醒"
                     ReminderScheduler.schedule(context, rem, title)
                 }
-                runCatching { GlazeWidgetUpdater.updateAllWidgets(context.applicationContext) }
+                runCatching { GlazeWidgetUpdater.updateAllWidgets(context.applicationContext) }.getOrNull()
             } finally {
                 pending.finish()
             }

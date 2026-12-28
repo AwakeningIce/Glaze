@@ -1,0 +1,27 @@
+# Glaze Startup Profile — 聚焦冷启动 DEX 布局重排与首屏核心路径
+Lcom/snuff/glaze/GlazeApplication;
+Lcom/snuff/glaze/MainActivity;
+Lcom/snuff/glaze/AppContainer;
+Lcom/snuff/glaze/data/db/GlazeDatabaseHelper;
+Lcom/snuff/glaze/data/prefs/GlazePreferences;
+Lcom/snuff/glaze/data/prefs/GlazeSettings;
+Lcom/snuff/glaze/data/repository/GlazeRepository;
+Lcom/snuff/glaze/data/repository/GlazeDataSnapshot;
+Lcom/snuff/glaze/ui/GlazeAppKt;
+Lcom/snuff/glaze/ui/GlazeMainTopBarKt;
+Lcom/snuff/glaze/ui/theme/GlazeThemeKt;
+Lcom/snuff/glaze/ui/components/CommonComponentsKt;
+Lcom/snuff/glaze/ui/todo/TodoMainTabKt;
+Lcom/snuff/glaze/ui/todo/TodoSwipeItemCardKt;
+HSPLcom/snuff/glaze/GlazeApplication;->onCreate()V
+HSPLcom/snuff/glaze/MainActivity;->onCreate(Landroid/os/Bundle;)V
+HSPLcom/snuff/glaze/AppContainer;->preloadAsync()V
+HSPLcom/snuff/glaze/data/repository/GlazeRepository;->reloadAll(Z)V
+HSPLcom/haooz/nexioui/theme/**->**(**)**
+HSPLcom/haooz/nexioui/material/**->**(**)**
+HSPLcom/haooz/nexioui/bottombar/**->**(**)**
+HSPLcom/haooz/nexioui/topappbar/**->**(**)**
+HSPLcom/haooz/nexioui/card/**->**(**)**
+HSPLcom/haooz/softglass/backdrop/**->**(**)**
+HSPLcom/haooz/softglass/glass/**->**(**)**
+HSPLcom/haooz/softglass/shape/**->**(**)**

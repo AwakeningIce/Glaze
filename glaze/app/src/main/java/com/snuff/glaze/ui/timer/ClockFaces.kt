@@ -142,18 +142,19 @@ fun GlazeClockGlassSurface(
             }
         }
     }
-    val tintDraw: DrawScope.() -> Unit = remember(overlayColor, highlightAlpha) {
+    val highlightGradient = remember(highlightAlpha) {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color.White.copy(alpha = highlightAlpha * 0.35f),
+                Color.Transparent,
+                Color.Black.copy(alpha = 0.04f),
+            ),
+        )
+    }
+    val tintDraw: DrawScope.() -> Unit = remember(overlayColor, highlightGradient) {
         {
             drawRect(overlayColor)
-            drawRect(
-                brush = Brush.verticalGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = highlightAlpha * 0.35f),
-                        Color.Transparent,
-                        Color.Black.copy(alpha = 0.04f),
-                    ),
-                ),
-            )
+            drawRect(brush = highlightGradient)
         }
     }
 
@@ -570,35 +571,49 @@ private fun GlassFlipCard(
                 color = textColor,
             )
         }
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val midY = size.height / 2f
-            drawLine(
-                color = if (isDark) Color.Black.copy(alpha = 0.50f) else Color.Black.copy(alpha = 0.11f),
-                start = Offset(0f, midY),
-                end = Offset(size.width, midY),
-                strokeWidth = 1.2.dp.toPx(),
-            )
-            drawLine(
-                color = if (isDark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.65f),
-                start = Offset(0f, midY + 1.1.dp.toPx()),
-                end = Offset(size.width, midY + 1.1.dp.toPx()),
-                strokeWidth = 0.8.dp.toPx(),
-            )
-            val notchW = 3.5.dp.toPx()
-            val notchH = if (compact) 8.dp.toPx() else 12.dp.toPx()
-            drawRoundRect(
-                color = hingeColor,
-                topLeft = Offset(0f, midY - notchH / 2f),
-                size = Size(notchW, notchH),
-                cornerRadius = CornerRadius(2.dp.toPx()),
-            )
-            drawRoundRect(
-                color = hingeColor,
-                topLeft = Offset(size.width - notchW, midY - notchH / 2f),
-                size = Size(notchW, notchH),
-                cornerRadius = CornerRadius(2.dp.toPx()),
-            )
-        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawWithCache {
+                    val midY = size.height / 2f
+                    val seamColor = if (isDark) Color.Black.copy(alpha = 0.50f) else Color.Black.copy(alpha = 0.11f)
+                    val seamHighlight = if (isDark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.65f)
+                    val seamStroke = 1.2.dp.toPx()
+                    val highlightOffset = 1.1.dp.toPx()
+                    val highlightStroke = 0.8.dp.toPx()
+                    val notchW = 3.5.dp.toPx()
+                    val notchH = if (compact) 8.dp.toPx() else 12.dp.toPx()
+                    val notchSize = Size(notchW, notchH)
+                    val notchRadius = CornerRadius(2.dp.toPx())
+                    val notchTop = midY - notchH / 2f
+                    onDrawBehind {
+                        drawLine(
+                            color = seamColor,
+                            start = Offset(0f, midY),
+                            end = Offset(size.width, midY),
+                            strokeWidth = seamStroke,
+                        )
+                        drawLine(
+                            color = seamHighlight,
+                            start = Offset(0f, midY + highlightOffset),
+                            end = Offset(size.width, midY + highlightOffset),
+                            strokeWidth = highlightStroke,
+                        )
+                        drawRoundRect(
+                            color = hingeColor,
+                            topLeft = Offset(0f, notchTop),
+                            size = notchSize,
+                            cornerRadius = notchRadius,
+                        )
+                        drawRoundRect(
+                            color = hingeColor,
+                            topLeft = Offset(size.width - notchW, notchTop),
+                            size = notchSize,
+                            cornerRadius = notchRadius,
+                        )
+                    }
+                },
+        )
     }
 }
 
@@ -699,20 +714,28 @@ private fun DigitalSmokedClockFace(
             shadowAlpha = 0.22f,
             modifier = Modifier.size(panelW, panelH),
         ) {
-            // 极微细水平光栅线增加烟熏仪表的精致感
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val step = 4.dp.toPx()
-                var y = step
-                while (y < size.height) {
-                    drawLine(
-                        color = Color.White.copy(alpha = 0.025f),
-                        start = Offset(0f, y),
-                        end = Offset(size.width, y),
-                        strokeWidth = 0.8.dp.toPx(),
-                    )
-                    y += step
-                }
-            }
+            // 极微细水平光栅线增加烟熏仪表的精致感（drawWithCache 静态缓存，零每帧分配）
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .drawWithCache {
+                        val step = 4.dp.toPx()
+                        val lineColor = Color.White.copy(alpha = 0.025f)
+                        val lineStroke = 0.8.dp.toPx()
+                        onDrawBehind {
+                            var y = step
+                            while (y < size.height) {
+                                drawLine(
+                                    color = lineColor,
+                                    start = Offset(0f, y),
+                                    end = Offset(size.width, y),
+                                    strokeWidth = lineStroke,
+                                )
+                                y += step
+                            }
+                        }
+                    },
+            )
             SevenSegmentDisplay(
                 timeText = timeText,
                 activeColor = lerp(accentColor, Color.White, if (isDark) 0.14f else 0.22f),
@@ -1599,12 +1622,15 @@ private fun HaloProgressRing(
                 1f to accentColor,
                 center = center,
             )
+            val trackStroke = Stroke(width = strokePx)
+            val arcStroke = Stroke(width = strokePx, cap = StrokeCap.Round)
+            val haloGlowColor = accentColor.copy(alpha = 0.24f)
             onDrawBehind {
                 drawCircle(
                     color = trackColor,
                     radius = radius,
                     center = center,
-                    style = Stroke(width = strokePx),
+                    style = trackStroke,
                 )
                 val sweep = (progress * 360f).coerceIn(0f, 360f)
                 if (sweep > 0f) {
@@ -1616,7 +1642,7 @@ private fun HaloProgressRing(
                             useCenter = false,
                             topLeft = topLeft,
                             size = arcSize,
-                            style = Stroke(width = strokePx, cap = StrokeCap.Round),
+                            style = arcStroke,
                         )
                     }
                 }
@@ -1625,7 +1651,7 @@ private fun HaloProgressRing(
                     center.x + (cos(rad) * radius).toFloat(),
                     center.y + (sin(rad) * radius).toFloat(),
                 )
-                drawCircle(accentColor.copy(alpha = 0.24f), radius = strokePx * 2.1f, center = dot)
+                drawCircle(haloGlowColor, radius = strokePx * 2.1f, center = dot)
                 drawCircle(accentColor, radius = strokePx * 1.0f, center = dot)
                 drawCircle(Color.White, radius = strokePx * 0.44f, center = dot)
             }
@@ -1659,9 +1685,18 @@ private fun OrbitRingOverlay(
             val outerTopLeft = Offset(center.x - outerR, center.y - outerR)
             val outerSize = Size(outerR * 2f, outerR * 2f)
 
+            val outerRingStroke = Stroke(width = 1.dp.toPx())
+            val innerRingStroke = Stroke(width = 0.8.dp.toPx())
+            val innerRingColor = ringColor.copy(alpha = ringColor.alpha * 0.7f)
+            val trailStroke = Stroke(width = if (compact) 2.2.dp.toPx() else 3.dp.toPx(), cap = StrokeCap.Round)
+            val starHaloColor = accentColor.copy(alpha = 0.22f)
+            val starMidColor = accentColor.copy(alpha = 0.6f)
+            val subDotColor = accentColor.copy(alpha = 0.55f)
+            val subDotRadius = 2.8.dp.toPx()
+
             onDrawBehind {
-                drawCircle(ringColor, outerR, center, style = Stroke(width = 1.dp.toPx()))
-                drawCircle(ringColor.copy(alpha = ringColor.alpha * 0.7f), innerR, center, style = Stroke(width = 0.8.dp.toPx()))
+                drawCircle(ringColor, outerR, center, style = outerRingStroke)
+                drawCircle(innerRingColor, innerR, center, style = innerRingStroke)
                 val sweep = (progress * 360f).coerceIn(0f, 360f)
                 if (sweep > 0f) {
                     rotate(-90f, center) {
@@ -1672,7 +1707,7 @@ private fun OrbitRingOverlay(
                             useCenter = false,
                             topLeft = outerTopLeft,
                             size = outerSize,
-                            style = Stroke(width = if (compact) 2.2.dp.toPx() else 3.dp.toPx(), cap = StrokeCap.Round),
+                            style = trailStroke,
                         )
                     }
                 }
@@ -1681,15 +1716,15 @@ private fun OrbitRingOverlay(
                     center.x + (cos(starRad) * outerR).toFloat(),
                     center.y + (sin(starRad) * outerR).toFloat(),
                 )
-                drawCircle(accentColor.copy(alpha = 0.22f), starR * 2.2f, pos)
-                drawCircle(accentColor.copy(alpha = 0.6f), starR * 1.3f, pos)
+                drawCircle(starHaloColor, starR * 2.2f, pos)
+                drawCircle(starMidColor, starR * 1.3f, pos)
                 drawCircle(Color.White, starR * 0.6f, pos)
                 val subRad = Math.toRadians((90f + sweep * 0.5f).toDouble())
                 val subPos = Offset(
                     center.x + (cos(subRad) * innerR).toFloat(),
                     center.y + (sin(subRad) * innerR).toFloat(),
                 )
-                drawCircle(accentColor.copy(alpha = 0.55f), 2.8.dp.toPx(), subPos)
+                drawCircle(subDotColor, subDotRadius, subPos)
             }
         },
     )
@@ -1716,35 +1751,74 @@ private fun DialTicksAndHands(
             val ringTopLeft = Offset(center.x - ringRadius, center.y - ringRadius)
             val majorColor = textColor.copy(alpha = if (isDark) 0.78f else 0.70f)
             val minorColor = subtleColor.copy(alpha = 0.24f)
+            val ringTrackColor = accentColor.copy(alpha = 0.24f)
+            val ringTrackStroke = Stroke(width = 2.dp.toPx())
+            val ringProgStroke = Stroke(width = if (compact) 2.4.dp.toPx() else 3.dp.toPx(), cap = StrokeCap.Round)
+            val quarterStrokeW = 2.6.dp.toPx()
+            val majorStrokeW = 1.8.dp.toPx()
+            val minorStrokeW = 0.9.dp.toPx()
+            val quarterLen = if (compact) 9.dp.toPx() else 13.dp.toPx()
+            val majorLen = if (compact) 6.5.dp.toPx() else 10.dp.toPx()
+            val minorLen = if (compact) 3.dp.toPx() else 4.5.dp.toPx()
+
+            // 预计算 60 根刻度线坐标（sx, sy, ex, ey），每秒跳秒零三角函数与 Offset 分配
+            val tickCoords = FloatArray(60 * 4)
+            for (i in 0 until 60) {
+                val angle = (i * 6.0 - 90.0) * PI / 180.0
+                val cosA = cos(angle).toFloat()
+                val sinA = sin(angle).toFloat()
+                val inner = radius - when {
+                    i % 15 == 0 -> quarterLen
+                    i % 5 == 0 -> majorLen
+                    else -> minorLen
+                }
+                val base = i * 4
+                tickCoords[base] = center.x + cosA * inner
+                tickCoords[base + 1] = center.y + sinA * inner
+                tickCoords[base + 2] = center.x + cosA * radius
+                tickCoords[base + 3] = center.y + sinA * radius
+            }
+
+            // 预计算分针 Path 与秒针参数
+            val minLen = radius * 0.62f
+            val halfW = if (compact) 2.6.dp.toPx() else 3.4.dp.toPx()
+            val bladePath = Path().apply {
+                moveTo(center.x, center.y - minLen)
+                lineTo(center.x + halfW, center.y - minLen * 0.2f)
+                lineTo(center.x + halfW * 0.6f, center.y + radius * 0.12f)
+                lineTo(center.x - halfW * 0.6f, center.y + radius * 0.12f)
+                lineTo(center.x - halfW, center.y - minLen * 0.2f)
+                close()
+            }
+            val secStart = Offset(center.x, center.y + radius * 0.20f)
+            val secEnd = Offset(center.x, center.y - radius * 0.78f)
+            val secStrokeW = if (compact) 1.5.dp.toPx() else 2.dp.toPx()
+            val capOuterR = if (compact) 4.4.dp.toPx() else 5.6.dp.toPx()
+            val capInnerR = if (compact) 1.9.dp.toPx() else 2.4.dp.toPx()
+            val capInnerColor = if (isDark) Color(0xFF1A1E26) else Color.White
 
             onDrawBehind {
                 for (i in 0 until 60) {
-                    val angle = (i * 6.0 - 90.0) * PI / 180.0
+                    val base = i * 4
                     val isMajor = i % 5 == 0
                     val isQuarter = i % 15 == 0
-                    val outer = radius
-                    val inner = outer - when {
-                        isQuarter -> if (compact) 9.dp.toPx() else 13.dp.toPx()
-                        isMajor -> if (compact) 6.5.dp.toPx() else 10.dp.toPx()
-                        else -> if (compact) 3.dp.toPx() else 4.5.dp.toPx()
-                    }
                     drawLine(
                         color = if (isQuarter) accentColor else if (isMajor) majorColor else minorColor,
-                        start = Offset(center.x + (cos(angle) * inner).toFloat(), center.y + (sin(angle) * inner).toFloat()),
-                        end = Offset(center.x + (cos(angle) * outer).toFloat(), center.y + (sin(angle) * outer).toFloat()),
-                        strokeWidth = if (isQuarter) 2.6.dp.toPx() else if (isMajor) 1.8.dp.toPx() else 0.9.dp.toPx(),
+                        start = Offset(tickCoords[base], tickCoords[base + 1]),
+                        end = Offset(tickCoords[base + 2], tickCoords[base + 3]),
+                        strokeWidth = if (isQuarter) quarterStrokeW else if (isMajor) majorStrokeW else minorStrokeW,
                         cap = StrokeCap.Round,
                     )
                 }
                 if (progress > 0f) {
                     drawArc(
-                        color = accentColor.copy(alpha = 0.24f),
+                        color = ringTrackColor,
                         startAngle = -90f,
                         sweepAngle = 360f,
                         useCenter = false,
                         topLeft = ringTopLeft,
                         size = ringSize,
-                        style = Stroke(width = 2.dp.toPx()),
+                        style = ringTrackStroke,
                     )
                     drawArc(
                         color = accentColor,
@@ -1753,36 +1827,26 @@ private fun DialTicksAndHands(
                         useCenter = false,
                         topLeft = ringTopLeft,
                         size = ringSize,
-                        style = Stroke(width = if (compact) 2.4.dp.toPx() else 3.dp.toPx(), cap = StrokeCap.Round),
+                        style = ringProgStroke,
                     )
                 }
                 if (showHands) {
                     val minDeg = ((seconds / 60f) % 60f) * 6f
                     rotate(minDeg, center) {
-                        val minLen = radius * 0.62f
-                        val halfW = if (compact) 2.6.dp.toPx() else 3.4.dp.toPx()
-                        val blade = Path().apply {
-                            moveTo(center.x, center.y - minLen)
-                            lineTo(center.x + halfW, center.y - minLen * 0.2f)
-                            lineTo(center.x + halfW * 0.6f, center.y + radius * 0.12f)
-                            lineTo(center.x - halfW * 0.6f, center.y + radius * 0.12f)
-                            lineTo(center.x - halfW, center.y - minLen * 0.2f)
-                            close()
-                        }
-                        drawPath(blade, textColor)
+                        drawPath(bladePath, textColor)
                     }
                     val secDeg = (seconds % 60) * 6f
                     rotate(secDeg, center) {
                         drawLine(
                             color = accentColor,
-                            start = Offset(center.x, center.y + radius * 0.20f),
-                            end = Offset(center.x, center.y - radius * 0.78f),
-                            strokeWidth = if (compact) 1.5.dp.toPx() else 2.dp.toPx(),
+                            start = secStart,
+                            end = secEnd,
+                            strokeWidth = secStrokeW,
                             cap = StrokeCap.Round,
                         )
                     }
-                    drawCircle(accentColor, if (compact) 4.4.dp.toPx() else 5.6.dp.toPx(), center)
-                    drawCircle(if (isDark) Color(0xFF1A1E26) else Color.White, if (compact) 1.9.dp.toPx() else 2.4.dp.toPx(), center)
+                    drawCircle(accentColor, capOuterR, center)
+                    drawCircle(capInnerColor, capInnerR, center)
                 }
             }
         },
@@ -1806,32 +1870,40 @@ private fun FluidFillOverlay(
             ),
         )
     }
-    Canvas(modifier = modifier.clip(shape)) {
-        val p = progress.coerceIn(0f, 1f)
-        val fillW = size.width * p
-        if (fillW > 1f) {
-            drawRect(brush = fillBrush, size = Size(fillW, size.height))
-            val edgeAlpha = ((p - 0.06f) / 0.08f).coerceIn(0f, 1f) *
-                ((0.98f - p) / 0.06f).coerceIn(0f, 1f)
-            if (edgeAlpha > 0.01f) {
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .drawWithCache {
                 val bandW = 8.dp.toPx()
-                val peakAlpha = (if (isDark) 0.36f else 0.58f) * edgeAlpha
-                drawRect(
-                    brush = Brush.horizontalGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = 0f),
-                            Color.White.copy(alpha = peakAlpha),
-                            Color.White.copy(alpha = 0f),
-                        ),
-                        startX = (fillW - bandW / 2f).coerceAtLeast(0f),
-                        endX = (fillW + bandW / 2f).coerceAtMost(size.width),
+                val peakAlpha = if (isDark) 0.36f else 0.58f
+                val bandBrush = Brush.horizontalGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0f),
+                        Color.White.copy(alpha = peakAlpha),
+                        Color.White.copy(alpha = 0f),
                     ),
-                    topLeft = Offset((fillW - bandW / 2f).coerceAtLeast(0f), 0f),
-                    size = Size(bandW, size.height),
+                    startX = 0f,
+                    endX = bandW,
                 )
-            }
-        }
-    }
+                val bandSize = Size(bandW, size.height)
+                onDrawBehind {
+                    val p = progress.coerceIn(0f, 1f)
+                    val fillW = size.width * p
+                    if (fillW > 1f) {
+                        drawRect(brush = fillBrush, size = Size(fillW, size.height))
+                        val edgeAlpha = ((p - 0.06f) / 0.08f).coerceIn(0f, 1f) *
+                            ((0.98f - p) / 0.06f).coerceIn(0f, 1f)
+                        if (edgeAlpha > 0.01f) {
+                            val left = (fillW - bandW / 2f).coerceIn(0f, (size.width - bandW).coerceAtLeast(0f))
+                            drawContext.canvas.save()
+                            drawContext.canvas.translate(left, 0f)
+                            drawRect(brush = bandBrush, size = bandSize, alpha = edgeAlpha)
+                            drawContext.canvas.restore()
+                        }
+                    }
+                }
+            },
+    )
 }
 
 @Composable
@@ -1979,6 +2051,8 @@ private fun DotProgressStrip(
 // 双层辉光七段数码管 & 5×7 点阵像素矩阵
 // ============================================================================
 
+private val EMPTY_SEG_MASK = IntArray(7)
+
 private val SEVEN_SEG_MAP = mapOf(
     '0' to intArrayOf(1, 1, 1, 1, 1, 1, 0),
     '1' to intArrayOf(0, 1, 1, 0, 0, 0, 0),
@@ -2026,7 +2100,7 @@ private fun SevenSegmentDisplay(
                 drawCircle(activeColor, r, Offset(cx, digitH * 0.68f))
                 cursorX += colonW + colGap
             } else {
-                val mask = SEVEN_SEG_MAP[ch] ?: IntArray(7)
+                val mask = SEVEN_SEG_MAP[ch] ?: EMPTY_SEG_MASK
                 drawSingleSevenSeg(cursorX, 0f, digitW, digitH, t, g, mask, activeColor, glowColor, dimColor)
                 cursorX += digitW + colGap
             }

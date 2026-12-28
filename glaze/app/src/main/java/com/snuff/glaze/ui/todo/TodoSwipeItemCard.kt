@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,7 +24,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -38,6 +39,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextDecoration
@@ -112,6 +114,11 @@ fun TodoSwipeActionContainer(
     val revealWidthPx = with(density) { revealWidthDp.toPx() }
     val triggerThresholdPx = with(density) { 84.dp.toPx() }
     val offsetX = remember(item.id) { Animatable(0f) }
+    var cardHeightPx by remember(item.id) { mutableIntStateOf(0) }
+    val showMenuBar by remember(offsetX) { derivedStateOf { offsetX.value < -2f } }
+    val showSingleHint by remember(offsetX) { derivedStateOf { offsetX.value < -8f || offsetX.value > 8f } }
+    val singleHintIsLeft by remember(offsetX) { derivedStateOf { offsetX.value < 0f } }
+    val menuOpenForTap by remember(offsetX) { derivedStateOf { offsetX.value < -12f } }
 
     val swipeEnabled = gestureMode == TodoGestureMode.SWIPE &&
         (leftSwipeAction != TodoSwipeAction.NONE || rightSwipeAction != TodoSwipeAction.NONE)
@@ -131,7 +138,6 @@ fun TodoSwipeActionContainer(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(IntrinsicSize.Min)
             .pointerInput(item.id, leftSwipeAction, rightSwipeAction, revealWidthPx) {
                 val touchSlop = viewConfiguration.touchSlop
                 awaitEachGesture {
@@ -201,16 +207,18 @@ fun TodoSwipeActionContainer(
                 }
             },
     ) {
-        // 底层动作栏（仅左滑展开时渲染，静止态零露边、零过度绘制）
-        if ((leftIsMenu || rightIsMenu) && offsetX.value < -2f) {
-            val revealAlpha = ((-offsetX.value) / (revealWidthPx * 0.35f)).coerceIn(0f, 1f)
+        // 底层动作栏（移除 IntrinsicSize.Min 双倍测量，改用缓存卡片高度 + derivedStateOf，仅左滑展开时渲染）
+        val actionBarHeight = with(density) { cardHeightPx.toDp() }
+        if ((leftIsMenu || rightIsMenu) && showMenuBar && cardHeightPx > 0) {
             Row(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
                     .width(revealWidthDp)
-                    .fillMaxHeight()
+                    .height(actionBarHeight)
                     .padding(start = 8.dp, top = 2.dp, bottom = 2.dp)
-                    .graphicsLayer { alpha = revealAlpha },
+                    .graphicsLayer {
+                        alpha = ((-offsetX.value) / (revealWidthPx * 0.35f)).coerceIn(0f, 1f)
+                    },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
             ) {
@@ -248,14 +256,13 @@ fun TodoSwipeActionContainer(
                     modifier = Modifier.weight(1f),
                 )
             }
-        } else if (offsetX.value < -8f || offsetX.value > 8f) {
-            val isLeft = offsetX.value < 0f
-            val action = if (isLeft) leftSwipeAction else rightSwipeAction
-            val align = if (isLeft) Alignment.CenterEnd else Alignment.CenterStart
+        } else if (showSingleHint && cardHeightPx > 0) {
+            val action = if (singleHintIsLeft) leftSwipeAction else rightSwipeAction
+            val align = if (singleHintIsLeft) Alignment.CenterEnd else Alignment.CenterStart
             Box(
                 modifier = Modifier
                     .align(align)
-                    .fillMaxHeight()
+                    .height(actionBarHeight)
                     .padding(horizontal = 16.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -271,9 +278,10 @@ fun TodoSwipeActionContainer(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .onSizeChanged { if (it.height != cardHeightPx) cardHeightPx = it.height }
                 .offset { IntOffset(offsetX.value.roundToInt(), 0) },
         ) {
-            val tapOverride: (() -> Unit)? = if (offsetX.value < -12f) {
+            val tapOverride: (() -> Unit)? = if (menuOpenForTap) {
                 { closeMenu() }
             } else null
             content(tapOverride, null)

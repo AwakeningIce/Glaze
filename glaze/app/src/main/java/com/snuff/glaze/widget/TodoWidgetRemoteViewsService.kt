@@ -129,7 +129,7 @@ private class TodoWidgetRemoteViewsFactory(
         val container = (context.applicationContext as GlazeApplication).container
         runBlocking {
             if (!container.repository.isLoaded.value) {
-                runCatching { container.repository.reloadAll() }
+                runCatching { container.repository.reloadAll() }.getOrNull()
             }
             val settings = runCatching { container.preferences.settingsFlow.first() }.getOrDefault(GlazeSettings())
             val resolved = GlazeWidgetThemeHelper.resolvePalette(context, settings)

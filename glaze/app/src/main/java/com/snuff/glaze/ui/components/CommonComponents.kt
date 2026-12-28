@@ -170,6 +170,7 @@ fun GlazeStaticAuroraBackground(
     effectBackground: Boolean,
     modifier: Modifier = Modifier,
     isFullSize: Boolean = true,
+    drawBaseSurface: Boolean = true,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val surfaceColor = NexioTheme.colorScheme.surface
@@ -256,7 +257,7 @@ fun GlazeStaticAuroraBackground(
 
     Box(
         modifier = modifier
-            .background(surfaceColor)
+            .then(if (drawBaseSurface) Modifier.background(surfaceColor) else Modifier)
             .onSizeChanged { layoutSize = it },
     ) {
         if (effectAlpha > 0.001f) {

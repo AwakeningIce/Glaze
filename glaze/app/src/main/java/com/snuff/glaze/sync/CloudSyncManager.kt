@@ -330,7 +330,7 @@ class CloudSyncManager(
             webDavUser = webDavUser,
             webDavPass = webDavPass,
         )
-        adapter.testConnection().getOrThrow()
+        adapter.testConnection().exceptionOrNull()?.let { throw it }
 
         val existing = adapter.readFile(profilePath(username))
         if (existing != null) {
@@ -413,7 +413,7 @@ class CloudSyncManager(
             webDavUser = webDavUser,
             webDavPass = webDavPass,
         )
-        adapter.testConnection().getOrThrow()
+        adapter.testConnection().exceptionOrNull()?.let { throw it }
 
         val profileFile = adapter.readFile(profilePath(username))
             ?: throw IllegalStateException("云端未找到账号 @$username，请先注册")

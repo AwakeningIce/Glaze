@@ -36,7 +36,7 @@ class GlazeAudioManager(private val context: Context) {
         val effectiveKey = "$key|$customUri"
         if (bgmPlayer != null && currentBgmKey == effectiveKey) {
             setBgmVolume(currentVolume)
-            runCatching { if (bgmPlayer?.isPlaying == false) bgmPlayer?.start() }
+            runCatching { if (bgmPlayer?.isPlaying == false) bgmPlayer?.start() }.getOrNull()
             return
         }
         stopBgm()
@@ -50,19 +50,19 @@ class GlazeAudioManager(private val context: Context) {
             player.setVolume(currentVolume, currentVolume)
             player.start()
             bgmPlayer = player
-        }
+        }.getOrNull()
     }
 
     fun pauseBgm() {
         runCatching {
             if (bgmPlayer?.isPlaying == true) bgmPlayer?.pause()
-        }
+        }.getOrNull()
     }
 
     fun resumeBgm() {
         runCatching {
             if (bgmPlayer != null && bgmPlayer?.isPlaying == false) bgmPlayer?.start()
-        }
+        }.getOrNull()
     }
 
     fun stopBgm() {
@@ -70,13 +70,13 @@ class GlazeAudioManager(private val context: Context) {
         runCatching {
             bgmPlayer?.stop()
             bgmPlayer?.release()
-        }
+        }.getOrNull()
         bgmPlayer = null
     }
 
     fun setBgmVolume(volume: Float) {
         currentVolume = volume.coerceIn(0f, 1f)
-        runCatching { bgmPlayer?.setVolume(currentVolume, currentVolume) }
+        runCatching { bgmPlayer?.setVolume(currentVolume, currentVolume) }.getOrNull()
     }
 
     fun playFinishAlert(ringKey: String, customUri: String, vibrate: Boolean) {
@@ -94,19 +94,19 @@ class GlazeAudioManager(private val context: Context) {
                 looping = false,
             ) ?: return
             player.setOnCompletionListener { mp ->
-                runCatching { mp.release() }
+                runCatching { mp.release() }.getOrNull()
                 if (ringPlayer === mp) ringPlayer = null
             }
             player.start()
             ringPlayer = player
-        }
+        }.getOrNull()
     }
 
     fun stopRing() {
         runCatching {
             ringPlayer?.stop()
             ringPlayer?.release()
-        }
+        }.getOrNull()
         ringPlayer = null
     }
 
@@ -150,7 +150,7 @@ class GlazeAudioManager(private val context: Context) {
             } ?: return
             val pattern = longArrayOf(0, 220, 120, 220)
             vibrator.vibrate(VibrationEffect.createWaveform(pattern, -1))
-        }
+        }.getOrNull()
     }
 
     companion object {

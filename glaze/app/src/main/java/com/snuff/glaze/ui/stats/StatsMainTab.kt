@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -36,29 +37,27 @@ import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
+import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.nexioui.topappbar.rememberSharedScrollBehavior
 import com.haooz.softglass.shape.continuousBackground
 import com.snuff.glaze.data.model.ClockOnRecord
 import com.snuff.glaze.data.model.ClockOnType
 import com.snuff.glaze.data.model.FocusSession
-import com.snuff.glaze.data.model.FocusStatus
 import com.snuff.glaze.data.model.StatsModuleId
 import com.snuff.glaze.data.model.TodoCollection
 import com.snuff.glaze.data.model.TodoItem
-import com.snuff.glaze.data.model.parseIsoDateOrNull
 import com.snuff.glaze.data.prefs.GlazeSettings
 import com.snuff.glaze.ui.components.GlazeChoiceChip
 import com.snuff.glaze.ui.components.GlazeEmptyCard
 import com.snuff.glaze.ui.theme.glazeSemanticColors
 import com.snuff.glaze.ui.timeline.formatDurationShort
-import java.time.DayOfWeek
-import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
-import java.time.temporal.TemporalAdjusters
 
-/** Tab 3 主体：10 项可动态排序/显隐的统计图表（全 G2 圆角、语义嵌套底色与弹簧滚动触感）。 */
+private val WEEK_LABELS = listOf("一", "二", "三", "四", "五", "六", "日")
+
+/** Tab 3 主体：全量统计计算下沉 Dispatchers.Default 异步快照 + collapsibleTopInset 零重组折叠。 */
 @Composable
 fun StatsMainTab(
     focusSessions: List<FocusSession>,
@@ -83,118 +82,58 @@ fun StatsMainTab(
 ) {
     val scheme = NexioTheme.colorScheme
     val semantics = glazeSemanticColors()
-    val today = LocalDate.now()
-    val todayKey = today.toString()
-    val zone = ZoneId.systemDefault()
+    val today = remember { LocalDate.now() }
+    val zone = remember { ZoneId.systemDefault() }
 
     var donutRange by remember { mutableIntStateOf(1) }
     var groupByCollection by remember { mutableStateOf(false) }
     var heatmapMonth by remember { mutableStateOf(YearMonth.from(today)) }
-
-    val validSessions = remember(focusSessions) {
-        focusSessions.filter { it.status != FocusStatus.ABANDONED && it.durationSeconds > 0 }
-    }
-    val secondsByDate = remember(validSessions) {
-        validSessions.groupBy { it.businessDate }
-            .mapValues { (_, list) -> list.sumOf { it.durationSeconds } }
-    }
-
-    val totalAllSeconds = remember(validSessions) { validSessions.sumOf { it.durationSeconds } }
-    val totalAllCount = validSessions.size
-    val todaySeconds = secondsByDate[todayKey] ?: 0
-    val todayCount = remember(validSessions, todayKey) { validSessions.count { it.businessDate == todayKey } }
-    val activeDaysCount = remember(secondsByDate) { secondsByDate.count { it.value > 0 } }
-    val avgDailySeconds = if (activeDaysCount > 0) totalAllSeconds / activeDaysCount else 0
-
-    val weekStart = remember(today) { today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)) }
-    val monthStart = remember(today) { today.withDayOfMonth(1) }
-    val donutFiltered = remember(validSessions, donutRange, today, weekStart, monthStart) {
-        validSessions.filter { s ->
-            val d = parseIsoDateOrNull(s.businessDate) ?: return@filter false
-            when (donutRange) {
-                0 -> d == today
-                1 -> !d.isBefore(weekStart) && !d.isAfter(today)
-                2 -> !d.isBefore(monthStart) && !d.isAfter(today)
-                else -> true
-            }
-        }
-    }
-    val donutTotalSeconds = remember(donutFiltered) { donutFiltered.sumOf { it.durationSeconds } }
-    val todoMap = remember(todos) { todos.associateBy { it.id } }
-    val collectionMap = remember(collections) { collections.associateBy { it.id } }
-    val donutSlices = remember(donutFiltered, groupByCollection, todoMap, collectionMap, semantics.chartPalette) {
-        val grouped = donutFiltered.groupBy { s ->
-            if (groupByCollection) {
-                val colId = s.todoId?.let { todoMap[it]?.collectionId }
-                colId?.let { collectionMap[it]?.name } ?: "独立待办"
-            } else {
-                s.todoTitleSnapshot.ifBlank { "未命名" }
-            }
-        }.mapValues { (_, list) -> list.sumOf { it.durationSeconds } }
-            .entries
-            .sortedByDescending { it.value }
-
-        val top = grouped.take(6).mapIndexed { idx, (label, sec) ->
-            DonutSlice(label = label, seconds = sec, color = semantics.chartPalette[idx % semantics.chartPalette.size])
-        }
-        val restSec = grouped.drop(6).sumOf { it.value }
-        if (restSec > 0) top + DonutSlice("其他", restSec, semantics.chartPalette.last()) else top
-    }
-
+    var compareIsMonth by remember { mutableStateOf(false) }
+    var hourlyRangeIdx by remember { mutableIntStateOf(1) }
+    var rankingRangeIdx by remember { mutableIntStateOf(1) }
+    var rankingByCollection by remember { mutableStateOf(false) }
     val trendRangeDays = if (settings.statsTrendRangeDays == 30) 30 else 7
-    val trendPoints = remember(secondsByDate, trendRangeDays, today) {
-        (trendRangeDays - 1 downTo 0).map { offset ->
-            val d = today.minusDays(offset.toLong())
-            val label = if (trendRangeDays == 7) "${d.monthValue}/${d.dayOfMonth}" else "${d.dayOfMonth}"
-            TrendPoint(label = label, valueSeconds = secondsByDate[d.toString()] ?: 0)
-        }
+
+    val queryParams = remember(
+        donutRange,
+        groupByCollection,
+        heatmapMonth,
+        trendRangeDays,
+        compareIsMonth,
+        hourlyRangeIdx,
+        rankingRangeIdx,
+        rankingByCollection,
+    ) {
+        StatsQueryParams(
+            donutRange = donutRange,
+            groupByCollection = groupByCollection,
+            heatmapMonth = heatmapMonth,
+            trendRangeDays = trendRangeDays,
+            compareIsMonth = compareIsMonth,
+            hourlyRangeIdx = hourlyRangeIdx,
+            rankingRangeIdx = rankingRangeIdx,
+            rankingByCollection = rankingByCollection,
+        )
     }
 
-    val abandonReasons = remember(focusSessions, donutRange, today, weekStart, monthStart) {
-        focusSessions.filter { s ->
-            if (s.status != FocusStatus.ABANDONED) return@filter false
-            val d = parseIsoDateOrNull(s.businessDate) ?: return@filter false
-            when (donutRange) {
-                0 -> d == today
-                1 -> !d.isBefore(weekStart) && !d.isAfter(today)
-                2 -> !d.isBefore(monthStart) && !d.isAfter(today)
-                else -> true
-            }
-        }.groupBy { it.abandonReason.ifBlank { "未填写原因" } }
-            .map { (reason, list) -> ReasonStat(reason, list.size) }
-            .sortedByDescending { it.count }
+    // 保留上一帧快照并在后台 Dispatchers.Default 异步刷新，切入与切换筛选主线程计算 0ms 且无白屏闪烁
+    val snapshot by produceState(
+        initialValue = StatsDashboardSnapshot.Empty,
+        key1 = Triple(focusSessions, clockOnRecords, todos),
+        key2 = Triple(collections, queryParams, semantics.chartPalette),
+        key3 = today,
+    ) {
+        value = computeStatsDashboardSnapshot(
+            focusSessions = focusSessions,
+            clockOnRecords = clockOnRecords,
+            todos = todos,
+            collections = collections,
+            params = queryParams,
+            chartPalette = semantics.chartPalette,
+            today = today,
+            zone = zone,
+        )
     }
-
-    val last14Days = remember(today) { (13 downTo 0).map { today.minusDays(it.toLong()) } }
-    val wakePoints = remember(clockOnRecords, last14Days, zone) {
-        val byDate = clockOnRecords.filter { it.type == ClockOnType.WAKE_UP }.associateBy { it.businessDate }
-        last14Days.map { d ->
-            val r = byDate[d.toString()]
-            val min = r?.let {
-                val zdt = Instant.ofEpochMilli(it.timestamp).atZone(zone)
-                zdt.hour * 60 + zdt.minute
-            }
-            SleepWakePoint(date = d, minutesOfDay = min, isEarly = r?.isEarly ?: false)
-        }
-    }
-    val sleepPoints = remember(clockOnRecords, last14Days, zone) {
-        val byDate = clockOnRecords.filter { it.type == ClockOnType.SLEEP }.associateBy { it.businessDate }
-        last14Days.map { d ->
-            val r = byDate[d.toString()]
-            val min = r?.let {
-                val zdt = Instant.ofEpochMilli(it.timestamp).atZone(zone)
-                val raw = zdt.hour * 60 + zdt.minute
-                if (raw < 6 * 60) raw + 24 * 60 else raw
-            }
-            SleepWakePoint(date = d, minutesOfDay = min, isEarly = r?.isEarly ?: false)
-        }
-    }
-
-    val weekLabels = listOf("一", "二", "三", "四", "五", "六", "日")
-    val weekDaySeconds = remember(secondsByDate, weekStart) {
-        (0..6).map { offset -> secondsByDate[weekStart.plusDays(offset.toLong()).toString()] ?: 0 }
-    }
-    val todayIndexInWeek = (today.dayOfWeek.value - 1).coerceIn(0, 6)
 
     val overviewCard: @Composable () -> Unit = {
         Column(Modifier.fillMaxWidth()) {
@@ -209,15 +148,15 @@ fun StatsMainTab(
                 ) {
                     StatHighlightTile(
                         label = "今日专注",
-                        value = formatDurationShort(todaySeconds),
-                        sub = "$todayCount 次",
+                        value = formatDurationShort(snapshot.todaySeconds),
+                        sub = "${snapshot.todayCount} 次",
                         accent = scheme.primary,
                         modifier = Modifier.weight(1f),
                     )
                     StatHighlightTile(
                         label = "累计专注",
-                        value = formatDurationShort(totalAllSeconds),
-                        sub = "$totalAllCount 次",
+                        value = formatDurationShort(snapshot.totalAllSeconds),
+                        sub = "${snapshot.totalAllCount} 次",
                         accent = semantics.positive,
                         modifier = Modifier.weight(1f),
                     )
@@ -229,14 +168,14 @@ fun StatsMainTab(
                 ) {
                     StatHighlightTile(
                         label = "活跃天数",
-                        value = "${activeDaysCount}天",
+                        value = "${snapshot.activeDaysCount}天",
                         sub = "坚持记录",
                         accent = semantics.sleepAccent,
                         modifier = Modifier.weight(1f),
                     )
                     StatHighlightTile(
                         label = "日均专注",
-                        value = formatDurationShort(avgDailySeconds),
+                        value = formatDurationShort(snapshot.avgDailySeconds),
                         sub = "活跃日均值",
                         accent = semantics.warning,
                         modifier = Modifier.weight(1f),
@@ -249,7 +188,11 @@ fun StatsMainTab(
     val compareCard: @Composable () -> Unit = {
         Column(Modifier.fillMaxWidth()) {
             SmallTitle("节奏对比")
-            PeriodCompareCard(validSessions = validSessions)
+            PeriodCompareCard(
+                summary = snapshot.periodCompare,
+                isMonth = compareIsMonth,
+                onToggleMonth = { compareIsMonth = it },
+            )
         }
     }
 
@@ -258,7 +201,10 @@ fun StatsMainTab(
             SmallTitle("热力图")
             StreakAndYearHeatmapCard(
                 month = heatmapMonth,
-                secondsByDate = secondsByDate,
+                secondsByDate = snapshot.secondsByDate,
+                streak = snapshot.streakSummary,
+                yearHeatmapData = snapshot.yearHeatmapData,
+                today = snapshot.today,
                 onPrevMonth = { heatmapMonth = heatmapMonth.minusMonths(1) },
                 onNextMonth = {
                     val next = heatmapMonth.plusMonths(1)
@@ -271,7 +217,11 @@ fun StatsMainTab(
     val hourlyCard: @Composable () -> Unit = {
         Column(Modifier.fillMaxWidth()) {
             SmallTitle("时段分析")
-            HourlyDistributionCard(validSessions = validSessions)
+            HourlyDistributionCard(
+                dist = snapshot.hourlyDistribution,
+                rangeIdx = hourlyRangeIdx,
+                onSelectRange = { hourlyRangeIdx = it },
+            )
         }
     }
 
@@ -279,9 +229,11 @@ fun StatsMainTab(
         Column(Modifier.fillMaxWidth()) {
             SmallTitle("专注排行")
             DeepRankingCard(
-                allSessions = focusSessions,
-                todos = todos,
-                collections = collections,
+                items = snapshot.rankingItems,
+                rangeIdx = rankingRangeIdx,
+                byCollection = rankingByCollection,
+                onSelectRange = { rankingRangeIdx = it },
+                onToggleByCollection = { rankingByCollection = !rankingByCollection },
                 onSelectDrillDown = onOpenRankingDrillDown,
             )
         }
@@ -315,7 +267,7 @@ fun StatsMainTab(
                     )
                 }
                 Spacer(Modifier.height(14.dp))
-                FocusDonutChart(slices = donutSlices, totalSeconds = donutTotalSeconds)
+                FocusDonutChart(slices = snapshot.donutSlices, totalSeconds = snapshot.donutTotalSeconds)
             }
         }
     }
@@ -359,7 +311,7 @@ fun StatsMainTab(
                 }
                 Spacer(Modifier.height(12.dp))
                 FocusTrendChart(
-                    points = trendPoints,
+                    points = snapshot.trendPoints,
                     curved = settings.statsTrendCurved,
                     useHours = settings.statsUnitHours,
                 )
@@ -374,7 +326,7 @@ fun StatsMainTab(
                 modifier = Modifier.fillMaxWidth(),
                 insideMargin = PaddingValues(16.dp),
             ) {
-                AbandonReasonChart(reasons = abandonReasons)
+                AbandonReasonChart(reasons = snapshot.abandonReasons)
             }
         }
     }
@@ -388,7 +340,7 @@ fun StatsMainTab(
             ) {
                 SleepWakeTrendChart(
                     title = "起床时间",
-                    points = wakePoints,
+                    points = snapshot.wakePoints,
                     thresholdMinutes = settings.wakeUpThresholdMinutes,
                     accentColor = semantics.positive,
                     minMinute = 5 * 60,
@@ -397,7 +349,7 @@ fun StatsMainTab(
                 Spacer(Modifier.height(14.dp))
                 SleepWakeTrendChart(
                     title = "睡眠时间",
-                    points = sleepPoints,
+                    points = snapshot.sleepPoints,
                     thresholdMinutes = settings.sleepThresholdMinutes,
                     accentColor = semantics.sleepAccent,
                     minMinute = 21 * 60,
@@ -427,9 +379,9 @@ fun StatsMainTab(
         Column(Modifier.fillMaxWidth()) {
             if (isWide) SmallTitle("本周节奏")
             WeekMiniBarCard(
-                labels = weekLabels,
-                daySeconds = weekDaySeconds,
-                todayIndex = todayIndexInWeek,
+                labels = WEEK_LABELS,
+                daySeconds = snapshot.weekDaySeconds,
+                todayIndex = snapshot.todayIndexInWeek,
                 onJumpWeekOverview = onJumpWeekOverview,
             )
         }
@@ -457,6 +409,7 @@ fun StatsMainTab(
         state = listState,
         modifier = Modifier
             .fillMaxSize()
+            .collapsibleTopInset(scrollBehavior)
             .nestedScroll(scrollBehavior.nestedScrollConnection)
             .scrollEdge(listState, scrollBehavior)
             .scrollEndHaptic(),

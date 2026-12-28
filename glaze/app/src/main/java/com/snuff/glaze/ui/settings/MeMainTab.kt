@@ -58,6 +58,7 @@ import com.haooz.nexioui.scrollhaptic.scrollEndHaptic
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
+import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.nexioui.topappbar.rememberSharedScrollBehavior
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
@@ -297,6 +298,7 @@ fun MeMainTab(
         LazyColumn(
             state = listState,
             modifier = listModifier
+                .collapsibleTopInset(scrollBehavior)
                 .nestedScroll(scrollBehavior.nestedScrollConnection)
                 .scrollEdge(listState, scrollBehavior)
                 .scrollEndHaptic(),

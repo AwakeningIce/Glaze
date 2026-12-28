@@ -99,6 +99,7 @@ internal fun BoxScope.GlazeMainTopBar(
     val topBarMaterial = rememberTopBarMaterialState(currentScrollBehavior)
     val showTopSearch = activeMainTab == GlazeMainTab.TODO && todoSegment == 0 && searchVisible
     val isFixedHeaderTab = activeMainTab == GlazeMainTab.TODO || activeMainTab == GlazeMainTab.TIMELINE
+    // 大标题页使用静止常量高度，避免滚动折叠期间重启 animateDpAsState 与全栏重组
     val targetTopBlurHeight = statusBarTop + activeBarHeight + baseTopInset + activeExtraTop +
         if (isFixedHeaderTab) 8.dp else 0.dp
     val animatedTopBlurHeight by animateDpAsState(
@@ -106,6 +107,7 @@ internal fun BoxScope.GlazeMainTopBar(
         animationSpec = tween(durationMillis = 180),
         label = "TopBlurHeight",
     )
+    val topBlurHeight = if (isFixedHeaderTab) animatedTopBlurHeight else targetTopBlurHeight
 
     if (wide && splitLeftFraction < 1f) {
         Row(
@@ -116,7 +118,7 @@ internal fun BoxScope.GlazeMainTopBar(
         ) {
             ProgressiveBlurTopBar(
                 backdrop = pageBackdrop,
-                height = animatedTopBlurHeight,
+                height = topBlurHeight,
                 sampleTrack = navSampleTrack,
                 modifier = Modifier.weight(splitLeftFraction),
             ) {}
@@ -125,7 +127,7 @@ internal fun BoxScope.GlazeMainTopBar(
     } else {
         ProgressiveBlurTopBar(
             backdrop = pageBackdrop,
-            height = animatedTopBlurHeight,
+            height = topBlurHeight,
             sampleTrack = navSampleTrack,
             modifier = Modifier
                 .align(Alignment.TopCenter)
@@ -153,7 +155,6 @@ internal fun BoxScope.GlazeMainTopBar(
                 // 按 Tab 彻底拆分顶栏分支：消除 Crossfade 同时挂载大标题与小标题造成的瞬移闪现
                 when (activeMainTab) {
                     GlazeMainTab.TODO -> {
-                        val btnAlpha = topBarMaterial.alpha()
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -170,52 +171,23 @@ internal fun BoxScope.GlazeMainTopBar(
                                 color = scheme.onSurface,
                                 maxLines = 1,
                             )
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(if (wide && splitLeftFraction < 1f) 6.dp else 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                if (todoSegment == 0) {
-                                    IconButton(
-                                        onClick = {
-                                            val next = !searchVisible
-                                            onSearchVisibleChange(next)
-                                            if (!next) {
-                                                onSearchExpandedChange(false)
-                                                onSearchQueryChange("")
-                                            }
-                                        },
-                                        backdrop = pageBackdrop,
-                                        icon = NexioIcons.Search,
-                                        contentDescription = "搜索待办",
-                                        backdropAlpha = btnAlpha,
-                                        shadowAlpha = btnAlpha,
-                                    )
-                                }
-                                IconButton(
-                                    onClick = onOpenBreathe,
-                                    backdrop = pageBackdrop,
-                                    icon = NexioIcons.Stopwatch,
-                                    contentDescription = "小憩呼吸",
-                                    backdropAlpha = btnAlpha,
-                                    shadowAlpha = btnAlpha,
-                                )
-                                IconButton(
-                                    onClick = onOpenClockOn,
-                                    backdrop = pageBackdrop,
-                                    icon = NexioIcons.Alarm,
-                                    contentDescription = "作息打卡",
-                                    backdropAlpha = btnAlpha,
-                                    shadowAlpha = btnAlpha,
-                                )
-                                IconButton(
-                                    onClick = onAddPrimary,
-                                    backdrop = pageBackdrop,
-                                    icon = NexioIcons.Add,
-                                    contentDescription = "新建",
-                                    backdropAlpha = btnAlpha,
-                                    shadowAlpha = btnAlpha,
-                                )
-                            }
+                            TodoTopBarActions(
+                                wideSplit = wide && splitLeftFraction < 1f,
+                                showSearchToggle = todoSegment == 0,
+                                pageBackdrop = pageBackdrop,
+                                alphaProvider = topBarMaterial.alpha,
+                                onToggleSearch = {
+                                    val next = !searchVisible
+                                    onSearchVisibleChange(next)
+                                    if (!next) {
+                                        onSearchExpandedChange(false)
+                                        onSearchQueryChange("")
+                                    }
+                                },
+                                onOpenBreathe = onOpenBreathe,
+                                onOpenClockOn = onOpenClockOn,
+                                onAddPrimary = onAddPrimary,
+                            )
                         }
                         Column(
                             modifier = Modifier
@@ -305,7 +277,6 @@ internal fun BoxScope.GlazeMainTopBar(
                     }
 
                     GlazeMainTab.TIMELINE -> {
-                        val btnAlpha = topBarMaterial.alpha()
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -322,37 +293,14 @@ internal fun BoxScope.GlazeMainTopBar(
                                 color = scheme.onSurface,
                                 maxLines = 1,
                             )
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                if (timelineSegment == 0) {
-                                    IconButton(
-                                        onClick = { onTimelineToday(LocalDate.now()) },
-                                        backdrop = pageBackdrop,
-                                        icon = NexioIcons.Reset,
-                                        contentDescription = "回到今日",
-                                        backdropAlpha = btnAlpha,
-                                        shadowAlpha = btnAlpha,
-                                    )
-                                    IconButton(
-                                        onClick = onToggleTimelineReverse,
-                                        backdrop = pageBackdrop,
-                                        icon = NexioIcons.Sort,
-                                        contentDescription = "切换正倒序",
-                                        backdropAlpha = btnAlpha,
-                                        shadowAlpha = btnAlpha,
-                                    )
-                                }
-                                IconButton(
-                                    onClick = onOpenManualSession,
-                                    backdrop = pageBackdrop,
-                                    icon = NexioIcons.Add,
-                                    contentDescription = "补录专注",
-                                    backdropAlpha = btnAlpha,
-                                    shadowAlpha = btnAlpha,
-                                )
-                            }
+                            TimelineTopBarActions(
+                                showTimelineControls = timelineSegment == 0,
+                                pageBackdrop = pageBackdrop,
+                                alphaProvider = topBarMaterial.alpha,
+                                onTimelineToday = { onTimelineToday(LocalDate.now()) },
+                                onToggleTimelineReverse = onToggleTimelineReverse,
+                                onOpenManualSession = onOpenManualSession,
+                            )
                         }
                         Column(
                             modifier = Modifier
@@ -417,5 +365,103 @@ internal fun BoxScope.GlazeMainTopBar(
         } else {
             topBarContent()
         }
+    }
+}
+
+/** 局部下沉 topBarMaterial.alpha() 读取，滚动折叠期间仅重组按钮组自身。 */
+@Composable
+private fun TodoTopBarActions(
+    wideSplit: Boolean,
+    showSearchToggle: Boolean,
+    pageBackdrop: GlassBackdrop,
+    alphaProvider: () -> Float,
+    onToggleSearch: () -> Unit,
+    onOpenBreathe: () -> Unit,
+    onOpenClockOn: () -> Unit,
+    onAddPrimary: () -> Unit,
+) {
+    val btnAlpha = alphaProvider()
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(if (wideSplit) 6.dp else 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (showSearchToggle) {
+            IconButton(
+                onClick = onToggleSearch,
+                backdrop = pageBackdrop,
+                icon = NexioIcons.Search,
+                contentDescription = "搜索待办",
+                backdropAlpha = btnAlpha,
+                shadowAlpha = btnAlpha,
+            )
+        }
+        IconButton(
+            onClick = onOpenBreathe,
+            backdrop = pageBackdrop,
+            icon = NexioIcons.Stopwatch,
+            contentDescription = "小憩呼吸",
+            backdropAlpha = btnAlpha,
+            shadowAlpha = btnAlpha,
+        )
+        IconButton(
+            onClick = onOpenClockOn,
+            backdrop = pageBackdrop,
+            icon = NexioIcons.Alarm,
+            contentDescription = "作息打卡",
+            backdropAlpha = btnAlpha,
+            shadowAlpha = btnAlpha,
+        )
+        IconButton(
+            onClick = onAddPrimary,
+            backdrop = pageBackdrop,
+            icon = NexioIcons.Add,
+            contentDescription = "新建",
+            backdropAlpha = btnAlpha,
+            shadowAlpha = btnAlpha,
+        )
+    }
+}
+
+/** 局部下沉 topBarMaterial.alpha() 读取，滚动折叠期间仅重组时间轴按钮组自身。 */
+@Composable
+private fun TimelineTopBarActions(
+    showTimelineControls: Boolean,
+    pageBackdrop: GlassBackdrop,
+    alphaProvider: () -> Float,
+    onTimelineToday: () -> Unit,
+    onToggleTimelineReverse: () -> Unit,
+    onOpenManualSession: () -> Unit,
+) {
+    val btnAlpha = alphaProvider()
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (showTimelineControls) {
+            IconButton(
+                onClick = onTimelineToday,
+                backdrop = pageBackdrop,
+                icon = NexioIcons.Reset,
+                contentDescription = "回到今日",
+                backdropAlpha = btnAlpha,
+                shadowAlpha = btnAlpha,
+            )
+            IconButton(
+                onClick = onToggleTimelineReverse,
+                backdrop = pageBackdrop,
+                icon = NexioIcons.Sort,
+                contentDescription = "切换正倒序",
+                backdropAlpha = btnAlpha,
+                shadowAlpha = btnAlpha,
+            )
+        }
+        IconButton(
+            onClick = onOpenManualSession,
+            backdrop = pageBackdrop,
+            icon = NexioIcons.Add,
+            contentDescription = "补录专注",
+            backdropAlpha = btnAlpha,
+            shadowAlpha = btnAlpha,
+        )
     }
 }

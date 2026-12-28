@@ -1,0 +1,37 @@
+# Glaze Baseline Profile — 覆盖冷启动、全特效玻璃渲染、4 Tab 切换与核心数据路径
+HSPLcom/snuff/glaze/GlazeApplication;->**(**)**
+HSPLcom/snuff/glaze/MainActivity;->**(**)**
+HSPLcom/snuff/glaze/AppContainer;->**(**)**
+Lcom/snuff/glaze/GlazeApplication;
+Lcom/snuff/glaze/MainActivity;
+Lcom/snuff/glaze/AppContainer;
+Lcom/snuff/glaze/data/db/**
+Lcom/snuff/glaze/data/model/**
+Lcom/snuff/glaze/data/prefs/**
+Lcom/snuff/glaze/data/repository/**
+Lcom/snuff/glaze/timer/**
+Lcom/snuff/glaze/ui/**
+Lcom/snuff/glaze/ui/components/**
+Lcom/snuff/glaze/ui/theme/**
+Lcom/snuff/glaze/ui/todo/**
+Lcom/snuff/glaze/ui/timeline/**
+Lcom/snuff/glaze/ui/stats/**
+Lcom/snuff/glaze/ui/settings/**
+Lcom/snuff/glaze/ui/timer/**
+
+# NexioUI & SoftGlass 液态玻璃 / 渐进模糊 / 滚动引擎热路径
+HSPLcom/haooz/nexioui/**->**(**)**
+HSPLcom/haooz/softglass/**->**(**)**
+Lcom/haooz/nexioui/**
+Lcom/haooz/softglass/**
+
+# Jetpack Compose 运行时、UI、Foundation 与 Pager / LazyList 核心热路径
+Landroidx/compose/runtime/**
+Landroidx/compose/ui/**
+Landroidx/compose/foundation/**
+Landroidx/compose/animation/**
+
+# DataStore & Kotlin 协程 / 序列化核心类
+Landroidx/datastore/**
+Lkotlinx/coroutines/**
+Lkotlinx/serialization/**

@@ -2,6 +2,7 @@ package com.snuff.glaze.data.repository
 
 import android.content.ContentValues
 import android.database.Cursor
+import androidx.compose.runtime.Immutable
 import com.snuff.glaze.BuildConfig
 import com.snuff.glaze.data.backup.GlazeBackupSnapshot
 import com.snuff.glaze.data.db.GlazeDatabaseHelper
@@ -36,6 +37,23 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.temporal.TemporalAdjusters
+
+/** 全站 10 张业务表 + 加载态的不可变原子快照，避免冷启动与云同步期间多次级联重组。 */
+@Immutable
+data class GlazeDataSnapshot(
+    val collections: List<TodoCollection> = emptyList(),
+    val todos: List<TodoItem> = emptyList(),
+    val habitCheckIns: List<HabitCheckIn> = emptyList(),
+    val futureCountdowns: List<FutureCountdown> = emptyList(),
+    val focusSessions: List<FocusSession> = emptyList(),
+    val clockOnRecords: List<ClockOnRecord> = emptyList(),
+    val reminders: List<TodoReminder> = emptyList(),
+    val mottos: List<MottoItem> = emptyList(),
+    val subtasks: List<TodoSubtask> = emptyList(),
+    val tags: List<TodoTag> = emptyList(),
+    val isLoaded: Boolean = false,
+    val dataChangeTick: Long = 0L,
+)
 
 class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
 
@@ -78,8 +96,29 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
     private val _dataChangeTick = MutableStateFlow(0L)
     val dataChangeTick: StateFlow<Long> = _dataChangeTick.asStateFlow()
 
+    private val _snapshot = MutableStateFlow(GlazeDataSnapshot())
+    val snapshot: StateFlow<GlazeDataSnapshot> = _snapshot.asStateFlow()
+
+    private fun publishSnapshot() {
+        _snapshot.value = GlazeDataSnapshot(
+            collections = _collections.value,
+            todos = _todos.value,
+            habitCheckIns = _habitCheckIns.value,
+            futureCountdowns = _futureCountdowns.value,
+            focusSessions = _focusSessions.value,
+            clockOnRecords = _clockOnRecords.value,
+            reminders = _reminders.value,
+            mottos = _mottos.value,
+            subtasks = _subtasks.value,
+            tags = _tags.value,
+            isLoaded = _isLoaded.value,
+            dataChangeTick = _dataChangeTick.value,
+        )
+    }
+
     private fun markLocalDataChanged() {
         _dataChangeTick.value = _dataChangeTick.value + 1L
+        publishSnapshot()
     }
 
     suspend fun reloadAll(notifyChange: Boolean = false) = withContext(Dispatchers.IO) {
@@ -121,7 +160,7 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
         _subtasks.value = subtaskList
         _tags.value = tagList
         _isLoaded.value = true
-        if (notifyChange) markLocalDataChanged()
+        if (notifyChange) markLocalDataChanged() else publishSnapshot()
     }
 
     /** 统计 10 张业务表中处于软删除状态（墓碑标记）的历史记录总数。 */

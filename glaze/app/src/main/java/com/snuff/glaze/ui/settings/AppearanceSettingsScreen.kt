@@ -161,9 +161,14 @@ fun AppearanceSettingsScreen(
         )
     }
     var bgTransitionActive by remember { mutableStateOf(false) }
+    var bgInitDone by remember { mutableStateOf(false) }
     LaunchedEffect(isDark, settings.useDynamicBg, settings.accentPresetId, settings.customAccentArgb) {
+        if (!bgInitDone) {
+            bgInitDone = true
+            return@LaunchedEffect
+        }
         bgTransitionActive = true
-        kotlinx.coroutines.delay(680L)
+        kotlinx.coroutines.delay(480L)
         bgTransitionActive = false
     }
     val bgMustRecord = remember { { bgTransitionActive } }

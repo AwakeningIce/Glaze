@@ -172,9 +172,14 @@ fun TimerSettingsScreen(
     }
 
     var bgTransitionActive by remember { mutableStateOf(false) }
+    var bgInitDone by remember { mutableStateOf(false) }
     LaunchedEffect(isDark, settings.useDynamicBg, settings.timerBgMode, settings.accentPresetId, settings.customAccentArgb) {
+        if (!bgInitDone) {
+            bgInitDone = true
+            return@LaunchedEffect
+        }
         bgTransitionActive = true
-        delay(680L)
+        delay(480L)
         bgTransitionActive = false
     }
 
@@ -235,7 +240,7 @@ fun TimerSettingsScreen(
                     uri,
                     Intent.FLAG_GRANT_READ_URI_PERMISSION,
                 )
-            }
+            }.getOrNull()
             scope.launch { prefs.setTimerBgPhotoUri(uri.toString()) }
         }
     }

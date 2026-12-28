@@ -100,6 +100,8 @@ class FocusTimerEngine(
     private var baseElapsedSeconds: Int = 0
     private var pauseAnchorRealtimeMs: Long = 0L
     private var latestSettings: GlazeSettings = GlazeSettings()
+    @Volatile
+    private var appInForeground: Boolean = true
 
     fun updateSettings(settings: GlazeSettings) {
         latestSettings = settings
@@ -203,7 +205,34 @@ class FocusTimerEngine(
     }
 
     fun setFloatingActive(active: Boolean) {
+        val prev = _state.value.floatingActive
         _state.update { it.copy(floatingActive = active) }
+        if (active && !prev && _state.value.isActive) {
+            syncNow()
+            startTicker()
+        } else if (!active && prev && !appInForeground && _state.value.isActive) {
+            startTicker()
+        }
+    }
+
+    /** 通知计时引擎宿主 Activity 前后台切换，控制唤醒策略且保证回到前台瞬间零误差同步。 */
+    fun onAppForegroundChanged(inForeground: Boolean) {
+        val changed = appInForeground != inForeground
+        appInForeground = inForeground
+        if (_state.value.isActive) {
+            if (inForeground) {
+                syncNow()
+            }
+            if (changed) {
+                startTicker()
+            }
+        }
+    }
+
+    /** 依据单调时钟立即同步当前秒数并检查是否触发阶段转换。 */
+    fun syncNow() {
+        if (!_state.value.isActive) return
+        syncElapsedAndCheckTransitions()
     }
 
     fun pause() {
@@ -220,6 +249,7 @@ class FocusTimerEngine(
                 pausedSeconds = 0,
             )
         }
+        startTicker()
     }
 
     fun resume() {
@@ -233,6 +263,7 @@ class FocusTimerEngine(
                 pausedSeconds = 0,
             )
         }
+        startTicker()
     }
 
     fun finishEarly() {
@@ -304,61 +335,124 @@ class FocusTimerEngine(
         _state.value = FocusTimerState()
     }
 
+    /**
+     * 依据单调时钟同步状态。
+     * @return true 表示仍处于活跃计时阶段，false 表示阶段已结束无需继续轮询。
+     */
+    private fun syncElapsedAndCheckTransitions(): Boolean {
+        val st = _state.value
+        return when (st.phase) {
+            TimerPhase.FOCUSING -> {
+                val elapsed = computeElapsedSeconds()
+                if (st.timerMode == TimerMode.COUNTDOWN && !st.isAutoContinuedCountUp && elapsed >= st.targetSeconds) {
+                    if (latestSettings.autoContinueCountUp) {
+                        // 到点提示后自动转续正计时
+                        audioManager.playFinishAlert(
+                            latestSettings.selectedRingKey,
+                            latestSettings.customRingUri,
+                            latestSettings.vibrateOnFinish,
+                        )
+                        _state.update {
+                            it.copy(
+                                isAutoContinuedCountUp = true,
+                                elapsedSeconds = elapsed,
+                            )
+                        }
+                        true
+                    } else {
+                        completeFocusPhase(st.targetSeconds, FocusStatus.COMPLETED, enterBreakIfAny = true)
+                        false
+                    }
+                } else {
+                    if (elapsed != st.elapsedSeconds) {
+                        _state.update { it.copy(elapsedSeconds = elapsed) }
+                    }
+                    true
+                }
+            }
+            TimerPhase.PAUSED -> {
+                val pausedSec = ((SystemClock.elapsedRealtime() - pauseAnchorRealtimeMs) / 1000L).toInt().coerceAtLeast(0)
+                if (st.pauseLimitMinutes > 0 && pausedSec >= st.pauseLimitMinutes * 60) {
+                    resume()
+                    false
+                } else {
+                    if (pausedSec != st.pausedSeconds) {
+                        _state.update { it.copy(pausedSeconds = pausedSec) }
+                    }
+                    true
+                }
+            }
+            TimerPhase.SHORT_BREAK, TimerPhase.LONG_BREAK -> {
+                val elapsed = computeElapsedSeconds()
+                if (elapsed >= st.targetSeconds) {
+                    audioManager.playFinishAlert(
+                        latestSettings.selectedRingKey,
+                        latestSettings.customRingUri,
+                        latestSettings.vibrateOnFinish,
+                    )
+                    skipBreak()
+                    false
+                } else {
+                    if (elapsed != st.elapsedSeconds) {
+                        _state.update { it.copy(elapsedSeconds = elapsed) }
+                    }
+                    true
+                }
+            }
+            else -> false
+        }
+    }
+
     private fun startTicker() {
         tickerJob?.cancel()
         tickerJob = scope.launch {
             while (isActive) {
+                val keepGoing = syncElapsedAndCheckTransitions()
+                if (!keepGoing) break
+
                 val st = _state.value
-                when (st.phase) {
-                    TimerPhase.FOCUSING -> {
-                        val elapsed = computeElapsedSeconds()
-                        if (st.timerMode == TimerMode.COUNTDOWN && !st.isAutoContinuedCountUp && elapsed >= st.targetSeconds) {
-                            if (latestSettings.autoContinueCountUp) {
-                                // 到点提示后自动转续正计时
-                                audioManager.playFinishAlert(
-                                    latestSettings.selectedRingKey,
-                                    latestSettings.customRingUri,
-                                    latestSettings.vibrateOnFinish,
-                                )
-                                _state.update {
-                                    it.copy(
-                                        isAutoContinuedCountUp = true,
-                                        elapsedSeconds = elapsed,
-                                    )
-                                }
+                val highPrecisionVisible = appInForeground || st.floatingActive
+                val delayMs = if (highPrecisionVisible) {
+                    // 前台/悬浮窗可见态：严格对齐整秒边界，消除多余半秒轮询
+                    val anchor = if (st.phase == TimerPhase.PAUSED) pauseAnchorRealtimeMs else phaseAnchorRealtimeMs
+                    val msIntoSec = ((SystemClock.elapsedRealtime() - anchor) % 1000L).coerceAtLeast(0L)
+                    (1000L - msIntoSec).coerceIn(150L, 1000L)
+                } else {
+                    // 纯后台静默态：事件对齐低功耗唤醒（通知栏交由系统原生 Chronometer 走字）
+                    val nowRt = SystemClock.elapsedRealtime()
+                    val msToDeadline = when (st.phase) {
+                        TimerPhase.FOCUSING -> {
+                            if (st.timerMode == TimerMode.COUNTDOWN && !st.isAutoContinuedCountUp) {
+                                val targetMs = (st.targetSeconds - baseElapsedSeconds).coerceAtLeast(0) * 1000L
+                                (phaseAnchorRealtimeMs + targetMs - nowRt).coerceAtLeast(250L)
                             } else {
-                                completeFocusPhase(st.targetSeconds, FocusStatus.COMPLETED, enterBreakIfAny = true)
+                                60_000L
                             }
-                        } else if (elapsed != st.elapsedSeconds) {
-                            _state.update { it.copy(elapsedSeconds = elapsed) }
                         }
-                    }
-                    TimerPhase.PAUSED -> {
-                        val pausedSec = ((SystemClock.elapsedRealtime() - pauseAnchorRealtimeMs) / 1000L).toInt()
-                        if (st.pauseLimitMinutes > 0 && pausedSec >= st.pauseLimitMinutes * 60) {
-                            resume()
-                        } else if (pausedSec != st.pausedSeconds) {
-                            _state.update { it.copy(pausedSeconds = pausedSec) }
+                        TimerPhase.SHORT_BREAK, TimerPhase.LONG_BREAK -> {
+                            val targetMs = (st.targetSeconds - baseElapsedSeconds).coerceAtLeast(0) * 1000L
+                            (phaseAnchorRealtimeMs + targetMs - nowRt).coerceAtLeast(250L)
                         }
-                    }
-                    TimerPhase.SHORT_BREAK, TimerPhase.LONG_BREAK -> {
-                        val elapsed = computeElapsedSeconds()
-                        if (elapsed >= st.targetSeconds) {
-                            audioManager.playFinishAlert(
-                                latestSettings.selectedRingKey,
-                                latestSettings.customRingUri,
-                                latestSettings.vibrateOnFinish,
-                            )
-                            skipBreak()
-                        } else if (elapsed != st.elapsedSeconds) {
-                            _state.update { it.copy(elapsedSeconds = elapsed) }
+                        TimerPhase.PAUSED -> {
+                            if (st.pauseLimitMinutes > 0) {
+                                val limitMs = st.pauseLimitMinutes * 60_000L
+                                (pauseAnchorRealtimeMs + limitMs - nowRt).coerceAtLeast(250L)
+                            } else {
+                                60_000L
+                            }
                         }
+                        else -> break
                     }
-                    else -> break
+                    // 每 60 秒最多轻刷一次进度条与实况短文本
+                    val msToNextMinute = 60_000L - ((nowRt - phaseAnchorRealtimeMs) % 60_000L).coerceAtLeast(0L)
+                    val wakeWindow = if (st.phase == TimerPhase.PAUSED) {
+                        msToDeadline.coerceAtMost(60_000L)
+                    } else {
+                        minOf(msToDeadline, msToNextMinute)
+                    }
+                    wakeWindow.coerceIn(250L, 60_000L)
                 }
-                val anchor = if (_state.value.phase == TimerPhase.PAUSED) pauseAnchorRealtimeMs else phaseAnchorRealtimeMs
-                val msIntoSec = ((SystemClock.elapsedRealtime() - anchor) % 1000L).coerceAtLeast(0L)
-                delay((1000L - msIntoSec).coerceIn(200L, 1000L))
+                delay(delayMs)
             }
         }
     }
@@ -458,15 +552,15 @@ class FocusTimerEngine(
         runCatching {
             val intent = Intent(context, FocusForegroundService::class.java)
             ContextCompat.startForegroundService(context, intent)
-        }
+        }.getOrNull()
     }
 
     private fun stopServices() {
         runCatching {
             context.stopService(Intent(context, FocusForegroundService::class.java))
-        }
+        }.getOrNull()
         runCatching {
             context.stopService(Intent(context, FloatingTimerService::class.java))
-        }
+        }.getOrNull()
     }
 }

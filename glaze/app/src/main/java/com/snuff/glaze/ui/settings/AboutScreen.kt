@@ -395,7 +395,7 @@ fun AboutScreen(
                                     color = scheme.onSurface,
                                 )
                                 NexioText(
-                                    text = "${BuildConfig.VERSION_NAME} (V3-M3)：新增多端偏好分层云同步（跨端通用配置自动双向合并、玻璃材质/极光/平板侧栏等设备专属偏好保持独立，并支持一键推送/拉取全部设置），本地 JSON 备份可选包含与还原偏好快照。",
+                                    text = "${BuildConfig.VERSION_NAME} (V3-M4)：全特效硬核流畅度与系统级省电总攻——前台计时通知改用系统原生 Chronometer（后台唤醒与 IPC 降 98%）、专注页跳秒重组隔离与时钟表盘全量绘制缓存、统计 10 大模块异步下沉后台快照计算、根层原子快照与无重组大标题让位、接入 Baseline / Startup Profiles AOT 预编译。",
                                     style = NexioTheme.textStyles.footnote1,
                                     color = scheme.onSurfaceVariantSummary,
                                 )

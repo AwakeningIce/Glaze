@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -74,23 +75,21 @@ import kotlin.math.roundToInt
 
 private val SESSION_TIME_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
-/** V2-M3 ①：连续专注连胜统计 + 月度 / 年度 52 周热力图切换卡片。 */
+/** V2-M3 ①：连续专注连胜统计 + 月度 / 年度 52 周热力图切换卡片（消费后台预计算快照）。 */
 @Composable
 fun StreakAndYearHeatmapCard(
     month: YearMonth,
     secondsByDate: Map<String, Int>,
+    streak: StreakSummary,
+    yearHeatmapData: YearHeatmapData,
+    today: LocalDate,
     onPrevMonth: () -> Unit,
     onNextMonth: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scheme = NexioTheme.colorScheme
     val semantics = glazeSemanticColors()
-    val today = remember { LocalDate.now() }
     var yearMode by remember { mutableStateOf(false) }
-
-    val streak = remember(secondsByDate, today) {
-        computeStreakSummary(secondsByDate, today)
-    }
 
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -158,6 +157,7 @@ fun StreakAndYearHeatmapCard(
             )
         } else {
             YearHeatmapCanvas(
+                data = yearHeatmapData,
                 secondsByDate = secondsByDate,
                 today = today,
                 yearTotalSeconds = streak.yearTotalSeconds,
@@ -200,20 +200,20 @@ private fun CompactMetricChip(
     }
 }
 
-/** 单 Canvas 可横向滚动 52 周热力图（零 364 节点分配，流畅支持点击查看当日时长）。 */
+/** 单层 drawWithCache 可横向滚动 52 周热力图（消费预计算 dayLevels，绘制期零字符串/哈希分配）。 */
 @Composable
 private fun YearHeatmapCanvas(
+    data: YearHeatmapData,
     secondsByDate: Map<String, Int>,
     today: LocalDate,
     yearTotalSeconds: Int,
 ) {
     val scheme = NexioTheme.colorScheme
     val semantics = glazeSemanticColors()
-    val data = remember(secondsByDate, today) { buildYearHeatmapData(secondsByDate, today) }
     var selectedDate by remember { mutableStateOf<LocalDate?>(null) }
 
     val scrollState = rememberScrollState()
-    LaunchedEffect(data) {
+    LaunchedEffect(data.weeks.size) {
         // 默认定位到最右侧今天所在周
         scrollState.scrollTo(scrollState.maxValue)
     }
@@ -221,13 +221,11 @@ private fun YearHeatmapCanvas(
     val cellSize = 11.dp
     val cellGap = 3.dp
     val step = cellSize + cellGap
-    val weekCount = data.weeks.size
+    val weekCount = data.weeks.size.coerceAtLeast(1)
     val totalCanvasWidth = step * weekCount - cellGap
     val totalCanvasHeight = step * 7 - cellGap
     val density = LocalDensity.current
-    val cellPx = with(density) { cellSize.toPx() }
     val stepPx = with(density) { step.toPx() }
-    val cornerPx = with(density) { 3.dp.toPx() }
 
     val emptyColor = semantics.nestedSurface
     val level1 = scheme.primary.copy(alpha = 0.24f)
@@ -235,6 +233,9 @@ private fun YearHeatmapCanvas(
     val level3 = scheme.primary.copy(alpha = 0.72f)
     val level4 = scheme.primary
     val primaryColor = scheme.primary
+    val levelPalette = remember(emptyColor, level1, level2, level3, level4) {
+        arrayOf(emptyColor, level1, level2, level3, level4)
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
@@ -279,55 +280,69 @@ private fun YearHeatmapCanvas(
                         }
                     }
                     Spacer(Modifier.height(2.dp))
-                    Canvas(
+                    Box(
                         modifier = Modifier
                             .width(totalCanvasWidth)
                             .height(totalCanvasHeight)
                             .pointerInput(data) {
+                                if (data.weeks.isEmpty()) return@pointerInput
                                 detectTapGestures { offset ->
                                     val col = (offset.x / stepPx).toInt().coerceIn(0, data.weeks.lastIndex)
                                     val row = (offset.y / stepPx).toInt().coerceIn(0, 6)
                                     val tapped = data.weeks[col][row]
                                     selectedDate = if (tapped == selectedDate) null else tapped
                                 }
-                            },
-                    ) {
-                        for (w in 0 until weekCount) {
-                            val week = data.weeks[w]
-                            for (r in 0..6) {
-                                val d = week[r] ?: continue
-                                val sec = secondsByDate[d.toString()] ?: 0
-                                val fill = if (sec <= 0) {
-                                    emptyColor
-                                } else {
-                                    val ratio = sec.toFloat() / data.maxDaySeconds.toFloat()
-                                    when {
-                                        ratio < 0.25f -> level1
-                                        ratio < 0.50f -> level2
-                                        ratio < 0.75f -> level3
-                                        else -> level4
+                            }
+                            .drawWithCache {
+                                val cellPx = cellSize.toPx()
+                                val cellSz = Size(cellPx, cellPx)
+                                val cr = CornerRadius(3.dp.toPx(), 3.dp.toPx())
+                                val selStroke = Stroke(width = 1.8.dp.toPx())
+                                val todayStroke = Stroke(width = 1.dp.toPx())
+                                val actualWeeks = data.weeks.size
+                                val levels = data.dayLevels
+                                var selectedFlatIdx = -1
+                                val sel = selectedDate
+                                if (sel != null) {
+                                    outer@ for (w in 0 until actualWeeks) {
+                                        val week = data.weeks[w]
+                                        for (r in 0..6) {
+                                            if (week[r] == sel) {
+                                                selectedFlatIdx = w * 7 + r
+                                                break@outer
+                                            }
+                                        }
                                     }
                                 }
-                                val left = w * stepPx
-                                val top = r * stepPx
-                                drawRoundRect(
-                                    color = fill,
-                                    topLeft = Offset(left, top),
-                                    size = Size(cellPx, cellPx),
-                                    cornerRadius = CornerRadius(cornerPx, cornerPx),
-                                )
-                                if (d == selectedDate || d == today) {
-                                    drawRoundRect(
-                                        color = primaryColor,
-                                        topLeft = Offset(left, top),
-                                        size = Size(cellPx, cellPx),
-                                        cornerRadius = CornerRadius(cornerPx, cornerPx),
-                                        style = Stroke(width = if (d == selectedDate) 1.8.dp.toPx() else 1.dp.toPx()),
-                                    )
+                                onDrawBehind {
+                                    for (w in 0 until actualWeeks) {
+                                        val left = w * stepPx
+                                        val base = w * 7
+                                        for (r in 0..6) {
+                                            val flat = base + r
+                                            val lv = if (flat < levels.size) levels[flat].toInt() else -1
+                                            if (lv < 0) continue
+                                            val topLeft = Offset(left, r * stepPx)
+                                            drawRoundRect(
+                                                color = levelPalette[lv.coerceIn(0, 4)],
+                                                topLeft = topLeft,
+                                                size = cellSz,
+                                                cornerRadius = cr,
+                                            )
+                                            if (flat == selectedFlatIdx || flat == data.todayIndex) {
+                                                drawRoundRect(
+                                                    color = primaryColor,
+                                                    topLeft = topLeft,
+                                                    size = cellSz,
+                                                    cornerRadius = cr,
+                                                    style = if (flat == selectedFlatIdx) selStroke else todayStroke,
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
-                            }
-                        }
-                    }
+                            },
+                    )
                 }
             }
         }
@@ -366,20 +381,16 @@ private fun YearHeatmapCanvas(
     }
 }
 
-/** V2-M3 ②：周 / 月环比对比卡片。 */
+/** V2-M3 ②：周 / 月环比对比卡片（消费后台预计算快照）。 */
 @Composable
 fun PeriodCompareCard(
-    validSessions: List<FocusSession>,
+    summary: PeriodCompareSummary,
+    isMonth: Boolean,
+    onToggleMonth: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scheme = NexioTheme.colorScheme
     val semantics = glazeSemanticColors()
-    val today = remember { LocalDate.now() }
-    var isMonth by remember { mutableStateOf(false) }
-
-    val summary = remember(validSessions, isMonth, today) {
-        computePeriodCompare(validSessions, isMonth, today)
-    }
 
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -406,12 +417,12 @@ fun PeriodCompareCard(
                 GlazeChoiceChip(
                     label = "本周",
                     selected = !isMonth,
-                    onClick = { isMonth = false },
+                    onClick = { onToggleMonth(false) },
                 )
                 GlazeChoiceChip(
                     label = "本月",
                     selected = isMonth,
-                    onClick = { isMonth = true },
+                    onClick = { onToggleMonth(true) },
                 )
             }
         }
@@ -557,27 +568,18 @@ private fun CompareBarRow(
     }
 }
 
-/** V2-M3 ②：24 小时高效时段分布卡片。 */
+/** V2-M3 ②：24 小时高效时段分布卡片（消费后台预计算快照 + drawWithCache 零分配）。 */
 @Composable
 fun HourlyDistributionCard(
-    validSessions: List<FocusSession>,
+    dist: HourlyDistributionData,
+    rangeIdx: Int,
+    onSelectRange: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scheme = NexioTheme.colorScheme
     val semantics = glazeSemanticColors()
-    val today = remember { LocalDate.now() }
-    val zone = remember { ZoneId.systemDefault() }
-    var rangeIdx by remember { mutableIntStateOf(1) } // 0=7天, 1=30天, 2=全部
     var selectedHour by remember(rangeIdx) { mutableStateOf<Int?>(null) }
 
-    val rangeDays = when (rangeIdx) {
-        0 -> 7
-        1 -> 30
-        else -> null
-    }
-    val dist = remember(validSessions, rangeDays, today, zone) {
-        computeHourlyDistribution(validSessions, rangeDays, today, zone)
-    }
     val maxHourMin = remember(dist) { (dist.hourMinutes.maxOrNull() ?: 0f).coerceAtLeast(1f) }
     val primaryColor = scheme.primary
     val softBarColor = scheme.primary.copy(alpha = 0.34f)
@@ -602,7 +604,7 @@ fun HourlyDistributionCard(
                     GlazeChoiceChip(
                         label = lbl,
                         selected = rangeIdx == idx,
-                        onClick = { rangeIdx = idx },
+                        onClick = { onSelectRange(idx) },
                     )
                 }
             }
@@ -637,7 +639,7 @@ fun HourlyDistributionCard(
 
         Spacer(Modifier.height(12.dp))
 
-        Canvas(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(112.dp)
@@ -647,35 +649,41 @@ fun HourlyDistributionCard(
                         val hour = ((offset.x / w) * 24f).toInt().coerceIn(0, 23)
                         selectedHour = if (selectedHour == hour) null else hour
                     }
-                },
-        ) {
-            val count = 24
-            val gap = 2.5.dp.toPx()
-            val barW = ((size.width - gap * (count - 1)) / count).coerceAtLeast(2f)
-            val corner = CornerRadius(barW * 0.4f, barW * 0.4f)
-
-            for (h in 0 until count) {
-                val left = h * (barW + gap)
-                drawRoundRect(
-                    color = trackColor,
-                    topLeft = Offset(left, 0f),
-                    size = Size(barW, size.height),
-                    cornerRadius = corner,
-                )
-                val v = dist.hourMinutes[h]
-                if (v > 0f) {
-                    val ratio = (v / maxHourMin).coerceIn(0.06f, 1f)
-                    val barH = size.height * ratio
-                    val highlight = h == selectedHour || (selectedHour == null && h == dist.peakHour)
-                    drawRoundRect(
-                        color = if (highlight) primaryColor else softBarColor,
-                        topLeft = Offset(left, size.height - barH),
-                        size = Size(barW, barH),
-                        cornerRadius = corner,
-                    )
                 }
-            }
-        }
+                .drawWithCache {
+                    val count = 24
+                    val gap = 2.5.dp.toPx()
+                    val barW = ((size.width - gap * (count - 1)) / count).coerceAtLeast(2f)
+                    val corner = CornerRadius(barW * 0.4f, barW * 0.4f)
+                    val trackSize = Size(barW, size.height)
+                    val lefts = FloatArray(count) { it * (barW + gap) }
+                    val heights = FloatArray(count) { h ->
+                        val v = dist.hourMinutes[h]
+                        if (v > 0f) size.height * (v / maxHourMin).coerceIn(0.06f, 1f) else 0f
+                    }
+                    onDrawBehind {
+                        val activeHighlight = selectedHour ?: dist.peakHour
+                        for (h in 0 until count) {
+                            val left = lefts[h]
+                            drawRoundRect(
+                                color = trackColor,
+                                topLeft = Offset(left, 0f),
+                                size = trackSize,
+                                cornerRadius = corner,
+                            )
+                            val barH = heights[h]
+                            if (barH > 0f) {
+                                drawRoundRect(
+                                    color = if (h == activeHighlight) primaryColor else softBarColor,
+                                    topLeft = Offset(left, size.height - barH),
+                                    size = Size(barW, barH),
+                                    cornerRadius = corner,
+                                )
+                            }
+                        }
+                    }
+                },
+        )
 
         Spacer(Modifier.height(6.dp))
 
@@ -727,25 +735,21 @@ fun HourlyDistributionCard(
     }
 }
 
-/** V2-M3 ③：按待办 / 待办集深度排行卡片（点击任意行弹出历史心得下钻）。 */
+/** V2-M3 ③：按待办 / 待办集深度排行卡片（消费后台预计算快照）。 */
 @Composable
 fun DeepRankingCard(
-    allSessions: List<FocusSession>,
-    todos: List<TodoItem>,
-    collections: List<TodoCollection>,
+    items: List<RankingDrillDownTarget>,
+    rangeIdx: Int,
+    byCollection: Boolean,
+    onSelectRange: (Int) -> Unit,
+    onToggleByCollection: () -> Unit,
     onSelectDrillDown: (RankingDrillDownTarget) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scheme = NexioTheme.colorScheme
     val semantics = glazeSemanticColors()
-    val today = remember { LocalDate.now() }
-    var rangeIdx by remember { mutableIntStateOf(1) } // 0=本周, 1=本月, 2=全部
-    var byCollection by remember { mutableStateOf(false) }
     var expanded by remember { mutableStateOf(false) }
 
-    val items = remember(allSessions, todos, collections, rangeIdx, byCollection, today) {
-        computeDeepRanking(allSessions, todos, collections, rangeIdx, byCollection, today)
-    }
     val maxSec = remember(items) { items.maxOfOrNull { it.totalSeconds }?.coerceAtLeast(1) ?: 1 }
     val visibleItems = if (expanded || items.size <= 6) items else items.take(6)
 
@@ -763,14 +767,14 @@ fun DeepRankingCard(
                     GlazeChoiceChip(
                         label = lbl,
                         selected = rangeIdx == idx,
-                        onClick = { rangeIdx = idx },
+                        onClick = { onSelectRange(idx) },
                     )
                 }
             }
             GlazeChoiceChip(
                 label = if (byCollection) "待办集" else "单待办",
                 selected = true,
-                onClick = { byCollection = !byCollection },
+                onClick = onToggleByCollection,
             )
         }
 

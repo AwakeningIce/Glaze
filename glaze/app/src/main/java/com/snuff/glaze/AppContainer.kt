@@ -13,10 +13,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -27,21 +27,24 @@ class AppContainer(context: Context) {
     val databaseHelper = GlazeDatabaseHelper(appContext)
     val repository = GlazeRepository(databaseHelper)
     val preferences = GlazePreferences(appContext)
-    val audioManager = GlazeAudioManager(appContext)
-    val backupManager = GlazeBackupManager(appContext, repository, preferences)
-    val cloudSyncManager = CloudSyncManager(appContext, repository, backupManager, preferences)
-    val timerEngine = FocusTimerEngine(appContext, repository, audioManager)
+    val audioManager by lazy(LazyThreadSafetyMode.NONE) { GlazeAudioManager(appContext) }
+    val backupManager by lazy(LazyThreadSafetyMode.NONE) { GlazeBackupManager(appContext, repository, preferences) }
+    val cloudSyncManager by lazy(LazyThreadSafetyMode.NONE) {
+        CloudSyncManager(appContext, repository, backupManager, preferences)
+    }
+    val timerEngine by lazy(LazyThreadSafetyMode.NONE) { FocusTimerEngine(appContext, repository, audioManager) }
 
-    /** 在 Application 创建时提前并发预热 SQLite、DataStore 与云同步状态，缩短冷启动首屏等待。 */
+    /** 在 Application 创建时优先并发预热 DataStore 与 SQLite；云同步延后避免抢占首帧 CPU/Keystore。 */
     fun preloadAsync() {
         preloadScope.launch {
-            runCatching { preferences.settingsFlow.first() }
+            runCatching { preferences.warmUp() }.getOrNull()
         }
         preloadScope.launch {
-            runCatching { repository.reloadAll() }
+            runCatching { repository.reloadAll() }.getOrNull()
         }
         preloadScope.launch {
-            runCatching { cloudSyncManager.ensureLoaded() }
+            delay(650L)
+            runCatching { cloudSyncManager.ensureLoaded() }.getOrNull()
         }
         observeWidgetUpdates()
     }
@@ -54,7 +57,7 @@ class AppContainer(context: Context) {
                 .drop(1)
                 .debounce(250L)
                 .collect {
-                    runCatching { GlazeWidgetUpdater.updateAllWidgets(appContext) }
+                    runCatching { GlazeWidgetUpdater.updateAllWidgets(appContext) }.getOrNull()
                 }
         }
         preloadScope.launch {
@@ -71,7 +74,7 @@ class AppContainer(context: Context) {
                 .distinctUntilChanged()
                 .drop(1)
                 .collect {
-                    runCatching { GlazeWidgetUpdater.updateAllWidgets(appContext) }
+                    runCatching { GlazeWidgetUpdater.updateAllWidgets(appContext) }.getOrNull()
                 }
         }
         preloadScope.launch {
@@ -80,7 +83,7 @@ class AppContainer(context: Context) {
                 .distinctUntilChanged()
                 .drop(1)
                 .collect {
-                    runCatching { GlazeWidgetUpdater.updateFocusWidgetsOnly(appContext) }
+                    runCatching { GlazeWidgetUpdater.updateFocusWidgetsOnly(appContext) }.getOrNull()
                 }
         }
     }

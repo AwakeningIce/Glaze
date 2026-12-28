@@ -24,19 +24,14 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.pressfeedback.SinkFeedback
@@ -264,18 +259,29 @@ fun WeekOverviewSection(
                             .weight(1f)
                             .height(totalHeight),
                     ) {
-                        Canvas(modifier = Modifier.fillMaxSize()) {
-                            val rowH = size.height / 24f
-                            for (h in 0..23) {
-                                val y = rowH * h
-                                drawLine(
-                                    color = dividerColor.copy(alpha = if (h % 6 == 0) 0.9f else 0.45f),
-                                    start = Offset(0f, y),
-                                    end = Offset(size.width, y),
-                                    strokeWidth = if (h % 6 == 0) 1.dp.toPx() else 0.6.dp.toPx(),
-                                )
-                            }
-                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .drawWithCache {
+                                    val rowH = size.height / 24f
+                                    val majorColor = dividerColor.copy(alpha = 0.9f)
+                                    val minorColor = dividerColor.copy(alpha = 0.45f)
+                                    val majorStroke = 1.dp.toPx()
+                                    val minorStroke = 0.6.dp.toPx()
+                                    onDrawBehind {
+                                        for (h in 0..23) {
+                                            val y = rowH * h
+                                            val isMajor = h % 6 == 0
+                                            drawLine(
+                                                color = if (isMajor) majorColor else minorColor,
+                                                start = Offset(0f, y),
+                                                end = Offset(size.width, y),
+                                                strokeWidth = if (isMajor) majorStroke else minorStroke,
+                                            )
+                                        }
+                                    }
+                                },
+                        )
 
                         Row(modifier = Modifier.fillMaxSize()) {
                             weekDays.forEach { day ->

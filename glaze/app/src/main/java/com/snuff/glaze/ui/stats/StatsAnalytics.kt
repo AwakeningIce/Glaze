@@ -23,13 +23,34 @@ data class StreakSummary(
     val yearTotalSeconds: Int,
 )
 
-/** 年度 52 周热力图网格数据。 */
+/** 年度 52 周热力图网格数据（预计算每格色阶与今日索引，Canvas 绘制期零哈希/字符串分配）。 */
 @Immutable
 data class YearHeatmapData(
     val weeks: List<List<LocalDate?>>,
     val maxDaySeconds: Int,
     val monthMarkers: List<Pair<Int, String>>,
-)
+    val dayLevels: ByteArray = ByteArray(52 * 7) { -1 },
+    val todayIndex: Int = -1,
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is YearHeatmapData) return false
+        return maxDaySeconds == other.maxDaySeconds &&
+            todayIndex == other.todayIndex &&
+            monthMarkers == other.monthMarkers &&
+            weeks == other.weeks &&
+            dayLevels.contentEquals(other.dayLevels)
+    }
+
+    override fun hashCode(): Int {
+        var result = weeks.hashCode()
+        result = 31 * result + maxDaySeconds
+        result = 31 * result + monthMarkers.hashCode()
+        result = 31 * result + dayLevels.contentHashCode()
+        result = 31 * result + todayIndex
+        return result
+    }
+}
 
 /** 周 / 月环比对比数据。 */
 @Immutable
@@ -173,10 +194,36 @@ fun buildYearHeatmapData(
         weeks.add(days)
     }
 
+    val safeMax = maxSec.coerceAtLeast(1)
+    val dayLevels = ByteArray(52 * 7) { -1 }
+    var todayIdx = -1
+    for (w in 0 until weeks.size) {
+        val week = weeks[w]
+        for (r in 0..6) {
+            val d = week[r] ?: continue
+            val flat = w * 7 + r
+            if (d == today) todayIdx = flat
+            val sec = secondsByDate[d.toString()] ?: 0
+            dayLevels[flat] = if (sec <= 0) {
+                0
+            } else {
+                val ratio = sec.toFloat() / safeMax.toFloat()
+                when {
+                    ratio < 0.25f -> 1
+                    ratio < 0.50f -> 2
+                    ratio < 0.75f -> 3
+                    else -> 4
+                }
+            }
+        }
+    }
+
     return YearHeatmapData(
         weeks = weeks,
-        maxDaySeconds = maxSec.coerceAtLeast(1),
+        maxDaySeconds = safeMax,
         monthMarkers = markers,
+        dayLevels = dayLevels,
+        todayIndex = todayIdx,
     )
 }
 
