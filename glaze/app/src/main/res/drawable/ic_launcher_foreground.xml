@@ -6,82 +6,82 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- 扁平极简 G × 柱状图表标志：4 条圆头几何路径，统一 Nexio 家族青蓝紫对角渐变 -->
+    <!-- 扁平极简 G × 柱状图表标志：加粗圆滑 G 转角 + 阶梯透明度与渐变层次 -->
 
-    <!-- 外圈开口圆弧 G -->
+    <!-- 外圈开口圆弧 G（右侧转角使用三次贝塞尔曲线平滑过渡） -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M 61.7,32.86 A 22.5,22.5 0 1,0 76.5,54.0 L 70.0,54.0"
-        android:strokeWidth="5.2"
+        android:pathData="M 63.84,31.89 A 24.2,24.2 0 1,0 77.48,59.85 C 78.5,56.2 77.4,53.5 73.2,53.5 L 70.2,53.5"
+        android:strokeWidth="6.6"
         android:strokeLineCap="round"
         android:strokeLineJoin="round">
         <aapt:attr name="android:strokeColor">
             <gradient
-                android:startX="31"
-                android:startY="31"
-                android:endX="77"
-                android:endY="77"
+                android:startX="28"
+                android:startY="28"
+                android:endX="80"
+                android:endY="80"
                 android:type="linear">
-                <item android:offset="0.0" android:color="#FF29C7FF" />
-                <item android:offset="0.48" android:color="#FF3482FF" />
-                <item android:offset="1.0" android:color="#FF735CFF" />
+                <item android:offset="0.0" android:color="#FF25C9FF" />
+                <item android:offset="0.5" android:color="#FF3482FF" />
+                <item android:offset="1.0" android:color="#FF725BFF" />
             </gradient>
         </aapt:attr>
     </path>
 
-    <!-- 内部左柱（短） -->
+    <!-- 内部左柱（短、清透起步） -->
     <path
-        android:pathData="M 43.0,63.5 L 43.0,56.0"
-        android:strokeWidth="5.0"
+        android:pathData="M 40.8,64.2 L 40.8,57.2"
+        android:strokeWidth="6.0"
+        android:strokeAlpha="0.78"
         android:strokeLineCap="round">
         <aapt:attr name="android:strokeColor">
             <gradient
-                android:startX="31"
-                android:startY="31"
-                android:endX="77"
-                android:endY="77"
+                android:startX="40.8"
+                android:startY="56"
+                android:endX="40.8"
+                android:endY="65"
                 android:type="linear">
-                <item android:offset="0.0" android:color="#FF29C7FF" />
-                <item android:offset="0.48" android:color="#FF3482FF" />
-                <item android:offset="1.0" android:color="#FF735CFF" />
+                <item android:offset="0.0" android:color="#FF5CE1FF" />
+                <item android:offset="1.0" android:color="#FF38B6FF" />
             </gradient>
         </aapt:attr>
     </path>
 
-    <!-- 内部中柱（中） -->
+    <!-- 内部中柱（中、明澈主蓝） -->
     <path
-        android:pathData="M 52.0,63.5 L 52.0,47.5"
-        android:strokeWidth="5.0"
+        android:pathData="M 50.0,64.2 L 50.0,47.8"
+        android:strokeWidth="6.0"
+        android:strokeAlpha="0.92"
         android:strokeLineCap="round">
         <aapt:attr name="android:strokeColor">
             <gradient
-                android:startX="31"
-                android:startY="31"
-                android:endX="77"
-                android:endY="77"
+                android:startX="50.0"
+                android:startY="46"
+                android:endX="50.0"
+                android:endY="65"
                 android:type="linear">
-                <item android:offset="0.0" android:color="#FF29C7FF" />
-                <item android:offset="0.48" android:color="#FF3482FF" />
-                <item android:offset="1.0" android:color="#FF735CFF" />
+                <item android:offset="0.0" android:color="#FF33B8FF" />
+                <item android:offset="1.0" android:color="#FF3482FF" />
             </gradient>
         </aapt:attr>
     </path>
 
-    <!-- 内部右柱（高） -->
+    <!-- 内部右柱（高、饱满焦点） -->
     <path
-        android:pathData="M 61.0,63.5 L 61.0,39.0"
-        android:strokeWidth="5.0"
+        android:pathData="M 59.2,64.2 L 59.2,37.8"
+        android:strokeWidth="6.2"
+        android:strokeAlpha="1.0"
         android:strokeLineCap="round">
         <aapt:attr name="android:strokeColor">
             <gradient
-                android:startX="31"
-                android:startY="31"
-                android:endX="77"
-                android:endY="77"
+                android:startX="59.2"
+                android:startY="36"
+                android:endX="59.2"
+                android:endY="65"
                 android:type="linear">
-                <item android:offset="0.0" android:color="#FF29C7FF" />
-                <item android:offset="0.48" android:color="#FF3482FF" />
-                <item android:offset="1.0" android:color="#FF735CFF" />
+                <item android:offset="0.0" android:color="#FF3482FF" />
+                <item android:offset="1.0" android:color="#FF6F5BFF" />
             </gradient>
         </aapt:attr>
     </path>

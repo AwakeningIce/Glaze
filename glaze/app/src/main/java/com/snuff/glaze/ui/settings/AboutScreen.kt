@@ -211,7 +211,12 @@ fun AboutScreen(
                                     painter = painterResource(id = R.drawable.ic_launcher_foreground),
                                     contentDescription = "Glaze 图标",
                                     contentScale = ContentScale.Fit,
-                                    modifier = Modifier.fillMaxSize(),
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .graphicsLayer {
+                                            scaleX = 1.38f
+                                            scaleY = 1.38f
+                                        },
                                 )
                             }
                             Spacer(Modifier.height(18.dp))

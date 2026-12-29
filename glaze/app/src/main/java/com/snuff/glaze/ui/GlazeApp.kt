@@ -57,10 +57,8 @@ import com.haooz.nexioui.anim.folmeSpring
 import com.haooz.nexioui.bottombar.BottomBar
 import com.haooz.nexioui.bottombar.BottomBarItem
 import com.haooz.nexioui.icon.NexioIcons
-import com.haooz.nexioui.icon.extended.GridView
 import com.haooz.nexioui.icon.extended.Home
 import com.haooz.nexioui.icon.extended.Recent
-import com.haooz.nexioui.icon.extended.Settings
 import com.haooz.nexioui.icon.extended.Tasks
 import com.haooz.nexioui.icon.extended.Timer
 import com.haooz.nexioui.motion.OOBE_HOME_FADE_DELAY_MILLIS
@@ -99,6 +97,7 @@ import com.snuff.glaze.timer.TimerPhase
 import com.snuff.glaze.ui.breathe.BreatheScreen
 import com.snuff.glaze.ui.components.GlazeEmptyCard
 import com.snuff.glaze.ui.components.GlazeFloatingGlassCapsule
+import com.snuff.glaze.ui.components.GlazeNavIcons
 import com.snuff.glaze.ui.components.GlazeSnackbarState
 import com.snuff.glaze.ui.components.GlazeStaticAuroraBackground
 import com.snuff.glaze.ui.components.GlazeSubPageBackdropRegistry
@@ -151,8 +150,8 @@ private val pageSpring = folmeSpring<Float>(damping = 1.0f, response = 0.38f)
 private fun GlazeMainTab.iconVector() = when (this) {
     GlazeMainTab.TODO -> NexioIcons.Home
     GlazeMainTab.TIMELINE -> NexioIcons.Recent
-    GlazeMainTab.STATS -> NexioIcons.GridView
-    GlazeMainTab.ME -> NexioIcons.Settings
+    GlazeMainTab.STATS -> GlazeNavIcons.StatsFilled
+    GlazeMainTab.ME -> GlazeNavIcons.SettingsFilled
 }
 
 @Composable

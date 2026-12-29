@@ -49,7 +49,6 @@ import com.haooz.nexioui.icon.extended.ChevronForward
 import com.haooz.nexioui.icon.extended.Info
 import com.haooz.nexioui.icon.extended.NotesFill
 import com.haooz.nexioui.icon.extended.Tasks
-import com.haooz.nexioui.icon.extended.Theme
 import com.haooz.nexioui.icon.extended.Timer
 import com.haooz.nexioui.icon.extended.UploadCloud
 import com.haooz.nexioui.icon.extended.VolumeUp
@@ -68,6 +67,7 @@ import com.snuff.glaze.R
 import com.snuff.glaze.data.prefs.GlazeSettings
 import com.snuff.glaze.sync.CloudSyncManager
 import com.snuff.glaze.sync.CloudSyncUiState
+import com.snuff.glaze.ui.components.GlazeNavIcons
 import com.snuff.glaze.ui.theme.glazeSemanticColors
 
 /** 共享设置搜索条目元数据（供 MeMainTab 分组卡片与 GlazeApp 液态玻璃搜索覆盖层共用）。 */
@@ -77,6 +77,8 @@ data class MeSettingEntry(
     val summary: String,
     val keywords: String,
     @DrawableRes val iconRes: Int,
+    val iconVector: ImageVector? = null,
+    val iconBgColor: Color = Color.Transparent,
     val trailingText: String? = null,
     val group: Int = 0, // 0=核心体验, 1=待办与日程, 2=数据与关于
     val routeKey: String? = null,
@@ -146,6 +148,8 @@ fun rememberMeSettingEntries(
                 summary = "四档材质、深浅色与主题配色",
                 keywords = "外观 材质 玻璃 柔光 液态 磨砂 纯色 深色 浅色 主题 颜色 背景 平板 宽屏 侧栏 图标轨 收起 展开",
                 iconRes = R.drawable.ic_me_appearance,
+                iconVector = GlazeNavIcons.ThemeFilled,
+                iconBgColor = Color(0xFF7B61FF),
                 trailingText = settings.materialLevel.label,
                 group = 0,
                 routeKey = "appearance",
@@ -516,14 +520,30 @@ fun MeSettingCategoryRow(
                 PaddingValues(horizontal = 16.dp, vertical = 16.dp)
             },
             startAction = {
-                Image(
-                    painter = painterResource(id = entry.iconRes),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(ContinuousRoundedRectangle(9.dp)),
-                )
+                if (entry.iconVector != null) {
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .continuousBackground(entry.iconBgColor, 9.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = entry.iconVector,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                } else {
+                    Image(
+                        painter = painterResource(id = entry.iconRes),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(ContinuousRoundedRectangle(9.dp)),
+                    )
+                }
             },
             endActions = {
                 if (entry.trailingText != null) {
