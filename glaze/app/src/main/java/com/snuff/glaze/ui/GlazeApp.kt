@@ -1426,6 +1426,9 @@ fun GlazeApp(
                             onToggleRememberExpand = {
                                 scope.launch { container.preferences.setRememberCollectionExpand(it) }
                             },
+                            onSelectGestureMode = {
+                                scope.launch { container.preferences.setTodoGestureMode(it) }
+                            },
                             onFinish = {
                                 replayOnboarding = false
                                 scope.launch { container.preferences.setOnboardingCompleted(true) }

@@ -1,7 +1,9 @@
 package com.snuff.glaze.ui.onboarding
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -19,37 +21,41 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.haooz.nexioui.anim.folmeSpring
-import com.snuff.glaze.ui.components.GlazeSecondaryGlassButton
-import com.snuff.glaze.ui.components.GlazeStaticAuroraBackground
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
+import com.haooz.nexioui.card.CardDefaults
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.basic.Check
-import com.haooz.nexioui.icon.extended.GridView
+import com.haooz.nexioui.icon.extended.Recent
 import com.haooz.nexioui.icon.extended.Tasks
-import com.haooz.nexioui.icon.extended.Theme
-import com.haooz.nexioui.icon.extended.Timer
+import com.haooz.nexioui.motion.OobeQuartOutSoftStartEasing
 import com.haooz.nexioui.overscroll.overScrollVertical
 import com.haooz.nexioui.pressfeedback.SinkFeedback
+import com.haooz.nexioui.ripple.WaterRippleOverlay
+import com.haooz.nexioui.ripple.supportsWaterRipple
 import com.haooz.nexioui.scaffold.Scaffold
 import com.haooz.nexioui.segmentedcontrol.SegmentedControl
 import com.haooz.nexioui.switchpreference.SwitchPreference
@@ -67,9 +73,13 @@ import com.snuff.glaze.R
 import com.snuff.glaze.data.model.AppMaterialLevel
 import com.snuff.glaze.data.model.ClockStyle
 import com.snuff.glaze.data.model.ThemeMode
+import com.snuff.glaze.data.model.TodoGestureMode
 import com.snuff.glaze.data.prefs.GlazeSettings
 import com.snuff.glaze.data.prefs.TimerBgMode
 import com.snuff.glaze.ui.components.GlazeChoiceChip
+import com.snuff.glaze.ui.components.GlazeNavIcons
+import com.snuff.glaze.ui.components.GlazeSecondaryGlassButton
+import com.snuff.glaze.ui.components.GlazeStaticAuroraBackground
 import com.snuff.glaze.ui.components.glazeContinuousBorder
 import com.snuff.glaze.ui.components.rememberGlazeAuroraVersion
 import com.snuff.glaze.ui.components.rememberGlazeSampleBackdrop
@@ -91,25 +101,25 @@ private val ONBOARDING_FEATURES = listOf(
     OnboardingFeature(
         icon = NexioIcons.Tasks,
         title = "待办、目标与习惯",
-        desc = "三种类型统一管理，支持待办集顺序执行与倒数日提醒",
+        desc = "支持子步骤清单、彩色标签、快捷手势与倒数日提醒",
         colorIndex = 0,
     ),
     OnboardingFeature(
-        icon = NexioIcons.Timer,
-        title = "沉浸专注与四套时钟",
-        desc = "现代数字、翻页、表盘与数码管，配离线白噪音与实况通知",
+        icon = NexioIcons.Recent,
+        title = "沉浸专注与十套玻璃时钟",
+        desc = "10 套高定预设与 6 维 DIY 工坊，配白噪音与实况通知",
         colorIndex = 1,
     ),
     OnboardingFeature(
-        icon = NexioIcons.GridView,
+        icon = GlazeNavIcons.StatsFilled,
         title = "时间轴与多维复盘",
-        desc = "折叠月历、7×24 一周纵览及 7 项纯本地统计图表",
+        desc = "折叠月历、年度热力图、24 小时分布与 10 大自定义图表",
         colorIndex = 2,
     ),
     OnboardingFeature(
-        icon = NexioIcons.Theme,
-        title = "液态玻璃通透质感",
-        desc = "柔光、液态、磨砂与纯色四档实时切换，支持极光渐变背景",
+        icon = GlazeNavIcons.ThemeFilled,
+        title = "液态玻璃与多端云同步",
+        desc = "四档通透材质、低功耗极光渐变与双渠道自动云同步",
         colorIndex = 3,
     ),
 )
@@ -117,11 +127,13 @@ private val ONBOARDING_FEATURES = listOf(
 private val FOCUS_MINUTE_PRESETS = listOf(15, 25, 35, 45, 60)
 
 /**
- * 4 页交互式首次引导页。
+ * V4-M2 重做：4 页交互式首次引导页（OOBE）。
  *
- * - 修复底部玻璃 `TextButton` 外层叠加 `graphicsLayer` 导致 HWUI 离屏合成裁切花屏的问题；
- * - 每一面对应一类核心配置（欢迎概览 / 外观材质 / 专注时钟 / 待办习惯），改动实时持久化；
- * - 静态极光采样背景（`dynamicBackground = false, mustRecord = null`），兼顾通透美感与极低功耗。
+ * - 接入官方 `WaterRippleOverlay` 开场水波揭幕（仅播一次随后自动撤除）与 `OobeQuartOutSoftStartEasing` 入场动效；
+ * - 欢迎页恒定展示随主题色联动的低功耗静态缓存极光，第 1–3 配置页实时跟随全局开关；
+ * - 第 2 页独立 `stageBgBackdrop` 兄弟层，真实呈示 10 套 `SoftGlass` 玻璃时钟折射效果（零自采样）；
+ * - 底部操作栏采用主玻璃 + 轻盈次玻璃 `GlazeSecondaryGlassButton` 双胶囊，严禁父层叠加 `graphicsLayer`；
+ * - 宽屏下统一 `widthIn(max = 520.dp)` 居中约束，手机与平板观感一致。
  */
 @Composable
 fun OnboardingScreen(
@@ -137,17 +149,22 @@ fun OnboardingScreen(
     onToggleFixedSortOrder: (Boolean) -> Unit,
     onToggleHideStrikethrough: (Boolean) -> Unit,
     onToggleRememberExpand: (Boolean) -> Unit,
+    onSelectGestureMode: (TodoGestureMode) -> Unit = {},
     onFinish: () -> Unit,
 ) {
     val scheme = NexioTheme.colorScheme
     val isDark = NexioTheme.isDark
     val pagerState = rememberPagerState(pageCount = { ONBOARDING_PAGE_COUNT })
     val scope = rememberCoroutineScope()
+    val rippleProgress = remember { Animatable(0f) }
+
+    val showAurora = pagerState.currentPage == 0 || settings.useDynamicBg
     val bgBackdrop = rememberGlazeSampleBackdrop()
     val auroraVersion = rememberGlazeAuroraVersion()
     val bgRecordKey = remember(
         isDark,
-        settings.useDynamicBg,
+        showAurora,
+        pagerState.settledPage,
         settings.accentPresetId,
         settings.customAccentArgb,
         auroraVersion,
@@ -155,7 +172,8 @@ fun OnboardingScreen(
     ) {
         listOf(
             isDark,
-            settings.useDynamicBg,
+            showAurora,
+            pagerState.settledPage,
             settings.accentPresetId,
             settings.customAccentArgb,
             auroraVersion,
@@ -168,11 +186,10 @@ fun OnboardingScreen(
         containerColor = scheme.surface,
     ) { innerPadding ->
         Box(modifier = Modifier.fillMaxSize()) {
-            // === 1. 单层静态极光采样背景（0.5x 离屏，静止零重录） ===
+            // === 1. 单层低功耗静态极光采样背景（底色置于 layerBackdrop 内部，零透明破洞） ===
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(scheme.surface)
                     .layerBackdrop(
                         backdrop = bgBackdrop,
                         recordKey = bgRecordKey,
@@ -182,12 +199,12 @@ fun OnboardingScreen(
                 GlazeStaticAuroraBackground(
                     isFullSize = true,
                     isDark = isDark,
-                    effectBackground = settings.useDynamicBg,
+                    effectBackground = showAurora,
                     modifier = Modifier.fillMaxSize(),
                 ) {}
             }
 
-            // === 2. 前景内容（关闭融球组避免真机离屏合成错位，底部玻璃按钮直出零 graphicsLayer） ===
+            // === 2. 前景内容（关闭融球组，底部玻璃按钮直出零 graphicsLayer） ===
             GlassMeltGroup(
                 modifier = Modifier.fillMaxSize(),
                 config = remember { GlassMeltConfig(enabled = false) },
@@ -196,10 +213,12 @@ fun OnboardingScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(innerPadding),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     // 顶部步骤指示条 + 跳过入口
                     Row(
                         modifier = Modifier
+                            .widthIn(max = 520.dp)
                             .fillMaxWidth()
                             .padding(horizontal = 24.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -248,72 +267,105 @@ fun OnboardingScreen(
                             .fillMaxWidth(),
                         userScrollEnabled = true,
                     ) { page ->
-                        when (page) {
-                            0 -> OnboardingWelcomePage()
-                            1 -> OnboardingAppearancePage(
-                                settings = settings,
-                                bgBackdrop = bgBackdrop,
-                                onSelectMaterialLevel = onSelectMaterialLevel,
-                                onSelectThemeMode = onSelectThemeMode,
-                                onSelectAccentPreset = onSelectAccentPreset,
-                                onToggleDynamicBg = onToggleDynamicBg,
-                            )
-                            2 -> OnboardingTimerPage(
-                                settings = settings,
-                                bgBackdrop = bgBackdrop,
-                                onSelectClockStyle = onSelectClockStyle,
-                                onSelectDefaultFocusMinutes = onSelectDefaultFocusMinutes,
-                                onSelectTimerBgMode = onSelectTimerBgMode,
-                            )
-                            else -> OnboardingTodoPrefsPage(
-                                settings = settings,
-                                onToggleDefaultHideNextDay = onToggleDefaultHideNextDay,
-                                onToggleFixedSortOrder = onToggleFixedSortOrder,
-                                onToggleHideStrikethrough = onToggleHideStrikethrough,
-                                onToggleRememberExpand = onToggleRememberExpand,
-                            )
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.TopCenter,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .widthIn(max = 520.dp)
+                                    .fillMaxSize(),
+                            ) {
+                                when (page) {
+                                    0 -> OnboardingWelcomePage()
+                                    1 -> OnboardingAppearancePage(
+                                        settings = settings,
+                                        bgBackdrop = bgBackdrop,
+                                        onSelectMaterialLevel = onSelectMaterialLevel,
+                                        onSelectThemeMode = onSelectThemeMode,
+                                        onSelectAccentPreset = onSelectAccentPreset,
+                                        onToggleDynamicBg = onToggleDynamicBg,
+                                    )
+                                    2 -> OnboardingTimerPage(
+                                        settings = settings,
+                                        bgBackdrop = bgBackdrop,
+                                        onSelectClockStyle = onSelectClockStyle,
+                                        onSelectDefaultFocusMinutes = onSelectDefaultFocusMinutes,
+                                        onSelectTimerBgMode = onSelectTimerBgMode,
+                                    )
+                                    else -> OnboardingTodoPrefsPage(
+                                        settings = settings,
+                                        bgBackdrop = bgBackdrop,
+                                        onToggleDefaultHideNextDay = onToggleDefaultHideNextDay,
+                                        onToggleFixedSortOrder = onToggleFixedSortOrder,
+                                        onToggleHideStrikethrough = onToggleHideStrikethrough,
+                                        onToggleRememberExpand = onToggleRememberExpand,
+                                        onSelectGestureMode = onSelectGestureMode,
+                                    )
+                                }
+                            }
                         }
                     }
 
-                    // 底部固定操作栏（绝不包裹 graphicsLayer alpha/translationY，彻底杜绝花屏）
+                    // 底部固定操作栏（绝不包裹 graphicsLayer alpha/translationY，杜绝离屏裁切花屏）
                     Row(
                         modifier = Modifier
+                            .widthIn(max = 520.dp)
                             .fillMaxWidth()
                             .padding(horizontal = 24.dp, vertical = 20.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        if (pagerState.currentPage > 0) {
-                            FlatTextButton(
+                        val isFirst = pagerState.currentPage == 0
+                        val isLast = pagerState.currentPage == ONBOARDING_PAGE_COUNT - 1
+                        if (isFirst) {
+                            TextButton(
+                                text = "开始定制",
+                                onClick = {
+                                    scope.launch {
+                                        pagerState.animateScrollToPage(1)
+                                    }
+                                },
+                                backdrop = bgBackdrop,
+                                primary = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        } else {
+                            GlazeSecondaryGlassButton(
                                 text = "上一步",
                                 onClick = {
                                     scope.launch {
                                         pagerState.animateScrollToPage((pagerState.currentPage - 1).coerceAtLeast(0))
                                     }
                                 },
-                                textColor = scheme.onSurfaceSecondary,
+                                backdrop = bgBackdrop,
+                                modifier = Modifier.weight(0.38f),
+                            )
+                            TextButton(
+                                text = if (isLast) "进入 Glaze" else "下一步",
+                                onClick = {
+                                    if (isLast) {
+                                        onFinish()
+                                    } else {
+                                        scope.launch {
+                                            pagerState.animateScrollToPage(
+                                                (pagerState.currentPage + 1).coerceAtMost(ONBOARDING_PAGE_COUNT - 1),
+                                            )
+                                        }
+                                    }
+                                },
+                                backdrop = bgBackdrop,
+                                primary = true,
+                                modifier = Modifier.weight(0.62f),
                             )
                         }
-                        val isLast = pagerState.currentPage == ONBOARDING_PAGE_COUNT - 1
-                        TextButton(
-                            text = if (isLast) "开始使用 Glaze" else "下一步",
-                            onClick = {
-                                if (isLast) {
-                                    onFinish()
-                                } else {
-                                    scope.launch {
-                                        pagerState.animateScrollToPage(
-                                            (pagerState.currentPage + 1).coerceAtMost(ONBOARDING_PAGE_COUNT - 1),
-                                        )
-                                    }
-                                }
-                            },
-                            backdrop = bgBackdrop,
-                            primary = true,
-                            modifier = Modifier.weight(1f),
-                        )
                     }
                 }
+            }
+
+            // === 3. 官方开场水波揭幕（仅播一次，1.6s 后自动撤除零功耗） ===
+            if (supportsWaterRipple()) {
+                WaterRippleOverlay(progress = rippleProgress)
             }
         }
     }
@@ -323,18 +375,40 @@ fun OnboardingScreen(
 private fun OnboardingWelcomePage() {
     val scheme = NexioTheme.colorScheme
     val semantics = glazeSemanticColors()
+    val isDark = NexioTheme.isDark
+    val introProgress = remember { Animatable(0f) }
+
+    LaunchedEffect(Unit) {
+        introProgress.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(
+                durationMillis = 650,
+                delayMillis = 220,
+                easing = OobeQuartOutSoftStartEasing,
+            ),
+        )
+    }
+
+    val welcomeCardColors = CardDefaults.defaultColors(
+        color = scheme.surfaceContainer.copy(alpha = if (isDark) 0.78f else 0.88f),
+    )
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .overScrollVertical()
-            .padding(horizontal = 24.dp),
+            .padding(horizontal = 24.dp)
+            .graphicsLayer {
+                alpha = introProgress.value
+                translationY = (1f - introProgress.value) * 28.dp.toPx()
+            },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         Box(
             modifier = Modifier
-                .size(84.dp)
+                .size(92.dp)
                 .clip(ContinuousRoundedRectangle(24.dp)),
             contentAlignment = Alignment.Center,
         ) {
@@ -348,16 +422,22 @@ private fun OnboardingWelcomePage() {
                 painter = painterResource(id = R.drawable.ic_launcher_foreground),
                 contentDescription = "Glaze 图标",
                 contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = 1.38f
+                        scaleY = 1.38f
+                    },
             )
         }
 
         Spacer(Modifier.height(22.dp))
 
         NexioText(
-            text = "欢迎来到 Glaze",
-            style = NexioTheme.textStyles.title1,
-            color = scheme.onSurface,
+            text = "Glaze",
+            fontSize = 30.sp,
+            fontWeight = FontWeight.Medium,
+            color = scheme.primary,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(8.dp))
@@ -372,9 +452,10 @@ private fun OnboardingWelcomePage() {
 
         Card(
             modifier = Modifier.fillMaxWidth(),
-            insideMargin = PaddingValues(16.dp),
+            insideMargin = PaddingValues(18.dp),
+            colors = welcomeCardColors,
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
                 ONBOARDING_FEATURES.forEach { feature ->
                     val tintColor = semantics.chartPalette[feature.colorIndex % semantics.chartPalette.size]
                     Row(
@@ -392,7 +473,7 @@ private fun OnboardingWelcomePage() {
                                 imageVector = feature.icon,
                                 contentDescription = null,
                                 tint = semantics.onAccentSurface,
-                                modifier = Modifier.size(20.dp),
+                                modifier = Modifier.size(22.dp),
                             )
                         }
                         Column(modifier = Modifier.weight(1f)) {
@@ -469,14 +550,14 @@ private fun OnboardingAppearancePage(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     TextButton(
-                        text = "主按钮",
+                        text = "主玻璃按钮",
                         onClick = {},
                         backdrop = bgBackdrop,
                         primary = true,
                         modifier = Modifier.weight(1f),
                     )
                     GlazeSecondaryGlassButton(
-                        text = "次按钮",
+                        text = "次玻璃按钮",
                         onClick = {},
                         backdrop = bgBackdrop,
                         modifier = Modifier.weight(1f),
@@ -548,7 +629,9 @@ private fun OnboardingAppearancePage(
                                 .then(
                                     if (selected) {
                                         Modifier.glazeContinuousBorder(2.5.dp, scheme.onSurface, 18.dp)
-                                    } else Modifier,
+                                    } else {
+                                        Modifier
+                                    },
                                 ),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -591,6 +674,24 @@ private fun OnboardingTimerPage(
     val scheme = NexioTheme.colorScheme
     val isDark = NexioTheme.isDark
     val previewSeconds = settings.defaultFocusMinutes * 60
+    val stageUsesAurora = settings.timerBgMode != TimerBgMode.SOLID
+    val stageBgBackdrop = rememberGlazeSampleBackdrop()
+    val auroraVersion = rememberGlazeAuroraVersion()
+    val stageRecordKey = remember(
+        isDark,
+        stageUsesAurora,
+        settings.accentPresetId,
+        settings.customAccentArgb,
+        auroraVersion,
+    ) {
+        listOf(
+            isDark,
+            stageUsesAurora,
+            settings.accentPresetId,
+            settings.customAccentArgb,
+            auroraVersion,
+        )
+    }
 
     Column(
         modifier = Modifier
@@ -608,34 +709,44 @@ private fun OnboardingTimerPage(
                 color = scheme.onSurface,
             )
             NexioText(
-                text = "选择时钟风格、默认专注时长与计时背景",
+                text = "10 套高定玻璃预设，也可随时进入 DIY 工坊自由拼装",
                 style = NexioTheme.textStyles.body2,
                 color = scheme.onSurfaceVariantSummary,
             )
         }
 
-        // 静态时钟风格实时预览（不跑高频帧，1:1 正圆无裁切）
+        // 独立无环采样预览舞台：真实呈示 SoftGlass 玻璃时钟折射效果（236dp 避免下方百分比胶囊被裁切）
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(184.dp)
-                .clip(ContinuousRoundedRectangle(20.dp))
-                .glazeContinuousBorder(0.8.dp, scheme.dividerLine, 20.dp),
+                .height(236.dp)
+                .clip(ContinuousRoundedRectangle(22.dp))
+                .glazeContinuousBorder(0.8.dp, scheme.dividerLine, 22.dp),
             contentAlignment = Alignment.Center,
         ) {
-            if (settings.timerBgMode == TimerBgMode.DYNAMIC) {
-                GlazeStaticAuroraBackground(
-                    isFullSize = true,
-                    isDark = isDark,
-                    effectBackground = true,
-                    modifier = Modifier.fillMaxSize(),
-                ) {}
-            } else {
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .background(scheme.surfaceContainer),
-                )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .layerBackdrop(
+                        backdrop = stageBgBackdrop,
+                        recordKey = stageRecordKey,
+                        mustRecord = null,
+                    ),
+            ) {
+                if (stageUsesAurora) {
+                    GlazeStaticAuroraBackground(
+                        isFullSize = true,
+                        isDark = isDark,
+                        effectBackground = true,
+                        modifier = Modifier.fillMaxSize(),
+                    ) {}
+                } else {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(scheme.surfaceContainer),
+                    )
+                }
             }
             ClockFaceDisplay(
                 style = settings.clockStyle,
@@ -649,6 +760,7 @@ private fun OnboardingTimerPage(
                 showProgressRing = true,
                 compact = true,
                 diyConfig = settings.clockDiy,
+                backdrop = stageBgBackdrop,
             )
         }
 
@@ -727,10 +839,12 @@ private fun OnboardingTimerPage(
 @Composable
 private fun OnboardingTodoPrefsPage(
     settings: GlazeSettings,
+    bgBackdrop: GlassBackdrop,
     onToggleDefaultHideNextDay: (Boolean) -> Unit,
     onToggleFixedSortOrder: (Boolean) -> Unit,
     onToggleHideStrikethrough: (Boolean) -> Unit,
     onToggleRememberExpand: (Boolean) -> Unit,
+    onSelectGestureMode: (TodoGestureMode) -> Unit,
 ) {
     val scheme = NexioTheme.colorScheme
 
@@ -745,14 +859,29 @@ private fun OnboardingTodoPrefsPage(
         Spacer(Modifier.height(8.dp))
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             NexioText(
-                text = "定制待办展示习惯",
+                text = "定制待办习惯与手势",
                 style = NexioTheme.textStyles.title2,
                 color = scheme.onSurface,
             )
             NexioText(
-                text = "按个人偏好设置列表排序、划线与折叠方式",
+                text = "选择列表快捷手势，以及排序、划线与折叠偏好",
                 style = NexioTheme.textStyles.body2,
                 color = scheme.onSurfaceVariantSummary,
+            )
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            NexioText(
+                text = "快捷手势模式",
+                style = NexioTheme.textStyles.footnote1,
+                color = scheme.onSurfaceVariantSummary,
+            )
+            SegmentedControl(
+                options = TodoGestureMode.entries.map { it.label },
+                selectedIndex = TodoGestureMode.entries.indexOf(settings.todoGestureMode),
+                onSelect = { onSelectGestureMode(TodoGestureMode.entries[it]) },
+                backdrop = bgBackdrop,
+                modifier = Modifier.fillMaxWidth(),
             )
         }
 

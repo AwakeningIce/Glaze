@@ -122,9 +122,9 @@ private enum class UpdatePhase {
 
 private const val CURRENT_VERSION_NOTES =
     "### Glaze V4 预览版（${BuildConfig.VERSION_NAME}）\n" +
-        "- **图标重绘**：全新青蓝—靛紫通透渐变底 + 立体丝带「G × 时钟」融合标志，同步更新单色图标与设置底组图标。\n" +
-        "- **轻盈次玻璃按钮**：统一封装 `GlazeSecondaryGlassButton`（`0.06f` 极淡投影），全站悬浮次操作更通透轻盈。\n" +
-        "- **独立「更新 / 关于应用」**：参考极简设计拆分为独立网格纸版本卡更新页与动态极光关于页（含可折叠特别致谢）。"
+        "- **引导页 OOBE 重做**：接入官方 `WaterRippleOverlay` 开场水波揭幕与 `OobeQuartOutSoftStartEasing` 入场动效，更新全实心亮点图标、轻盈双玻璃底部栏、真实 `SoftGlass` 玻璃时钟预览舞台与快捷手势配置。\n" +
+        "- **图标与菜单精修**：扁平极简加粗 `G × 三柱` 青蓝紫渐变图标（同步单色图标与 tight 留白），「外观与玻璃材质」实心同源油漆刷，底栏 4 项统一实心风格，「更新」页右上角改用 `MorphDropdownMenu` 原位液态变形张开。\n" +
+        "- **弹窗材质根治**：修复关闭极光时的采样层透明破洞与二级页触发全局弹窗的视差右截断。"
 
 private fun extractDisplayMajorMinor(versionName: String): String {
     val clean = versionName.removePrefix("re-").removePrefix("beta-").removePrefix("v")
