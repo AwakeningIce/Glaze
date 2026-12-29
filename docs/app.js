@@ -426,7 +426,62 @@
     });
   }
 
-  // 自动同步 GitHub / Gitee Releases 最新版本号与 APK 下载链接（优先读取同源构建产物 version.json）
+  // 自动同步 GitHub / Gitee Releases 最新版本号与 APK 下载链接（同源 version.json + 双渠道实时兜底）
+  function extractVcFromRelease(rel) {
+    if (!rel) return null;
+    const sources = [];
+    if (Array.isArray(rel.assets)) {
+      rel.assets.forEach(function (a) {
+        if (a && a.name) sources.push(String(a.name));
+      });
+    }
+    if (rel.name) sources.push(String(rel.name));
+    if (rel.body) sources.push(String(rel.body));
+    for (let i = 0; i < sources.length; i++) {
+      const m = sources[i].match(/(?:vc|code|versionCode)\s*[-_:=：]?\s*(\d{1,6})/i) ||
+        sources[i].match(/(?:re|beta)-[\d.]+\s*[(\（]\s*(\d{1,6})\s*[)\）]/i);
+      if (m && m[1]) return Number(m[1]);
+    }
+    return null;
+  }
+
+  function parseTagScore(tag) {
+    const clean = String(tag || '').trim().toLowerCase();
+    const isRe = clean.indexOf('re-') === 0 ? 1 : 0;
+    const nums = (clean.match(/\d+/g) || []).map(Number);
+    return [isRe].concat(nums);
+  }
+
+  function compareTags(a, b) {
+    const sa = parseTagScore(a);
+    const sb = parseTagScore(b);
+    const len = Math.max(sa.length, sb.length);
+    for (let i = 0; i < len; i++) {
+      const va = sa[i] || 0;
+      const vb = sb[i] || 0;
+      if (va !== vb) return va - vb;
+    }
+    return 0;
+  }
+
+  function pickStableRelease(list) {
+    if (!Array.isArray(list) || !list.length) return null;
+    const nonDraft = list.filter(function (r) { return r && !r.draft; });
+    const stable = nonDraft.filter(function (r) {
+      const tag = String(r.tag_name || '').toLowerCase();
+      return !r.prerelease && tag.indexOf('beta') === -1;
+    });
+    return stable[0] || nonDraft[0] || null;
+  }
+
+  function extractApkUrl(rel) {
+    if (!rel || !Array.isArray(rel.assets)) return '';
+    const apk = rel.assets.find(function (a) {
+      return a && typeof a.name === 'string' && a.name.toLowerCase().endsWith('.apk') && a.browser_download_url;
+    });
+    return (apk && apk.browser_download_url) || '';
+  }
+
   function applyReleaseInfo(info) {
     if (!info || !info.tag) return;
     document.querySelectorAll('[data-glaze-version]').forEach(function (el) {
@@ -449,9 +504,33 @@
   function syncLatestRelease() {
     if (typeof fetch !== 'function') return;
 
-    let currentTag = '';
-    let currentCode = null;
-    let currentGiteeUrl = '';
+    const state = {
+      tag: '',
+      versionCode: null,
+      downloadUrl: '',
+      giteeDownloadUrl: ''
+    };
+
+    function mergeCandidate(cand) {
+      if (!cand || !cand.tag) return;
+      const cmp = state.tag ? compareTags(cand.tag, state.tag) : 1;
+      if (cmp > 0) {
+        state.tag = cand.tag;
+        state.versionCode = cand.versionCode || null;
+        state.downloadUrl = cand.downloadUrl || ('https://github.com/AwakeningIce/Glaze/releases/tag/' + cand.tag);
+        state.giteeDownloadUrl = cand.giteeDownloadUrl || ('https://gitee.com/AwakeningIce/Glaze/releases/tag/' + cand.tag);
+        applyReleaseInfo(state);
+      } else if (cmp === 0) {
+        if (!state.versionCode && cand.versionCode) state.versionCode = cand.versionCode;
+        if (cand.downloadUrl && state.downloadUrl.indexOf('/releases/download/') === -1) {
+          state.downloadUrl = cand.downloadUrl;
+        }
+        if (cand.giteeDownloadUrl && state.giteeDownloadUrl.indexOf('/releases/download/') === -1) {
+          state.giteeDownloadUrl = cand.giteeDownloadUrl;
+        }
+        applyReleaseInfo(state);
+      }
+    }
 
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' })
       .then(function (res) {
@@ -460,60 +539,72 @@
       })
       .then(function (localInfo) {
         if (localInfo && localInfo.tag) {
-          currentTag = String(localInfo.tag).trim();
-          currentCode = localInfo.versionCode || null;
-          currentGiteeUrl = localInfo.giteeDownloadUrl || '';
-          applyReleaseInfo({
-            tag: currentTag,
-            versionCode: currentCode,
+          mergeCandidate({
+            tag: String(localInfo.tag).trim(),
+            versionCode: localInfo.versionCode || null,
             downloadUrl: localInfo.downloadUrl || '',
-            giteeDownloadUrl: currentGiteeUrl
+            giteeDownloadUrl: localInfo.giteeDownloadUrl || ''
           });
         }
       })
       .catch(function () {})
       .finally(function () {
-        const CACHE_KEY = 'glaze_latest_release_v3';
-        const CACHE_TTL = 5 * 60 * 1000;
+        const CACHE_KEY = 'glaze_latest_release_v4';
+        const CACHE_TTL = 60 * 1000;
         try {
           const cached = sessionStorage.getItem(CACHE_KEY);
           if (cached) {
             const parsed = JSON.parse(cached);
-            if (parsed && Date.now() - parsed.ts < CACHE_TTL && parsed.data && parsed.data.tag) {
-              if (!currentTag || parsed.data.tag !== currentTag) {
-                applyReleaseInfo(parsed.data);
-              }
+            if (parsed && Date.now() - parsed.ts < CACHE_TTL && parsed.data) {
+              mergeCandidate(parsed.data);
               return;
             }
           }
         } catch (_) {}
 
-        fetch('https://api.github.com/repos/AwakeningIce/Glaze/releases/latest', {
+        const ghReq = fetch('https://api.github.com/repos/AwakeningIce/Glaze/releases?per_page=5', {
           headers: { Accept: 'application/vnd.github+json' }
         })
           .then(function (res) {
-            if (!res.ok) throw new Error('HTTP ' + res.status);
+            if (!res.ok) throw new Error('GH ' + res.status);
             return res.json();
           })
-          .then(function (release) {
-            const tag = release && release.tag_name ? String(release.tag_name).trim() : '';
-            if (!tag) return;
-            const assets = Array.isArray(release.assets) ? release.assets : [];
-            const apkAsset = assets.find(function (a) {
-              return a && typeof a.name === 'string' && a.name.toLowerCase().endsWith('.apk') && a.browser_download_url;
-            });
-            const info = {
-              tag: tag,
-              versionCode: tag === currentTag ? currentCode : null,
-              downloadUrl: (apkAsset && apkAsset.browser_download_url) || release.html_url || '',
-              giteeDownloadUrl: tag === currentTag ? currentGiteeUrl : ''
+          .then(function (list) {
+            const rel = pickStableRelease(list);
+            if (!rel || !rel.tag_name) return null;
+            return {
+              tag: String(rel.tag_name).trim(),
+              versionCode: extractVcFromRelease(rel),
+              downloadUrl: extractApkUrl(rel) || rel.html_url || ''
             };
-            applyReleaseInfo(info);
-            try {
-              sessionStorage.setItem(CACHE_KEY, JSON.stringify({ ts: Date.now(), data: info }));
-            } catch (_) {}
           })
-          .catch(function () {});
+          .catch(function () { return null; });
+
+        const giteeReq = fetch('https://gitee.com/api/v5/repos/AwakeningIce/Glaze/releases?per_page=5&direction=desc')
+          .then(function (res) {
+            if (!res.ok) throw new Error('Gitee ' + res.status);
+            return res.json();
+          })
+          .then(function (list) {
+            const rel = pickStableRelease(list);
+            if (!rel || !rel.tag_name) return null;
+            const tag = String(rel.tag_name).trim();
+            return {
+              tag: tag,
+              versionCode: extractVcFromRelease(rel),
+              giteeDownloadUrl: extractApkUrl(rel) || ('https://gitee.com/AwakeningIce/Glaze/releases/tag/' + tag)
+            };
+          })
+          .catch(function () { return null; });
+
+        Promise.all([ghReq, giteeReq]).then(function (results) {
+          results.forEach(function (cand) { mergeCandidate(cand); });
+          if (state.tag) {
+            try {
+              sessionStorage.setItem(CACHE_KEY, JSON.stringify({ ts: Date.now(), data: state }));
+            } catch (_) {}
+          }
+        });
       });
   }
 

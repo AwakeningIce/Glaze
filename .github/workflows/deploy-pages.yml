@@ -6,7 +6,6 @@ on:
       - main
     paths:
       - 'docs/**'
-      - 'glaze/app/build.gradle.kts'
       - '.github/workflows/deploy-pages.yml'
   release:
     types:
