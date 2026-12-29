@@ -27,9 +27,9 @@ class GitHubStorageAdapter(
 
     private fun validateConfig() {
         require(repo.matches(Regex("^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$"))) {
-            "仓库格式应为 owner/repo，例如 AwakeningIce/glaze-cloud"
+            "GitHub 云同步服务配置无效"
         }
-        require(token.isNotBlank()) { "请填写 GitHub 访问令牌（Token）" }
+        require(token.isNotBlank()) { "当前版本未内置 GitHub 云同步服务，请切换线路或使用内置版" }
     }
 
     private fun encodePath(relativePath: String): String =
@@ -59,15 +59,14 @@ class GitHubStorageAdapter(
                         val obj = json.parseToJsonElement(text).jsonObject
                         val canPush = obj["permissions"]?.jsonObject?.get("push")?.jsonPrimitive?.booleanOrNull
                         if (canPush == false) {
-                            throw IllegalStateException("Token 对该仓库没有写入权限，请勾选 Contents: Read and write")
+                            throw IllegalStateException("GitHub 云同步线路当前无写入权限")
                         }
-                        val isPrivate = obj["private"]?.jsonPrimitive?.booleanOrNull == true
-                        "已连通 $repo（${if (isPrivate) "私有库" else "公开库"}）"
+                        "GitHub 云同步线路连接正常"
                     }
-                    401 -> throw IllegalStateException("GitHub Token 无效或已过期（HTTP 401）")
-                    403 -> throw IllegalStateException("权限不足或触发速率限制（HTTP 403）")
-                    404 -> throw IllegalStateException("未找到仓库 $repo 或 Token 无访问权限（HTTP 404）")
-                    else -> throw IllegalStateException("连接失败（HTTP $code）")
+                    401 -> throw IllegalStateException("GitHub 云同步鉴权失败（HTTP 401）")
+                    403 -> throw IllegalStateException("GitHub 云同步权限不足或触发限流（HTTP 403）")
+                    404 -> throw IllegalStateException("GitHub 云同步服务暂不可用（HTTP 404）")
+                    else -> throw IllegalStateException("GitHub 云同步连接失败（HTTP $code）")
                 }
             } finally {
                 conn.disconnect()
@@ -99,9 +98,9 @@ class GitHubStorageAdapter(
                     }
                     RemoteFile(content = decoded, revision = sha)
                 }
-                401 -> throw IllegalStateException("GitHub Token 无效或已过期（HTTP 401）")
-                403 -> throw IllegalStateException("权限不足（HTTP 403）")
-                else -> throw IllegalStateException("读取远端文件失败（HTTP $code）")
+                401 -> throw IllegalStateException("GitHub 云同步鉴权失败（HTTP 401）")
+                403 -> throw IllegalStateException("GitHub 云同步权限不足（HTTP 403）")
+                else -> throw IllegalStateException("读取云端数据失败（HTTP $code）")
             }
         } finally {
             conn.disconnect()
@@ -156,8 +155,8 @@ class GitHubStorageAdapter(
                     obj["content"]?.jsonObject?.get("sha")?.jsonPrimitive?.content
                 }
                 409 -> throw SyncConflictException("云端文件已被其他设备更新，正在重新合并")
-                401 -> throw IllegalStateException("GitHub Token 无效或已过期（HTTP 401）")
-                403 -> throw IllegalStateException("写入被拒绝，请确认 Token 具备 Contents 写权限（HTTP 403）")
+                401 -> throw IllegalStateException("GitHub 云同步鉴权失败（HTTP 401）")
+                403 -> throw IllegalStateException("GitHub 云同步写入被拒绝（HTTP 403）")
                 422 -> throw SyncConflictException("远端版本校验不一致，正在重试合并")
                 else -> throw IllegalStateException("写入云端失败（HTTP $code）")
             }
@@ -180,9 +179,9 @@ class GiteeStorageAdapter(
 
     private fun validateConfig() {
         require(repo.matches(Regex("^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$"))) {
-            "Gitee 仓库格式应为 owner/repo，例如 AwakeningIce/glaze-cloud"
+            "Gitee 云同步服务配置无效"
         }
-        require(token.isNotBlank()) { "请填写 Gitee 私人令牌" }
+        require(token.isNotBlank()) { "当前版本未内置 Gitee 云同步服务，请切换线路或使用内置版" }
     }
 
     private fun encodePath(relativePath: String): String =
@@ -211,15 +210,14 @@ class GiteeStorageAdapter(
                         val obj = json.parseToJsonElement(text).jsonObject
                         val canPush = obj["permissions"]?.jsonObject?.get("push")?.jsonPrimitive?.booleanOrNull
                         if (canPush == false) {
-                            throw IllegalStateException("Gitee 私人令牌对该仓库没有写入权限，请勾选 projects 权限")
+                            throw IllegalStateException("Gitee 云同步线路当前无写入权限")
                         }
-                        val isPrivate = obj["private"]?.jsonPrimitive?.booleanOrNull == true
-                        "已连通 Gitee $repo（${if (isPrivate) "私有库" else "公开库"}）"
+                        "Gitee 云同步线路连接正常"
                     }
-                    401 -> throw IllegalStateException("Gitee 私人令牌无效或已过期（HTTP 401）")
-                    403 -> throw IllegalStateException("Gitee 权限不足或触发限流（HTTP 403）")
-                    404 -> throw IllegalStateException("未找到 Gitee 仓库 $repo 或令牌无访问权限（HTTP 404）")
-                    else -> throw IllegalStateException("Gitee 连接失败（HTTP $code）")
+                    401 -> throw IllegalStateException("Gitee 云同步鉴权失败（HTTP 401）")
+                    403 -> throw IllegalStateException("Gitee 云同步权限不足或触发限流（HTTP 403）")
+                    404 -> throw IllegalStateException("Gitee 云同步服务暂不可用（HTTP 404）")
+                    else -> throw IllegalStateException("Gitee 云同步连接失败（HTTP $code）")
                 }
             } finally {
                 conn.disconnect()
@@ -255,9 +253,9 @@ class GiteeStorageAdapter(
                     }
                     RemoteFile(content = decoded, revision = sha)
                 }
-                401 -> throw IllegalStateException("Gitee 私人令牌无效或已过期（HTTP 401）")
-                403 -> throw IllegalStateException("Gitee 权限不足（HTTP 403）")
-                else -> throw IllegalStateException("读取 Gitee 远端文件失败（HTTP $code）")
+                401 -> throw IllegalStateException("Gitee 云同步鉴权失败（HTTP 401）")
+                403 -> throw IllegalStateException("Gitee 云同步权限不足（HTTP 403）")
+                else -> throw IllegalStateException("读取 Gitee 云端数据失败（HTTP $code）")
             }
         } finally {
             conn.disconnect()
@@ -305,9 +303,9 @@ class GiteeStorageAdapter(
                     }
                     throw IllegalStateException("写入 Gitee 失败（HTTP 400）")
                 }
-                401 -> throw IllegalStateException("Gitee 私人令牌无效或已过期（HTTP 401）")
-                403 -> throw IllegalStateException("Gitee 写入被拒绝，请确认令牌具备写权限（HTTP 403）")
-                else -> throw IllegalStateException("写入 Gitee 失败（HTTP $code）")
+                401 -> throw IllegalStateException("Gitee 云同步鉴权失败（HTTP 401）")
+                403 -> throw IllegalStateException("Gitee 云同步写入被拒绝（HTTP 403）")
+                else -> throw IllegalStateException("写入 Gitee 云端失败（HTTP $code）")
             }
         } finally {
             conn.disconnect()

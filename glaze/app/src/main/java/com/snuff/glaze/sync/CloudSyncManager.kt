@@ -144,8 +144,11 @@ class CloudSyncManager(
     }
 
     private fun Preferences.toUiState(): CloudSyncUiState {
-        val backend = this[Keys.BACKEND]?.let { runCatching { SyncBackendType.valueOf(it) }.getOrNull() }
-            ?: SyncBackendType.GITEE
+        val rawBackend = this[Keys.BACKEND]?.let { runCatching { SyncBackendType.valueOf(it) }.getOrNull() }
+        val backend = when (rawBackend) {
+            SyncBackendType.GITHUB, SyncBackendType.GITEE -> rawBackend
+            else -> SyncBackendType.GITEE
+        }
         return CloudSyncUiState(
             loaded = true,
             loggedIn = this[Keys.LOGGED_IN] ?: false,
@@ -245,27 +248,55 @@ class CloudSyncManager(
         SyncBackendType.WEBDAV -> WebDavStorageAdapter(webDavUrl, webDavUser, webDavPass)
     }
 
+    private fun normalizeBackend(backend: SyncBackendType): SyncBackendType =
+        when (backend) {
+            SyncBackendType.GITHUB, SyncBackendType.GITEE -> backend
+            SyncBackendType.WEBDAV -> SyncBackendType.GITEE
+        }
+
+    private fun buildBuiltInAdapter(backend: SyncBackendType): CloudStorageAdapter =
+        when (normalizeBackend(backend)) {
+            SyncBackendType.GITHUB -> GitHubStorageAdapter(
+                CloudSyncUiState.DEFAULT_GITHUB_REPO,
+                CloudSyncUiState.DEFAULT_GITHUB_BRANCH,
+                BuildConfig.BUILTIN_GITHUB_TOKEN,
+            )
+            else -> GiteeStorageAdapter(
+                CloudSyncUiState.DEFAULT_GITEE_REPO,
+                CloudSyncUiState.DEFAULT_GITEE_BRANCH,
+                BuildConfig.BUILTIN_GITEE_TOKEN,
+            )
+        }
+
     private suspend fun buildCurrentAdapter(): CloudStorageAdapter {
         val prefs = context.glazeSyncDataStore.data.first()
-        val backend = prefs[Keys.BACKEND]?.let { runCatching { SyncBackendType.valueOf(it) }.getOrNull() }
-            ?: SyncBackendType.GITEE
-        return buildAdapter(
-            backend = backend,
-            githubRepo = prefs[Keys.GITHUB_REPO] ?: CloudSyncUiState.DEFAULT_GITHUB_REPO,
-            githubBranch = prefs[Keys.GITHUB_BRANCH] ?: CloudSyncUiState.DEFAULT_GITHUB_BRANCH,
-            githubToken = resolveGitHubToken(SyncCrypto.decryptLocal(prefs[Keys.GITHUB_TOKEN_ENC].orEmpty())),
-            giteeRepo = prefs[Keys.GITEE_REPO] ?: CloudSyncUiState.DEFAULT_GITEE_REPO,
-            giteeBranch = prefs[Keys.GITEE_BRANCH] ?: CloudSyncUiState.DEFAULT_GITEE_BRANCH,
-            giteeToken = resolveGiteeToken(SyncCrypto.decryptLocal(prefs[Keys.GITEE_TOKEN_ENC].orEmpty())),
-            webDavUrl = prefs[Keys.WEBDAV_URL].orEmpty(),
-            webDavUser = prefs[Keys.WEBDAV_USER].orEmpty(),
-            webDavPass = SyncCrypto.decryptLocal(prefs[Keys.WEBDAV_PASS_ENC].orEmpty()),
-        )
+        val rawBackend = prefs[Keys.BACKEND]?.let { runCatching { SyncBackendType.valueOf(it) }.getOrNull() }
+        val backend = normalizeBackend(rawBackend ?: SyncBackendType.GITEE)
+        return when (backend) {
+            SyncBackendType.GITHUB -> GitHubStorageAdapter(
+                CloudSyncUiState.DEFAULT_GITHUB_REPO,
+                CloudSyncUiState.DEFAULT_GITHUB_BRANCH,
+                BuildConfig.BUILTIN_GITHUB_TOKEN.ifBlank {
+                    SyncCrypto.decryptLocal(prefs[Keys.GITHUB_TOKEN_ENC].orEmpty())
+                },
+            )
+            else -> GiteeStorageAdapter(
+                CloudSyncUiState.DEFAULT_GITEE_REPO,
+                CloudSyncUiState.DEFAULT_GITEE_BRANCH,
+                BuildConfig.BUILTIN_GITEE_TOKEN.ifBlank {
+                    SyncCrypto.decryptLocal(prefs[Keys.GITEE_TOKEN_ENC].orEmpty())
+                },
+            )
+        }
     }
 
     private fun profilePath(username: String) = "accounts/$username/profile.json"
     private fun syncDataPath(username: String) = "accounts/$username/sync.json"
     private fun preferencesPath(username: String) = "accounts/$username/preferences.json"
+
+    suspend fun testConnection(backend: SyncBackendType): Result<String> = runCatching {
+        buildBuiltInAdapter(backend).testConnection().getOrThrow()
+    }
 
     suspend fun testConnection(
         backend: SyncBackendType,
@@ -278,26 +309,71 @@ class CloudSyncManager(
         webDavUrl: String,
         webDavUser: String,
         webDavPass: String,
-    ): Result<String> = runCatching {
-        val adapter = buildAdapter(
-            backend = backend,
-            githubRepo = githubRepo,
-            githubBranch = githubBranch,
-            githubToken = githubToken,
-            giteeRepo = giteeRepo,
-            giteeBranch = giteeBranch,
-            giteeToken = giteeToken,
-            webDavUrl = webDavUrl,
-            webDavUser = webDavUser,
-            webDavPass = webDavPass,
-        )
-        adapter.testConnection().getOrThrow()
-    }
+    ): Result<String> = testConnection(backend)
 
     suspend fun testCurrentConnection(): Result<String> = runCatching {
         ensureLoaded()
         buildCurrentAdapter().testConnection().getOrThrow()
     }
+
+    /** 已登录状态下快速切换同步线路（仅支持 Gitee / GitHub），先验连通再落盘避免切错断联。 */
+    suspend fun switchBackend(target: SyncBackendType): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            ensureLoaded()
+            val normalized = normalizeBackend(target)
+            buildBuiltInAdapter(normalized).testConnection().getOrThrow()
+            editPrefs { p ->
+                p[Keys.BACKEND] = normalized.name
+                p[Keys.GITHUB_REPO] = CloudSyncUiState.DEFAULT_GITHUB_REPO
+                p[Keys.GITHUB_BRANCH] = CloudSyncUiState.DEFAULT_GITHUB_BRANCH
+                p[Keys.GITEE_REPO] = CloudSyncUiState.DEFAULT_GITEE_REPO
+                p[Keys.GITEE_BRANCH] = CloudSyncUiState.DEFAULT_GITEE_BRANCH
+                p[Keys.LAST_SYNC_ERROR] = ""
+                p[Keys.LAST_SYNC_MESSAGE] = "已切换至 ${normalized.label} 线路"
+            }
+            "已切换至 ${normalized.label} 同步线路"
+        }
+    }
+
+    suspend fun registerAccount(
+        backend: SyncBackendType,
+        rawUsername: String,
+        rawNickname: String,
+        password: String,
+    ): Result<SyncResult> = registerAccount(
+        backend = backend,
+        githubRepo = CloudSyncUiState.DEFAULT_GITHUB_REPO,
+        githubBranch = CloudSyncUiState.DEFAULT_GITHUB_BRANCH,
+        githubToken = BuildConfig.BUILTIN_GITHUB_TOKEN,
+        giteeRepo = CloudSyncUiState.DEFAULT_GITEE_REPO,
+        giteeBranch = CloudSyncUiState.DEFAULT_GITEE_BRANCH,
+        giteeToken = BuildConfig.BUILTIN_GITEE_TOKEN,
+        webDavUrl = "",
+        webDavUser = "",
+        webDavPass = "",
+        rawUsername = rawUsername,
+        rawNickname = rawNickname,
+        password = password,
+    )
+
+    suspend fun loginAccount(
+        backend: SyncBackendType,
+        rawUsername: String,
+        password: String,
+    ): Result<SyncResult> = loginAccount(
+        backend = backend,
+        githubRepo = CloudSyncUiState.DEFAULT_GITHUB_REPO,
+        githubBranch = CloudSyncUiState.DEFAULT_GITHUB_BRANCH,
+        githubToken = BuildConfig.BUILTIN_GITHUB_TOKEN,
+        giteeRepo = CloudSyncUiState.DEFAULT_GITEE_REPO,
+        giteeBranch = CloudSyncUiState.DEFAULT_GITEE_BRANCH,
+        giteeToken = BuildConfig.BUILTIN_GITEE_TOKEN,
+        webDavUrl = "",
+        webDavUser = "",
+        webDavPass = "",
+        rawUsername = rawUsername,
+        password = password,
+    )
 
     suspend fun registerAccount(
         backend: SyncBackendType,
