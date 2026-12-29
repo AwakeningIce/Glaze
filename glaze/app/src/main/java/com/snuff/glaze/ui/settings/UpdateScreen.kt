@@ -3,6 +3,7 @@ package com.snuff.glaze.ui.settings
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,6 +11,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -40,20 +44,25 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.haooz.nexioui.button.Button
 import com.haooz.nexioui.button.ButtonDefaults
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.card.CardDefaults
+import com.haooz.nexioui.dropdown.MorphDropdownMenu
+import com.haooz.nexioui.dropdown.MorphDropdownMenuItem
+import com.haooz.nexioui.dropdown.MorphDropdownShadowPadding
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.ChevronBackward
 import com.haooz.nexioui.icon.extended.ChevronForward
@@ -61,9 +70,6 @@ import com.haooz.nexioui.icon.extended.More
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.overlaydialog.OverlayDialog
 import com.haooz.nexioui.overlaydialog.overlayDialogBackdrop
-import com.haooz.nexioui.overlaypopup.OverlayPopup
-import com.haooz.nexioui.overlaypopup.PopupAlignment
-import com.haooz.nexioui.overlaypopup.PopupColumn
 import com.haooz.nexioui.pressfeedback.SinkFeedback
 import com.haooz.nexioui.progressbar.ProgressBar
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
@@ -74,8 +80,10 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textfield.TextField
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
+import com.haooz.nexioui.topappbar.CollapsibleTopAppBarDefaults
 import com.haooz.nexioui.topappbar.rememberSharedScrollBehavior
 import com.haooz.nexioui.topappbar.topBarContentTopPadding
+import com.haooz.nexioui.topbarmaterial.rememberTopBarMaterialState
 import com.haooz.nexioui.window.isTabletWidth
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.shape.ContinuousCapsule
@@ -144,12 +152,22 @@ fun UpdateScreen(
     val pageBackdrop = rememberGlazeSampleBackdrop()
     val dialogBackdrop = overlayDialogBackdrop(pageBackdrop)
     val scrollBehavior = rememberSharedScrollBehavior()
+    val topBarMaterial = rememberTopBarMaterialState(scrollBehavior)
     val listState = rememberLazyListState()
     val settleTick = rememberScrollSettleTick(listState)
     val auroraVersion = rememberGlazeAuroraVersion()
+    val density = LocalDensity.current
+    val statusBarTopPx = with(density) { WindowInsets.statusBars.asPaddingValues().calculateTopPadding().toPx() }
+    val shadowPadPx = with(density) { MorphDropdownShadowPadding.toPx() }
+    val fallbackOffsetX = with(density) { (MorphDropdownShadowPadding - 16.dp).toPx() }
+    val fallbackOffsetY = with(density) {
+        statusBarTopPx + (CollapsibleTopAppBarDefaults.CollapsedHeight - 42.dp).toPx() / 2f - shadowPadPx
+    }
 
     var showMoreMenu by remember { mutableStateOf(false) }
-    var moreAnchorSize by remember { mutableStateOf(IntSize.Zero) }
+    var rootTopLeft by remember { mutableStateOf(Offset.Zero) }
+    var rootWidthPx by remember { mutableFloatStateOf(0f) }
+    var moreSlotTopRight by remember { mutableStateOf<Offset?>(null) }
     var showChannelDialog by remember { mutableStateOf(false) }
     var editingChannel by remember(updateChannel) { mutableStateOf(updateChannel) }
     var editingGiteeRepo by remember(giteeReleaseRepo) { mutableStateOf(giteeReleaseRepo) }
@@ -252,7 +270,14 @@ fun UpdateScreen(
         modifier = Modifier.fillMaxSize(),
         containerColor = scheme.surface,
     ) { innerPadding ->
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .onGloballyPositioned { coords ->
+                    rootTopLeft = coords.positionInRoot()
+                    rootWidthPx = coords.size.width.toFloat()
+                },
+        ) {
             // 整页内容采样层（兄弟节点按钮绝不放入其中）
             Box(
                 modifier = Modifier
@@ -327,6 +352,7 @@ fun UpdateScreen(
             CollapsibleTopAppBar(
                 title = "更新",
                 largeTitle = "更新",
+                materialState = topBarMaterial,
                 titleStartAligned = isTabletWidth(),
                 scrollBehavior = scrollBehavior,
                 startAction = if (embedded) null else { backdropAlpha, shadowAlpha ->
@@ -339,63 +365,73 @@ fun UpdateScreen(
                         shadowAlpha = shadowAlpha,
                     )
                 },
-                endAction = { backdropAlpha, shadowAlpha ->
-                    Box(modifier = Modifier.onSizeChanged { moreAnchorSize = it }) {
-                        IconButton(
-                            onClick = { showMoreMenu = true },
-                            backdrop = pageBackdrop,
-                            icon = NexioIcons.More,
-                            contentDescription = "更多选项",
-                            backdropAlpha = backdropAlpha,
-                            shadowAlpha = shadowAlpha,
-                        )
-                        OverlayPopup(
-                            show = showMoreMenu,
-                            onDismissRequest = { showMoreMenu = false },
-                            alignment = PopupAlignment.End,
-                            anchorOffsetY = (-48).dp,
-                            liquidGlassBackdrop = dialogBackdrop,
-                            collapseSize = if (moreAnchorSize.width > 0) moreAnchorSize else null,
-                        ) {
-                            PopupColumn {
-                                val menuItems = listOf(
-                                    "切换更新渠道（${updateChannel.label}）" to {
-                                        showMoreMenu = false
-                                        editingChannel = updateChannel
-                                        editingGiteeRepo = giteeReleaseRepo
-                                        showChannelDialog = true
-                                    },
-                                    "前往 ${updateChannel.label} 发包页" to {
-                                        showMoreMenu = false
-                                        uriHandler.openUri(AppUpdater.releasesPageUrl(updateChannel, giteeReleaseRepo))
-                                    },
+                endAction = { _, _ ->
+                    // 占位槽：实际「更多」圆按钮由下方 MorphDropdownMenu 承接，实现原位液态变形张开
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .onGloballyPositioned { coords ->
+                                val pos = coords.positionInRoot()
+                                moreSlotTopRight = Offset(
+                                    x = pos.x + coords.size.width - rootTopLeft.x,
+                                    y = pos.y - rootTopLeft.y,
                                 )
-                                menuItems.forEach { (label, action) ->
-                                    val itemInteraction = remember { MutableInteractionSource() }
-                                    val itemSink = remember { SinkFeedback() }
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable(
-                                                interactionSource = itemInteraction,
-                                                indication = itemSink,
-                                                onClick = action,
-                                            )
-                                            .padding(horizontal = 20.dp, vertical = 14.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        NexioText(
-                                            text = label,
-                                            style = NexioTheme.textStyles.body2,
-                                            color = scheme.onSurface,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
+                            },
+                    )
                 },
             )
+
+            if (showMoreMenu) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(Unit) {
+                            detectTapGestures { showMoreMenu = false }
+                        },
+                )
+            }
+
+            Box(modifier = Modifier.align(Alignment.TopEnd)) {
+                MorphDropdownMenu(
+                    show = showMoreMenu,
+                    backdrop = pageBackdrop,
+                    triggerIcon = NexioIcons.More,
+                    triggerContentDescription = "更多选项",
+                    offsetPx = {
+                        val slot = moreSlotTopRight
+                        if (slot != null && rootWidthPx > 0f) {
+                            Offset(
+                                x = slot.x - (rootWidthPx - shadowPadPx),
+                                y = slot.y - shadowPadPx,
+                            )
+                        } else {
+                            Offset(x = fallbackOffsetX, y = fallbackOffsetY)
+                        }
+                    },
+                    materialAlpha = topBarMaterial.alpha(),
+                    onExpand = { showMoreMenu = true },
+                    onDismiss = { showMoreMenu = false },
+                ) {
+                    MorphDropdownMenuItem(
+                        text = "切换更新渠道",
+                        summary = updateChannel.label,
+                        onClick = {
+                            showMoreMenu = false
+                            editingChannel = updateChannel
+                            editingGiteeRepo = giteeReleaseRepo
+                            showChannelDialog = true
+                        },
+                    )
+                    MorphDropdownMenuItem(
+                        text = "前往发包页",
+                        summary = updateChannel.label,
+                        onClick = {
+                            showMoreMenu = false
+                            uriHandler.openUri(AppUpdater.releasesPageUrl(updateChannel, giteeReleaseRepo))
+                        },
+                    )
+                }
+            }
 
             // 底部悬浮轻盈次玻璃按钮（兄弟层，零自采样，0.06f 极淡投影）
             GlazeSecondaryGlassButton(
