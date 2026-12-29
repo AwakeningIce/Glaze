@@ -101,9 +101,11 @@ import com.snuff.glaze.ui.components.GlazeEmptyCard
 import com.snuff.glaze.ui.components.GlazeFloatingGlassCapsule
 import com.snuff.glaze.ui.components.GlazeSnackbarState
 import com.snuff.glaze.ui.components.GlazeStaticAuroraBackground
+import com.snuff.glaze.ui.components.GlazeSubPageBackdropRegistry
 import com.snuff.glaze.ui.components.LocalEmbeddedInSplitPane
 import com.snuff.glaze.ui.components.LocalGlazeAuroraBackdrop
 import com.snuff.glaze.ui.components.LocalGlazeSnackbar
+import com.snuff.glaze.ui.components.LocalGlazeSubPageBackdropRegistry
 import com.snuff.glaze.ui.components.rememberGlazeAuroraVersion
 import com.snuff.glaze.ui.components.rememberGlazeSampleBackdrop
 import com.snuff.glaze.ui.components.rememberScrollSettleTick
@@ -704,6 +706,7 @@ fun GlazeApp(
 
             // 背景模糊层经高半径高斯糊化，0.35f 采样较 0.5f 减少 51% 离屏像素填充与带宽，视觉无损
             val pageBackdrop = rememberGlazeSampleBackdrop(recordScale = 0.35f)
+            val subPageBackdropRegistry = remember { GlazeSubPageBackdropRegistry() }
             val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
             val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             val showTimerOverlay = timerShell.isFullscreenVisible && timerShell.phase != TimerPhase.IDLE
@@ -932,7 +935,6 @@ fun GlazeApp(
                             Box(
                                 Modifier
                                     .fillMaxSize()
-                                    .background(scheme.surface)
                                     .layerBackdrop(
                                         backdrop = pageBackdrop,
                                         recordKey = mainRecordKey,
@@ -954,7 +956,6 @@ fun GlazeApp(
                                     isDark = isDark,
                                     effectBackground = effectiveUseDynamicBg,
                                     isFullSize = true,
-                                    drawBaseSurface = false,
                                     modifier = auroraLayerMod,
                                 ) {}
                                 GlassMeltGroup(config = remember { GlassMeltConfig(enabled = false) }) {
@@ -1310,36 +1311,40 @@ fun GlazeApp(
                     }
 
                     // === 5. 二级页面栈 ===
-                    NexioNavStack(
-                        routes = navStack.toList(),
-                        current = navStack.lastOrNull(),
-                        direction = navDirection,
-                        lastPopped = lastPopped,
-                        routeKey = { it.key },
-                        mainTransition = mainTransition,
-                        screenCornerRadii = screenCornerRadii,
-                        onBack = { popRoute() },
-                        predictiveBackEnabled = { false },
-                    ) { _, route ->
-                        when (route) {
-                            is GlazeRoute.TodoDetail -> {
-                                val item = todos.firstOrNull { it.id == route.todoId }
-                                if (item != null) renderTodoDetailContent(item)
-                                else Box(Modifier.fillMaxSize().background(scheme.surface))
+                    CompositionLocalProvider(
+                        LocalGlazeSubPageBackdropRegistry provides subPageBackdropRegistry,
+                    ) {
+                        NexioNavStack(
+                            routes = navStack.toList(),
+                            current = navStack.lastOrNull(),
+                            direction = navDirection,
+                            lastPopped = lastPopped,
+                            routeKey = { it.key },
+                            mainTransition = mainTransition,
+                            screenCornerRadii = screenCornerRadii,
+                            onBack = { popRoute() },
+                            predictiveBackEnabled = { false },
+                        ) { _, route ->
+                            when (route) {
+                                is GlazeRoute.TodoDetail -> {
+                                    val item = todos.firstOrNull { it.id == route.todoId }
+                                    if (item != null) renderTodoDetailContent(item)
+                                    else Box(Modifier.fillMaxSize().background(scheme.surface))
+                                }
+                                GlazeRoute.SortTodos -> SortTodoScreen(
+                                    todos = todos,
+                                    useDynamicBg = settings.useDynamicBg,
+                                    onSaveOrder = { orderedIds ->
+                                        scope.launch {
+                                            container.repository.reorderTodos(orderedIds)
+                                            popRoute()
+                                        }
+                                    },
+                                    onBack = { popRoute() },
+                                )
+                                GlazeRoute.Breathe -> BreatheScreen(onBack = { popRoute() })
+                                else -> renderSettingRoute(route)
                             }
-                            GlazeRoute.SortTodos -> SortTodoScreen(
-                                todos = todos,
-                                useDynamicBg = settings.useDynamicBg,
-                                onSaveOrder = { orderedIds ->
-                                    scope.launch {
-                                        container.repository.reorderTodos(orderedIds)
-                                        popRoute()
-                                    }
-                                },
-                                onBack = { popRoute() },
-                            )
-                            GlazeRoute.Breathe -> BreatheScreen(onBack = { popRoute() })
-                            else -> renderSettingRoute(route)
                         }
                     }
 
@@ -1439,7 +1444,7 @@ fun GlazeApp(
                         tags = tags,
                         clockOnRecords = clockOnRecords,
                         timelineSelectedDate = timelineSelectedDate,
-                        pageBackdrop = pageBackdrop,
+                        pageBackdrop = if (navStack.isNotEmpty()) (subPageBackdropRegistry.current ?: pageBackdrop) else pageBackdrop,
                         snackbarState = snackbarState,
                         scope = scope,
                         onPopTodoDetailIfActive = {

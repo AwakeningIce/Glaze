@@ -6,48 +6,63 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- 青蓝 → 明快宝蓝 → 靛紫 对角通透渐变底（贴合参考图 2 的鲜明层次） -->
+    <!-- HyperOS 4 丝绒冰蓝 → 钴蓝 → 深靛蓝 对角渐变底色 -->
     <path android:pathData="M0,0h108v108h-108z">
         <aapt:attr name="android:fillColor">
             <gradient
-                android:startX="8"
+                android:startX="10"
                 android:startY="6"
-                android:endX="100"
+                android:endX="98"
                 android:endY="102"
                 android:type="linear">
-                <item android:offset="0.0" android:color="#FF22D3EE" />
-                <item android:offset="0.46" android:color="#FF2575FC" />
-                <item android:offset="1.0" android:color="#FF4338CA" />
+                <item android:offset="0.0" android:color="#FF4CC9FF" />
+                <item android:offset="0.48" android:color="#FF2474FF" />
+                <item android:offset="1.0" android:color="#FF2A3EB1" />
             </gradient>
         </aapt:attr>
     </path>
 
-    <!-- 左上角柔和天青高光晕 -->
+    <!-- 左上 45° 柔白冰青环境光晕（建立统一左上主光源） -->
     <path android:pathData="M0,0h108v108h-108z">
         <aapt:attr name="android:fillColor">
             <gradient
                 android:centerX="18"
-                android:centerY="16"
-                android:gradientRadius="68"
+                android:centerY="14"
+                android:gradientRadius="74"
                 android:type="radial">
-                <item android:offset="0.0" android:color="#6667E8F9" />
-                <item android:offset="0.48" android:color="#2238BDF8" />
-                <item android:offset="1.0" android:color="#0022D3EE" />
+                <item android:offset="0.0" android:color="#80BAE6FD" />
+                <item android:offset="0.42" android:color="#3060D2FF" />
+                <item android:offset="1.0" android:color="#004CC9FF" />
             </gradient>
         </aapt:attr>
     </path>
 
-    <!-- 右下角微靛紫深邃环境光 -->
+    <!-- 右下深靛紫纵深底韵（拉开前后亮度差，凸显前景玻璃悬浮感） -->
     <path android:pathData="M0,0h108v108h-108z">
         <aapt:attr name="android:fillColor">
             <gradient
                 android:centerX="92"
-                android:centerY="92"
-                android:gradientRadius="66"
+                android:centerY="94"
+                android:gradientRadius="72"
                 android:type="radial">
-                <item android:offset="0.0" android:color="#554F46E5" />
-                <item android:offset="0.52" android:color="#224338CA" />
-                <item android:offset="1.0" android:color="#004338CA" />
+                <item android:offset="0.0" android:color="#7A1E1B7A" />
+                <item android:offset="0.52" android:color="#342A3EB1" />
+                <item android:offset="1.0" android:color="#002A3EB1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- 居中偏下轻盈折光托晕（模拟主玻璃盘透射出的底部焦散光） -->
+    <path android:pathData="M0,0h108v108h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:centerX="56"
+                android:centerY="68"
+                android:gradientRadius="42"
+                android:type="radial">
+                <item android:offset="0.0" android:color="#407DD3FC" />
+                <item android:offset="0.6" android:color="#1638BDF8" />
+                <item android:offset="1.0" android:color="#0038BDF8" />
             </gradient>
         </aapt:attr>
     </path>

@@ -347,7 +347,6 @@ fun BackupAndDataScreen(
             Box(
                 Modifier
                     .fillMaxSize()
-                    .background(scheme.surface)
                     .layerBackdrop(
                         backdrop = pageBackdrop,
                         recordKey = pageRecordKey,
@@ -358,7 +357,6 @@ fun BackupAndDataScreen(
                     isFullSize = true,
                     isDark = isDark,
                     effectBackground = useDynamicBg,
-                    drawBaseSurface = false,
                     modifier = Modifier.fillMaxSize(),
                 ) {}
 

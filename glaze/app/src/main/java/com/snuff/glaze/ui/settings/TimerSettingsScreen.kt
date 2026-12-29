@@ -678,7 +678,7 @@ fun TimerSettingsScreen(
                                                 )
                                             },
                                         ),
-                                        liquidGlassBackdrop = pageBackdrop,
+                                        liquidGlassBackdrop = pageBgBackdrop,
                                         modifier = Modifier.fillMaxWidth(),
                                     )
                                     if (settings.clockStyle == ClockStyle.FLIP) {
@@ -694,7 +694,7 @@ fun TimerSettingsScreen(
                                                     )
                                                 },
                                             ),
-                                            liquidGlassBackdrop = pageBackdrop,
+                                            liquidGlassBackdrop = pageBgBackdrop,
                                             modifier = Modifier.fillMaxWidth(),
                                         )
                                     }
@@ -709,7 +709,7 @@ fun TimerSettingsScreen(
                                                 )
                                             },
                                         ),
-                                        liquidGlassBackdrop = pageBackdrop,
+                                        liquidGlassBackdrop = pageBgBackdrop,
                                         modifier = Modifier.fillMaxWidth(),
                                     )
                                     if (settings.timerBgMode == TimerBgMode.PHOTO) {

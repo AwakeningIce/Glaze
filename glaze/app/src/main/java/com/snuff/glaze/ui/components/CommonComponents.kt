@@ -33,9 +33,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -79,6 +81,7 @@ import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.interaction.InteractiveHighlight
 import com.haooz.nexioui.interaction.ProvideGlassPressLight
 import com.haooz.nexioui.material.NexioMaterial
+import com.haooz.nexioui.navstack.LocalPageVisible
 import com.haooz.nexioui.numberpicker.NumberPicker
 import com.haooz.nexioui.pressfeedback.SinkFeedback
 import com.haooz.nexioui.text.NexioText
@@ -116,11 +119,49 @@ private const val GLAZE_CAPSULE_SHADER_KEY = "GlazeFloatingGlassCapsule"
  *
  * 必须传入自定义 `onDraw`（`{ drawContent() }`）使 `contentOnlyCapture = false`，
  * 确保离屏采样纹理以 [recordScale]（默认 0.5f，省 75% blit 面积）录制，而屏幕上正文仍保持 1x 清晰度。
+ *
+ * 注意：禁止在 `onDraw` 内直接 `drawRect`（`LayerBackdropModifier` 会先缩放画布至 `recordScale`，
+ * 直接 `drawRect` 仅覆盖左上角子区域）；所有使用 `.layerBackdrop(...)` 的页面必须确保其**内部**首个全屏子节点
+ * 绘制不透明底色（例如 `GlazeStaticAuroraBackground` 保持默认 `drawBaseSurface = true`），
+ * 避免关闭极光或列表不满屏时采样层 alpha 为 0 导致 SoftGlass 弹窗/顶栏透明破洞。
  */
 @Composable
 fun rememberGlazeSampleBackdrop(recordScale: Float = 0.5f): LayerBackdrop {
     val onDraw: ContentDrawScope.() -> Unit = remember { { drawContent() } }
     return rememberLayerBackdrop(recordScale = recordScale, onDraw = onDraw)
+}
+
+/**
+ * 二级页弹窗采样层登记栈：避免二级页触发全局 `GlazeMainDialogs` 时误采被 `MainLayerTransition`
+ * 左移 20% 的底层主页 `pageBackdrop` 而产生右侧 20% 垂直透明截断。
+ */
+class GlazeSubPageBackdropRegistry {
+    private val stack = mutableStateListOf<GlassBackdrop>()
+    val current: GlassBackdrop? get() = stack.lastOrNull()
+    fun push(backdrop: GlassBackdrop) {
+        stack.remove(backdrop)
+        stack.add(backdrop)
+    }
+    fun remove(backdrop: GlassBackdrop) {
+        stack.remove(backdrop)
+    }
+}
+
+val LocalGlazeSubPageBackdropRegistry = staticCompositionLocalOf<GlazeSubPageBackdropRegistry?> { null }
+
+@Composable
+fun RegisterSubPageDialogBackdrop(backdrop: GlassBackdrop) {
+    val registry = LocalGlazeSubPageBackdropRegistry.current ?: return
+    val embedded = LocalEmbeddedInSplitPane.current
+    val visible = LocalPageVisible.current
+    DisposableEffect(registry, backdrop, embedded, visible) {
+        if (!embedded && visible) {
+            registry.push(backdrop)
+            onDispose { registry.remove(backdrop) }
+        } else {
+            onDispose { }
+        }
+    }
 }
 
 private data class AuroraCacheKey(

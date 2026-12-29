@@ -257,7 +257,6 @@ fun UpdateScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(scheme.surface)
                     .layerBackdrop(
                         backdrop = pageBackdrop,
                         recordKey = pageRecordKey,
@@ -268,7 +267,6 @@ fun UpdateScreen(
                     isFullSize = true,
                     isDark = isDark,
                     effectBackground = useDynamicBg,
-                    drawBaseSurface = false,
                     modifier = Modifier.fillMaxSize(),
                 ) {}
 

@@ -86,6 +86,7 @@ import com.snuff.glaze.ui.components.GlazeChoiceChip
 import com.snuff.glaze.ui.components.GlazeTag
 import com.snuff.glaze.ui.components.GlazeTimeWheelPicker
 import com.snuff.glaze.ui.components.LocalEmbeddedInSplitPane
+import com.snuff.glaze.ui.components.RegisterSubPageDialogBackdrop
 import com.snuff.glaze.ui.components.rememberGlazeAuroraVersion
 import com.snuff.glaze.ui.components.rememberGlazeSampleBackdrop
 import com.snuff.glaze.ui.components.rememberScrollSettleTick
@@ -124,6 +125,7 @@ fun TodoDetailScreen(
     val isDark = NexioTheme.isDark
     val layoutDirection = LocalLayoutDirection.current
     val pageBackdrop = rememberGlazeSampleBackdrop()
+    RegisterSubPageDialogBackdrop(pageBackdrop)
     val scrollBehavior = rememberSharedScrollBehavior()
     val listState = rememberLazyListState()
     val dynamicOn = LocalPageVisible.current && !LocalContentFrozen.current && useDynamicBg
@@ -178,7 +180,6 @@ fun TodoDetailScreen(
             Box(
                 Modifier
                     .fillMaxSize()
-                    .background(scheme.surface)
                     .layerBackdrop(
                         backdrop = pageBackdrop,
                         recordKey = pageRecordKey,
