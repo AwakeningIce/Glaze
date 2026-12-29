@@ -100,7 +100,6 @@ fun AppearanceSettingsScreen(
     onSelectMaterialLevel: (AppMaterialLevel) -> Unit,
     onSelectAccentPreset: (Int) -> Unit,
     onSelectCustomAccent: (Long) -> Unit,
-    onToggleDynamicBg: (Boolean) -> Unit,
     onToggleTabletNavDefaultCollapsed: (Boolean) -> Unit = {},
     onBack: () -> Unit,
 ) {
@@ -188,11 +187,10 @@ fun AppearanceSettingsScreen(
         containerColor = scheme.surface,
     ) { innerPadding ->
         Box(Modifier.fillMaxSize()) {
-            // === 1. 纯背景录制层（无嵌套兄弟节点，专供列表内预览玻璃按钮与分段选择器采样） ===
+            // === 1. 纯背景录制层（不透明底色位于 layerBackdrop 内部） ===
             Box(
                 Modifier
                     .fillMaxSize()
-                    .background(scheme.surface)
                     .layerBackdrop(
                         backdrop = bgBackdrop,
                         recordKey = bgRecordKey,
@@ -202,7 +200,7 @@ fun AppearanceSettingsScreen(
                 GlazeStaticAuroraBackground(
                     isFullSize = true,
                     isDark = isDark,
-                    effectBackground = settings.useDynamicBg,
+                    effectBackground = false,
                     modifier = Modifier.fillMaxSize(),
                 ) {}
             }
@@ -220,7 +218,7 @@ fun AppearanceSettingsScreen(
                 GlazeStaticAuroraBackground(
                     isFullSize = true,
                     isDark = isDark,
-                    effectBackground = settings.useDynamicBg,
+                    effectBackground = false,
                     modifier = Modifier.fillMaxSize(),
                 ) {}
                 GlassMeltGroup(
@@ -434,27 +432,6 @@ fun AppearanceSettingsScreen(
                                         }
                                     }
                                 }
-                            }
-                        }
-                    }
-
-                    // 动态流光背景
-                    item {
-                        Column(Modifier.fillMaxWidth()) {
-                            SmallTitle("背景效果")
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                insideMargin = PaddingValues(0.dp),
-                            ) {
-                                SwitchPreference(
-                                    checked = settings.useDynamicBg,
-                                    onCheckedChange = {
-                                        GlazeDiagnostics.log("APPEAR", "toggle dynamicBg=$it")
-                                        onToggleDynamicBg(it)
-                                    },
-                                    title = "通透极光背景",
-                                    summary = "静态极光渐变，低功耗为玻璃底栏与按钮提供柔和层次",
-                                )
                             }
                         }
                     }

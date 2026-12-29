@@ -119,7 +119,7 @@ private val ONBOARDING_FEATURES = listOf(
     OnboardingFeature(
         icon = GlazeNavIcons.ThemeFilled,
         title = "液态玻璃与多端云同步",
-        desc = "四档通透材质、低功耗极光渐变与双渠道自动云同步",
+        desc = "四档通透材质、精选主题配色与双渠道自动云同步",
         colorIndex = 3,
     ),
 )
@@ -141,7 +141,6 @@ fun OnboardingScreen(
     onSelectMaterialLevel: (AppMaterialLevel) -> Unit,
     onSelectThemeMode: (ThemeMode) -> Unit,
     onSelectAccentPreset: (Int) -> Unit,
-    onToggleDynamicBg: (Boolean) -> Unit,
     onSelectClockStyle: (ClockStyle) -> Unit,
     onSelectDefaultFocusMinutes: (Int) -> Unit,
     onSelectTimerBgMode: (TimerBgMode) -> Unit,
@@ -158,7 +157,7 @@ fun OnboardingScreen(
     val scope = rememberCoroutineScope()
     val rippleProgress = remember { Animatable(0f) }
 
-    val showAurora = pagerState.currentPage == 0 || settings.useDynamicBg
+    val showAurora = pagerState.currentPage == 0
     val bgBackdrop = rememberGlazeSampleBackdrop()
     val auroraVersion = rememberGlazeAuroraVersion()
     val bgRecordKey = remember(
@@ -284,7 +283,6 @@ fun OnboardingScreen(
                                         onSelectMaterialLevel = onSelectMaterialLevel,
                                         onSelectThemeMode = onSelectThemeMode,
                                         onSelectAccentPreset = onSelectAccentPreset,
-                                        onToggleDynamicBg = onToggleDynamicBg,
                                     )
                                     2 -> OnboardingTimerPage(
                                         settings = settings,
@@ -504,7 +502,6 @@ private fun OnboardingAppearancePage(
     onSelectMaterialLevel: (AppMaterialLevel) -> Unit,
     onSelectThemeMode: (ThemeMode) -> Unit,
     onSelectAccentPreset: (Int) -> Unit,
-    onToggleDynamicBg: (Boolean) -> Unit,
 ) {
     val scheme = NexioTheme.colorScheme
     val semantics = glazeSemanticColors()
@@ -652,12 +649,6 @@ private fun OnboardingAppearancePage(
                     }
                 }
             }
-            SwitchPreference(
-                checked = settings.useDynamicBg,
-                onCheckedChange = onToggleDynamicBg,
-                title = "通透极光背景",
-                summary = "静态极光渐变，低功耗保留柔和层次",
-            )
         }
         Spacer(Modifier.height(12.dp))
     }

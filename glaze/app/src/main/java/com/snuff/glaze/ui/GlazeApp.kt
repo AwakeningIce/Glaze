@@ -468,7 +468,6 @@ fun GlazeApp(
                         onSelectMaterialLevel = { scope.launch { container.preferences.setMaterialLevel(it) } },
                         onSelectAccentPreset = { scope.launch { container.preferences.setAccentPreset(it) } },
                         onSelectCustomAccent = { scope.launch { container.preferences.setCustomAccent(it) } },
-                        onToggleDynamicBg = { scope.launch { container.preferences.setUseDynamicBg(it) } },
                         onToggleTabletNavDefaultCollapsed = {
                             scope.launch { container.preferences.setTabletNavDefaultCollapsed(it) }
                         },
@@ -889,7 +888,7 @@ fun GlazeApp(
                                     tabletSelectedMeRoute.key,
                                 )
                             }
-                            val effectiveUseDynamicBg = settingsReady && settings.useDynamicBg
+                            val effectiveUseDynamicBg = false
                             var bgTransitionActive by remember { mutableStateOf(false) }
                             var bgInitDone by remember { mutableStateOf(false) }
                             LaunchedEffect(
@@ -1456,7 +1455,6 @@ fun GlazeApp(
                             onSelectMaterialLevel = { scope.launch { container.preferences.setMaterialLevel(it) } },
                             onSelectThemeMode = { scope.launch { container.preferences.setThemeMode(it) } },
                             onSelectAccentPreset = { scope.launch { container.preferences.setAccentPreset(it) } },
-                            onToggleDynamicBg = { scope.launch { container.preferences.setUseDynamicBg(it) } },
                             onSelectClockStyle = { scope.launch { container.preferences.setClockStyle(it) } },
                             onSelectDefaultFocusMinutes = {
                                 scope.launch { container.preferences.setDefaultFocusMinutes(it) }

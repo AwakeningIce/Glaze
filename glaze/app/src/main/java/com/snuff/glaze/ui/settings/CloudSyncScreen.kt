@@ -673,7 +673,7 @@ fun CloudSyncScreen(
                                         Column(Modifier.fillMaxWidth()) {
                                             ArrowPreference(
                                                 title = "推送全部设置至云端",
-                                                summary = "含材质、极光与侧栏等设备专属偏好",
+                                                summary = "含玻璃材质与平板侧栏等设备专属偏好",
                                                 onClick = { confirmAction = CloudConfirmAction.PUSH_ALL_PREFS },
                                             )
                                             ArrowPreference(
@@ -914,7 +914,7 @@ fun CloudSyncScreen(
                 summary = when (activeConfirm) {
                     CloudConfirmAction.FORCE_PUSH -> "将以本机当前全部业务数据直接覆写云端快照，其他设备的未合并改动可能会被覆盖。"
                     CloudConfirmAction.FORCE_PULL -> "将清空本机业务数据并以云端快照为准重建，此操作不可撤销。"
-                    CloudConfirmAction.PUSH_ALL_PREFS -> "将以本机的全部设置（含玻璃材质、极光背景与平板侧栏等设备专属偏好）覆写云端偏好快照。"
+                    CloudConfirmAction.PUSH_ALL_PREFS -> "将以本机的全部设置（含玻璃材质与平板侧栏等设备专属偏好）覆写云端偏好快照。"
                     CloudConfirmAction.PULL_ALL_PREFS -> "将云端的通用与设备专属设置一并应用到本机（本地私有音频与相册路径仍受保护）。"
                     CloudConfirmAction.LOGOUT -> "仅清除本机登录态，全部本地待办与专注记录会完整保留。"
                     null -> ""

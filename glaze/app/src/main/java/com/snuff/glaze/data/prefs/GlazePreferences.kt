@@ -198,7 +198,7 @@ class GlazePreferences(private val context: Context) {
             } ?: AppMaterialLevel.SOFT,
             accentPresetId = p[Keys.ACCENT_PRESET_ID] ?: 0,
             customAccentArgb = p[Keys.CUSTOM_ACCENT_ARGB] ?: 0xFF3482FF,
-            useDynamicBg = p[Keys.USE_DYNAMIC_BG] ?: false,
+            useDynamicBg = false,
             defaultHideNextDay = p[Keys.DEFAULT_HIDE_NEXT_DAY] ?: false,
             fixedSortOrder = p[Keys.FIXED_SORT_ORDER] ?: false,
             hideStrikethrough = p[Keys.HIDE_STRIKETHROUGH] ?: false,
@@ -403,7 +403,7 @@ class GlazePreferences(private val context: Context) {
         if (includeDevice && d != null) {
             prefs[Keys.DEVICE_PREFS_UPDATED_AT] = payload.deviceUpdatedAt.takeIf { it > 0L } ?: System.currentTimeMillis()
             prefs[Keys.MATERIAL_LEVEL] = d.materialLevel.name
-            prefs[Keys.USE_DYNAMIC_BG] = d.useDynamicBg
+            prefs[Keys.USE_DYNAMIC_BG] = false
             prefs[Keys.TABLET_NAV_DEFAULT_COLLAPSED] = d.tabletNavDefaultCollapsed
             prefs[Keys.WIDGET_TRANSPARENCY] = d.widgetTransparency.name
             prefs[Keys.UPDATE_CHANNEL] = d.updateChannel.name
