@@ -59,6 +59,8 @@ import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.ChevronForward
 import com.haooz.nexioui.icon.extended.Delete
 import com.haooz.nexioui.icon.extended.Edit
+import com.haooz.nexioui.icon.extended.Favorites
+import com.haooz.nexioui.icon.extended.FavoritesFill
 import com.haooz.nexioui.icon.extended.Merge
 import com.haooz.nexioui.icon.extended.Pin
 import com.haooz.nexioui.icon.extended.Play
@@ -333,6 +335,7 @@ fun TodoSwipeCardBody(
     hideStrikethrough: Boolean,
     habitCheckedToday: Boolean,
     habitPeriodProgress: Double,
+    inTodayBadge: Boolean = false,
     selected: Boolean = false,
     density: TodoCardDensity = TodoCardDensity.STANDARD,
     showNote: Boolean = true,
@@ -445,6 +448,13 @@ fun TodoSwipeCardBody(
                             scheme.onSurfaceSecondary
                         } else scheme.onTertiaryContainer,
                     )
+                    if (inTodayBadge) {
+                        GlazeTag(
+                            text = "今天",
+                            containerColor = scheme.primary.copy(alpha = 0.14f),
+                            contentColor = scheme.primary,
+                        )
+                    }
                     if (collectionName != null) {
                         GlazeTag(
                             text = collectionName,
@@ -567,8 +577,10 @@ fun TodoSwipeCardBody(
 fun TodoQuickActionDialog(
     show: Boolean,
     item: TodoItem?,
+    isInToday: Boolean = false,
     dialogBackdrop: GlassBackdrop,
     onStartOrComplete: (TodoItem) -> Unit,
+    onToggleInToday: (TodoItem) -> Unit = {},
     onTogglePin: (TodoItem) -> Unit,
     onEdit: (TodoItem) -> Unit,
     onMerge: (TodoItem) -> Unit,
@@ -603,6 +615,23 @@ fun TodoQuickActionDialog(
                         onStartOrComplete(item)
                     },
                 )
+                if (item.type != TodoType.HABIT) {
+                    BasicComponent(
+                        title = if (isInToday) "移出今天" else "加入今天",
+                        startAction = {
+                            Icon(
+                                imageVector = if (isInToday) NexioIcons.FavoritesFill else NexioIcons.Favorites,
+                                contentDescription = null,
+                                tint = if (isInToday) scheme.primary else scheme.onSurfaceSecondary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
+                        onClick = {
+                            onDismiss()
+                            onToggleInToday(item)
+                        },
+                    )
+                }
                 BasicComponent(
                     title = if (item.pinned) "取消置顶" else "置顶待办",
                     startAction = {

@@ -8,6 +8,7 @@ import com.snuff.glaze.data.model.StatsModuleId
 import com.snuff.glaze.data.model.ThemeMode
 import com.snuff.glaze.data.model.TimerGestureAction
 import com.snuff.glaze.data.model.TodoCardDensity
+import com.snuff.glaze.data.model.TodoDefaultSegment
 import com.snuff.glaze.data.model.TodoGestureMode
 import com.snuff.glaze.data.model.TodoSwipeAction
 import com.snuff.glaze.data.model.WidgetTransparencyStyle
@@ -35,6 +36,10 @@ data class SharedPreferencesSnapshot(
     val todoGestureMode: TodoGestureMode = TodoGestureMode.SWIPE,
     val todoLeftSwipeAction: TodoSwipeAction = TodoSwipeAction.ACTION_MENU,
     val todoRightSwipeAction: TodoSwipeAction = TodoSwipeAction.NONE,
+    // V4-M3 今天 / 聚焦偏好
+    val defaultTodoSegment: TodoDefaultSegment = TodoDefaultSegment.TODAY,
+    val todayCarryOver: Boolean = true,
+    val todoWidgetTodayOnly: Boolean = false,
     // 专注计时与 DIY 时钟
     val defaultFocusMinutes: Int = 25,
     val defaultShortBreakMinutes: Int = 5,
@@ -119,6 +124,9 @@ fun GlazeSettings.toSharedSnapshot(): SharedPreferencesSnapshot = SharedPreferen
     todoGestureMode = todoGestureMode,
     todoLeftSwipeAction = todoLeftSwipeAction,
     todoRightSwipeAction = todoRightSwipeAction,
+    defaultTodoSegment = defaultTodoSegment,
+    todayCarryOver = todayCarryOver,
+    todoWidgetTodayOnly = todoWidgetTodayOnly,
     defaultFocusMinutes = defaultFocusMinutes,
     defaultShortBreakMinutes = defaultShortBreakMinutes,
     defaultLongBreakMinutes = defaultLongBreakMinutes,

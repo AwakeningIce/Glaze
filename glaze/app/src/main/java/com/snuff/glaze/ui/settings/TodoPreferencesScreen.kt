@@ -42,6 +42,7 @@ import com.haooz.nexioui.topappbar.rememberSharedScrollBehavior
 import com.haooz.nexioui.topappbar.topBarContentTopPadding
 import com.haooz.nexioui.window.isTabletWidth
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
+import com.snuff.glaze.data.model.TodoDefaultSegment
 import com.snuff.glaze.data.model.TodoGestureMode
 import com.snuff.glaze.data.model.TodoSwipeAction
 import com.snuff.glaze.data.prefs.GlazeSettings
@@ -59,6 +60,8 @@ import com.snuff.glaze.ui.components.rememberScrollSettleTick
 fun TodoPreferencesScreen(
     settings: GlazeSettings,
     tagsCount: Int = 0,
+    onSelectDefaultSegment: (TodoDefaultSegment) -> Unit = {},
+    onToggleTodayCarryOver: (Boolean) -> Unit = {},
     onToggleDefaultHideNextDay: (Boolean) -> Unit,
     onToggleFixedSortOrder: (Boolean) -> Unit,
     onToggleHideStrikethrough: (Boolean) -> Unit,
@@ -90,6 +93,8 @@ fun TodoPreferencesScreen(
         settings.fixedSortOrder,
         settings.hideStrikethrough,
         settings.rememberCollectionExpand,
+        settings.defaultTodoSegment,
+        settings.todayCarryOver,
         settings.todoGestureMode,
         settings.todoLeftSwipeAction,
         settings.todoRightSwipeAction,
@@ -106,6 +111,8 @@ fun TodoPreferencesScreen(
             settings.fixedSortOrder,
             settings.hideStrikethrough,
             settings.rememberCollectionExpand,
+            settings.defaultTodoSegment,
+            settings.todayCarryOver,
             settings.todoGestureMode,
             settings.todoLeftSwipeAction,
             settings.todoRightSwipeAction,
@@ -152,6 +159,37 @@ fun TodoPreferencesScreen(
                         ),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
+                        item(key = "todo_today_prefs") {
+                            Column(Modifier.fillMaxWidth()) {
+                                SmallTitle("今天 / 聚焦")
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    insideMargin = PaddingValues(0.dp),
+                                ) {
+                                    OptionDropdownMenu(
+                                        title = "待办页默认落点",
+                                        entry = DropdownEntry(
+                                            items = TodoDefaultSegment.entries.map { seg ->
+                                                DropdownItem(
+                                                    text = seg.label,
+                                                    selected = settings.defaultTodoSegment == seg,
+                                                    onClick = { onSelectDefaultSegment(seg) },
+                                                )
+                                            },
+                                        ),
+                                        liquidGlassBackdrop = dialogBackdrop,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                    SwitchPreference(
+                                        checked = settings.todayCarryOver,
+                                        onCheckedChange = onToggleTodayCarryOver,
+                                        title = "跨天未完成自动顺延",
+                                        summary = "关闭后「今天」仅展示当日加入的待办",
+                                    )
+                                }
+                            }
+                        }
+
                         item(key = "todo_pref_switches") {
                             Column(Modifier.fillMaxWidth()) {
                                 SmallTitle("显示与排序")

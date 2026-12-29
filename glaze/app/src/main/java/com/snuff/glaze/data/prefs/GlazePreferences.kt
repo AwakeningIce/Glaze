@@ -25,6 +25,7 @@ import com.snuff.glaze.data.model.StatsModuleId
 import com.snuff.glaze.data.model.ThemeMode
 import com.snuff.glaze.data.model.TimerGestureAction
 import com.snuff.glaze.data.model.TodoCardDensity
+import com.snuff.glaze.data.model.TodoDefaultSegment
 import com.snuff.glaze.data.model.TodoGestureMode
 import com.snuff.glaze.data.model.TodoSwipeAction
 import com.snuff.glaze.data.model.WidgetTransparencyStyle
@@ -108,6 +109,10 @@ data class GlazeSettings(
     val todoGestureMode: TodoGestureMode = TodoGestureMode.SWIPE,
     val todoLeftSwipeAction: TodoSwipeAction = TodoSwipeAction.ACTION_MENU,
     val todoRightSwipeAction: TodoSwipeAction = TodoSwipeAction.NONE,
+    // V4-M3 今天 / 聚焦偏好
+    val defaultTodoSegment: TodoDefaultSegment = TodoDefaultSegment.TODAY,
+    val todayCarryOver: Boolean = true,
+    val todoWidgetTodayOnly: Boolean = false,
     // V3-M2 4 维度界面与交互自定义
     val mainTabOrder: List<GlazeMainTab> = GlazeMainTab.entries,
     val hiddenMainTabs: Set<GlazeMainTab> = emptySet(),
@@ -260,6 +265,11 @@ class GlazePreferences(private val context: Context) {
             todoRightSwipeAction = p[Keys.TODO_RIGHT_SWIPE_ACTION]?.let {
                 runCatching { TodoSwipeAction.valueOf(it) }.getOrNull()
             } ?: TodoSwipeAction.NONE,
+            defaultTodoSegment = p[Keys.DEFAULT_TODO_SEGMENT]?.let {
+                runCatching { TodoDefaultSegment.valueOf(it) }.getOrNull()
+            } ?: TodoDefaultSegment.TODAY,
+            todayCarryOver = p[Keys.TODAY_CARRY_OVER] ?: true,
+            todoWidgetTodayOnly = p[Keys.TODO_WIDGET_TODAY_ONLY] ?: false,
             mainTabOrder = normalizeMainTabOrder(decodeEnumList(p[Keys.MAIN_TAB_ORDER])),
             hiddenMainTabs = decodeEnumList<GlazeMainTab>(p[Keys.HIDDEN_MAIN_TABS])
                 .filterNot { it.required }
@@ -326,6 +336,9 @@ class GlazePreferences(private val context: Context) {
         prefs[Keys.TODO_GESTURE_MODE] = s.todoGestureMode.name
         prefs[Keys.TODO_LEFT_SWIPE_ACTION] = s.todoLeftSwipeAction.name
         prefs[Keys.TODO_RIGHT_SWIPE_ACTION] = s.todoRightSwipeAction.name
+        prefs[Keys.DEFAULT_TODO_SEGMENT] = s.defaultTodoSegment.name
+        prefs[Keys.TODAY_CARRY_OVER] = s.todayCarryOver
+        prefs[Keys.TODO_WIDGET_TODAY_ONLY] = s.todoWidgetTodayOnly
         prefs[Keys.DEFAULT_FOCUS_MIN] = s.defaultFocusMinutes.coerceIn(1, 180)
         prefs[Keys.DEFAULT_SHORT_BREAK_MIN] = s.defaultShortBreakMinutes.coerceIn(1, 50)
         prefs[Keys.DEFAULT_LONG_BREAK_MIN] = s.defaultLongBreakMinutes.coerceIn(1, 100)
@@ -512,6 +525,16 @@ class GlazePreferences(private val context: Context) {
     suspend fun setTodoRightSwipeAction(action: TodoSwipeAction) =
         updateShared { it[Keys.TODO_RIGHT_SWIPE_ACTION] = action.name }
 
+    // V4-M3 今天 / 聚焦偏好
+    suspend fun setDefaultTodoSegment(segment: TodoDefaultSegment) =
+        updateShared { it[Keys.DEFAULT_TODO_SEGMENT] = segment.name }
+
+    suspend fun setTodayCarryOver(enabled: Boolean) =
+        updateShared { it[Keys.TODAY_CARRY_OVER] = enabled }
+
+    suspend fun setTodoWidgetTodayOnly(enabled: Boolean) =
+        updateShared { it[Keys.TODO_WIDGET_TODAY_ONLY] = enabled }
+
     // V3-M2 导航与启动页自定义
     suspend fun setMainTabOrder(order: List<GlazeMainTab>) =
         updateShared { it[Keys.MAIN_TAB_ORDER] = encodeEnumList(normalizeMainTabOrder(order)) }
@@ -691,6 +714,9 @@ class GlazePreferences(private val context: Context) {
         val TODO_GESTURE_MODE = stringPreferencesKey("todo_gesture_mode")
         val TODO_LEFT_SWIPE_ACTION = stringPreferencesKey("todo_left_swipe_action")
         val TODO_RIGHT_SWIPE_ACTION = stringPreferencesKey("todo_right_swipe_action")
+        val DEFAULT_TODO_SEGMENT = stringPreferencesKey("default_todo_segment")
+        val TODAY_CARRY_OVER = booleanPreferencesKey("today_carry_over")
+        val TODO_WIDGET_TODAY_ONLY = booleanPreferencesKey("todo_widget_today_only")
         val MAIN_TAB_ORDER = stringPreferencesKey("main_tab_order")
         val HIDDEN_MAIN_TABS = stringPreferencesKey("hidden_main_tabs")
         val STARTUP_TAB = stringPreferencesKey("startup_tab")

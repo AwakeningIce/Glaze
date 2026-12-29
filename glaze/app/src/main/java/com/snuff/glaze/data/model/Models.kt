@@ -373,11 +373,29 @@ data class TodoItem(
     val habitCustomUnit: String = "",
     // 轻量标签引用（V3，默认空列表 100% 兼容 V2 旧快照）
     val tagIds: List<String> = emptyList(),
+    // 今日聚焦字段（V4，默认空值 100% 兼容 V3 旧快照）
+    val inToday: Boolean = false,
+    val todayDate: String = "", // yyyy-MM-dd
+    val todaySortOrder: Int = 0,
     // 同步基础字段
     val createdAt: Long = nowMillis(),
     val updatedAt: Long = createdAt,
     val deletedAt: Long? = null,
 ) {
+    /**
+     * 判断当前待办在 [todayStr] 是否应展示于「今天 / 聚焦」清单。
+     * - [carryOver] 为 true：未完成项自动跨天顺延；已完成项仅在完成日或加入日为当天时保留展示。
+     * - [carryOver] 为 false：仅展示 `todayDate == todayStr` 的项，不破坏历史字段以便无损恢复。
+     */
+    fun isEffectiveInToday(todayStr: String, carryOver: Boolean): Boolean {
+        if (!inToday) return false
+        return if (carryOver) {
+            !completed || completedDate == todayStr || todayDate == todayStr
+        } else {
+            todayDate == todayStr
+        }
+    }
+
     fun displayUnit(): String = when (type) {
         TodoType.GOAL -> if (goalUnitType == GoalUnitType.CUSTOM && goalCustomUnit.isNotBlank()) {
             goalCustomUnit
@@ -531,8 +549,16 @@ enum class TodoSwipeAction(val label: String) {
     COMPLETE("完成 / 打卡"),
     START_FOCUS("开始专注"),
     PIN("置顶 / 取消置顶"),
+    TOGGLE_TODAY("加入 / 移出今天"),
     EDIT("编辑待办"),
     DELETE("删除待办"),
+}
+
+/** 进入待办 Tab 时的默认顶部分段落点（V4-M3）。 */
+@Serializable
+enum class TodoDefaultSegment(val label: String) {
+    TODAY("今天"),
+    ALL("待办"),
 }
 
 /** 顶层主导航 Tab（TODO 与 ME 为核心必留页）。 */

@@ -42,6 +42,7 @@ internal class GlazeDialogState {
     var showTodoSheet by mutableStateOf(false)
     var editingTodo by mutableStateOf<TodoItem?>(null)
     var initialCollectionId by mutableStateOf<String?>(null)
+    var defaultNewTodoInToday by mutableStateOf(false)
 
     var showCollectionSheet by mutableStateOf(false)
     var editingCollection by mutableStateOf<TodoCollection?>(null)
@@ -70,15 +71,17 @@ internal class GlazeDialogState {
     var showQuickActionDialog by mutableStateOf(false)
     var quickActionTodo by mutableStateOf<TodoItem?>(null)
 
-    fun openNewTodo(collectionId: String? = null) {
+    fun openNewTodo(collectionId: String? = null, defaultInToday: Boolean = false) {
         editingTodo = null
         initialCollectionId = collectionId
+        defaultNewTodoInToday = defaultInToday
         showTodoSheet = true
     }
 
     fun openEditTodo(item: TodoItem) {
         editingTodo = item
         initialCollectionId = item.collectionId
+        defaultNewTodoInToday = false
         showTodoSheet = true
     }
 
@@ -113,6 +116,7 @@ internal fun GlazeMainDialogs(
         show = state.showTodoSheet,
         editing = state.editingTodo,
         initialCollectionId = state.initialCollectionId,
+        defaultInToday = state.defaultNewTodoInToday,
         defaultHideNextDay = settings.defaultHideNextDay,
         defaultFocusMinutes = settings.defaultFocusMinutes,
         defaultShortBreakMinutes = settings.defaultShortBreakMinutes,
@@ -319,9 +323,12 @@ internal fun GlazeMainDialogs(
         onDismiss = { state.showTagManagerDialog = false },
     )
 
+    val todayStr = LocalDate.now().toString()
+    val quickActionInToday = state.quickActionTodo?.isEffectiveInToday(todayStr, settings.todayCarryOver) == true
     TodoQuickActionDialog(
         show = state.showQuickActionDialog,
         item = state.quickActionTodo,
+        isInToday = quickActionInToday,
         dialogBackdrop = dialogBackdrop,
         onStartOrComplete = { item ->
             when {
@@ -333,6 +340,13 @@ internal fun GlazeMainDialogs(
                     onRequestNotifPermission()
                     container.timerEngine.startTodo(item, settings)
                 }
+            }
+        },
+        onToggleInToday = { item ->
+            val next = !item.isEffectiveInToday(todayStr, settings.todayCarryOver)
+            scope.launch {
+                container.repository.setTodoInToday(item.id, next, todayStr)
+                snackbarState.show(if (next) "已加入今天" else "已移出今天")
             }
         },
         onTogglePin = { item ->

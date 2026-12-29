@@ -103,11 +103,13 @@ fun TodoDetailScreen(
     subtasks: List<TodoSubtask> = emptyList(),
     tags: List<TodoTag> = emptyList(),
     useDynamicBg: Boolean,
+    isInToday: Boolean = false,
     onBack: () -> Unit,
     onEdit: () -> Unit,
     onStartFocus: () -> Unit,
     onToggleComplete: () -> Unit,
     onTogglePin: () -> Unit,
+    onToggleInToday: () -> Unit = {},
     onAddGoalProgress: (Double) -> Unit,
     onToggleHabitDate: (LocalDate) -> Unit,
     onAddSubtask: (String) -> Unit = {},
@@ -224,6 +226,13 @@ fun TodoDetailScreen(
                                     containerColor = semantics.nestedSurface,
                                     contentColor = scheme.onSurfaceSecondary,
                                 )
+                                if (isInToday && todo.type != TodoType.HABIT) {
+                                    GlazeTag(
+                                        text = "今天",
+                                        containerColor = scheme.primary.copy(alpha = 0.14f),
+                                        contentColor = scheme.primary,
+                                    )
+                                }
                                 if (todo.pinned) {
                                     GlazeTag(
                                         text = "已置顶",
@@ -461,6 +470,12 @@ fun TodoDetailScreen(
                                         title = if (todo.completed) "标为未完成" else "标为已完成",
                                         onClick = onToggleComplete,
                                     )
+                                    if (todo.type != TodoType.HABIT) {
+                                        ArrowPreference(
+                                            title = if (isInToday) "移出今天" else "加入今天",
+                                            onClick = onToggleInToday,
+                                        )
+                                    }
                                     ArrowPreference(
                                         title = if (todo.pinned) "取消置顶" else "置顶待办",
                                         onClick = onTogglePin,

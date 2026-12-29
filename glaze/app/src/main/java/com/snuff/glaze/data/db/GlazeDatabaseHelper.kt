@@ -67,6 +67,9 @@ class GlazeDatabaseHelper(context: Context) :
                 habit_unit_type TEXT NOT NULL,
                 habit_custom_unit TEXT NOT NULL DEFAULT '',
                 tag_ids_json TEXT NOT NULL DEFAULT '[]',
+                in_today INTEGER NOT NULL DEFAULT 0,
+                today_date TEXT NOT NULL DEFAULT '',
+                today_sort_order INTEGER NOT NULL DEFAULT 0,
                 created_at INTEGER NOT NULL,
                 updated_at INTEGER NOT NULL,
                 deleted_at INTEGER
@@ -170,6 +173,7 @@ class GlazeDatabaseHelper(context: Context) :
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_clock_on_date ON clock_on_records(business_date, type)")
         createPerformanceIndexes(db)
         createV3TablesAndColumns(db)
+        createV4Columns(db)
 
         seedBuiltInMottos(db)
     }
@@ -181,6 +185,29 @@ class GlazeDatabaseHelper(context: Context) :
         if (oldVersion < 3) {
             createV3TablesAndColumns(db)
         }
+        if (oldVersion < 4) {
+            createV4Columns(db)
+        }
+    }
+
+    private fun createV4Columns(db: SQLiteDatabase) {
+        val existingCols = mutableSetOf<String>()
+        db.rawQuery("PRAGMA table_info(todo_items)", null).use { c ->
+            val nameIdx = c.getColumnIndex("name")
+            while (c.moveToNext()) {
+                if (nameIdx >= 0) existingCols.add(c.getString(nameIdx))
+            }
+        }
+        if ("in_today" !in existingCols) {
+            db.execSQL("ALTER TABLE todo_items ADD COLUMN in_today INTEGER NOT NULL DEFAULT 0")
+        }
+        if ("today_date" !in existingCols) {
+            db.execSQL("ALTER TABLE todo_items ADD COLUMN today_date TEXT NOT NULL DEFAULT ''")
+        }
+        if ("today_sort_order" !in existingCols) {
+            db.execSQL("ALTER TABLE todo_items ADD COLUMN today_sort_order INTEGER NOT NULL DEFAULT 0")
+        }
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_todo_items_today ON todo_items(deleted_at, in_today, today_sort_order)")
     }
 
     private fun createV3TablesAndColumns(db: SQLiteDatabase) {
@@ -253,7 +280,7 @@ class GlazeDatabaseHelper(context: Context) :
 
     companion object {
         const val DB_NAME = "glaze.db"
-        const val DB_VERSION = 3
+        const val DB_VERSION = 4
 
         val BUILT_IN_MOTTOS = listOf(
             "千里之行，始于足下。",

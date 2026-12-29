@@ -97,7 +97,7 @@ internal fun BoxScope.GlazeMainTopBar(
 ) {
     val scheme = NexioTheme.colorScheme
     val topBarMaterial = rememberTopBarMaterialState(currentScrollBehavior)
-    val showTopSearch = activeMainTab == GlazeMainTab.TODO && todoSegment == 0 && searchVisible
+    val showTopSearch = activeMainTab == GlazeMainTab.TODO && todoSegment == 1 && searchVisible
     val isFixedHeaderTab = activeMainTab == GlazeMainTab.TODO || activeMainTab == GlazeMainTab.TIMELINE
     // 大标题页使用静止常量高度，避免滚动折叠期间重启 animateDpAsState 与全栏重组
     val targetTopBlurHeight = statusBarTop + activeBarHeight + baseTopInset + activeExtraTop +
@@ -173,7 +173,7 @@ internal fun BoxScope.GlazeMainTopBar(
                             )
                             TodoTopBarActions(
                                 wideSplit = wide && splitLeftFraction < 1f,
-                                showSearchToggle = todoSegment == 0,
+                                showSearchToggle = todoSegment == 1,
                                 pageBackdrop = pageBackdrop,
                                 alphaProvider = topBarMaterial.alpha,
                                 onToggleSearch = {
@@ -196,7 +196,7 @@ internal fun BoxScope.GlazeMainTopBar(
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             SegmentedControl(
-                                options = listOf("待办", "待办集", "倒数日"),
+                                options = listOf("今天", "待办", "待办集", "倒数日"),
                                 selectedIndex = todoSegment,
                                 onSelect = onTodoSegmentChange,
                                 backdrop = pageBackdrop,

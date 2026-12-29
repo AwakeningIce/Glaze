@@ -122,9 +122,9 @@ private enum class UpdatePhase {
 
 private const val CURRENT_VERSION_NOTES =
     "### Glaze V4 预览版（${BuildConfig.VERSION_NAME}）\n" +
-        "- **引导页 OOBE 重做**：接入官方 `WaterRippleOverlay` 开场水波揭幕与 `OobeQuartOutSoftStartEasing` 入场动效，更新全实心亮点图标、轻盈双玻璃底部栏、真实 `SoftGlass` 玻璃时钟预览舞台与快捷手势配置。\n" +
-        "- **图标与菜单精修**：扁平极简加粗 `G × 三柱` 青蓝紫渐变图标（同步单色图标与 tight 留白），「外观与玻璃材质」实心同源油漆刷，底栏 4 项统一实心风格，「更新」页右上角改用 `MorphDropdownMenu` 原位液态变形张开。\n" +
-        "- **弹窗材质根治**：修复关闭极光时的采样层透明破洞与二级页触发全局弹窗的视差右截断。"
+        "- **「今天 / 聚焦」核心视图**：待办顶部分段扩展为 `今天 | 待办 | 待办集 | 倒数日`，新增顶部轻量今日进度概览卡（已专注时长 + 清单完成度 + 快捷作息状态）及三分区展示（今日必做零闪烁拖拽排序 / 今日习惯自动收拢 / 7 天内临近倒数）。\n" +
+        "- **数据库 `DB_VERSION = 4` 与跨端同步**：`todo_items` 增量加入今日聚焦字段（`in_today` / `today_date` / `today_sort_order`），100% 兼容 V3 旧备份与云端快照；新增「待办页默认落点」与「跨天未完成自动顺延」跨端偏好。\n" +
+        "- **全站快捷联动**：支持从现有待办一键勾选加入今天，详情页、长按菜单、编辑器与自定义滑动动作均支持「加入 / 移出今天」。"
 
 private fun extractDisplayMajorMinor(versionName: String): String {
     val clean = versionName.removePrefix("re-").removePrefix("beta-").removePrefix("v")

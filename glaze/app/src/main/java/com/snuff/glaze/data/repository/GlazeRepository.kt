@@ -439,6 +439,13 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
                 } else {
                     target.completed
                 }
+                val mergedInToday = target.inToday || source.inToday
+                val mergedTodayDate = when {
+                    target.inToday && target.todayDate.isNotBlank() -> target.todayDate
+                    source.inToday && source.todayDate.isNotBlank() -> source.todayDate
+                    mergedInToday -> LocalDate.now().toString()
+                    else -> ""
+                }
                 db.update(
                     "todo_items",
                     ContentValues().apply {
@@ -446,6 +453,8 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
                         put("goal_progress", newProgress)
                         put("completed", if (newCompleted) 1 else 0)
                         put("tag_ids_json", encodeTagIds(mergedTags))
+                        put("in_today", if (mergedInToday) 1 else 0)
+                        put("today_date", mergedTodayDate)
                         put("updated_at", now)
                     },
                     "id = ?",
@@ -486,6 +495,93 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
         _todos.value = queryTodos()
         markLocalDataChanged()
     }
+
+    // region 今日聚焦（V4-M3）
+    suspend fun setTodoInToday(
+        id: String,
+        inToday: Boolean,
+        businessDate: String = LocalDate.now().toString(),
+    ) = withContext(Dispatchers.IO) {
+        val current = _todos.value.firstOrNull { it.id == id } ?: return@withContext
+        val now = nowMillis()
+        val cv = ContentValues().apply {
+            put("in_today", if (inToday) 1 else 0)
+            put("today_date", if (inToday) businessDate else "")
+            if (inToday && !current.inToday) {
+                val maxOrder = _todos.value.filter { it.inToday }.maxOfOrNull { it.todaySortOrder } ?: -1
+                put("today_sort_order", maxOrder + 1)
+            }
+            put("updated_at", now)
+        }
+        dbHelper.writableDatabase.update("todo_items", cv, "id = ?", arrayOf(id))
+        _todos.value = queryTodos()
+        markLocalDataChanged()
+    }
+
+    suspend fun batchSetTodosInToday(
+        selectedIds: Set<String>,
+        businessDate: String = LocalDate.now().toString(),
+    ) = withContext(Dispatchers.IO) {
+        val now = nowMillis()
+        val db = dbHelper.writableDatabase
+        var nextOrder = (_todos.value.filter { it.inToday }.maxOfOrNull { it.todaySortOrder } ?: -1) + 1
+        db.beginTransaction()
+        try {
+            _todos.value.filter { it.type != TodoType.HABIT }.forEach { item ->
+                val shouldBeIn = item.id in selectedIds
+                if (shouldBeIn) {
+                    val cv = ContentValues().apply {
+                        put("in_today", 1)
+                        put("today_date", businessDate)
+                        if (!item.inToday) {
+                            put("today_sort_order", nextOrder++)
+                        }
+                        put("updated_at", now)
+                    }
+                    if (!item.inToday || item.todayDate != businessDate) {
+                        db.update("todo_items", cv, "id = ?", arrayOf(item.id))
+                    }
+                } else if (item.inToday) {
+                    val cv = ContentValues().apply {
+                        put("in_today", 0)
+                        put("today_date", "")
+                        put("updated_at", now)
+                    }
+                    db.update("todo_items", cv, "id = ?", arrayOf(item.id))
+                }
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        _todos.value = queryTodos()
+        markLocalDataChanged()
+    }
+
+    suspend fun reorderTodayTodos(orderedIds: List<String>) = withContext(Dispatchers.IO) {
+        val now = nowMillis()
+        val db = dbHelper.writableDatabase
+        db.beginTransaction()
+        try {
+            orderedIds.forEachIndexed { idx, id ->
+                db.update(
+                    "todo_items",
+                    ContentValues().apply {
+                        put("today_sort_order", idx)
+                        put("updated_at", now)
+                    },
+                    "id = ?",
+                    arrayOf(id),
+                )
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        _todos.value = queryTodos()
+        markLocalDataChanged()
+    }
+    // endregion
     // endregion
 
     // region 习惯打卡与统计计算
@@ -1274,7 +1370,7 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
     // region 全量快照读写（供 JSON 备份恢复与 V2/V3 同步复用）
     suspend fun readAllRawSnapshot(): GlazeBackupSnapshot = withContext(Dispatchers.IO) {
         GlazeBackupSnapshot(
-            schemaVersion = 2,
+            schemaVersion = 3,
             appVersion = BuildConfig.VERSION_NAME,
             exportedAt = nowMillis(),
             collections = queryCollections(includeDeleted = true),
@@ -1360,6 +1456,9 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
                         put("habit_unit_type", item.habitUnitType.name)
                         put("habit_custom_unit", item.habitCustomUnit)
                         put("tag_ids_json", encodeTagIds(item.tagIds))
+                        put("in_today", if (item.inToday) 1 else 0)
+                        put("today_date", item.todayDate)
+                        put("today_sort_order", item.todaySortOrder)
                         put("created_at", item.createdAt)
                         put("updated_at", item.updatedAt)
                         if (item.deletedAt == null) putNull("deleted_at") else put("deleted_at", item.deletedAt)
@@ -1567,6 +1666,9 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
             put("habit_unit_type", item.habitUnitType.name)
             put("habit_custom_unit", item.habitCustomUnit)
             put("tag_ids_json", encodeTagIds(item.tagIds))
+            put("in_today", if (item.inToday) 1 else 0)
+            put("today_date", item.todayDate)
+            put("today_sort_order", item.todaySortOrder)
             put("created_at", item.createdAt)
             put("updated_at", item.updatedAt)
             putNull("deleted_at")
@@ -1639,6 +1741,9 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
                             habitUnitType = runCatching { GoalUnitType.valueOf(c.str("habit_unit_type")) }.getOrDefault(GoalUnitType.TIMES),
                             habitCustomUnit = c.str("habit_custom_unit"),
                             tagIds = decodeTagIds(c.strOrNull("tag_ids_json")),
+                            inToday = c.bool("in_today"),
+                            todayDate = c.strOrNull("today_date").orEmpty(),
+                            todaySortOrder = c.num("today_sort_order"),
                             createdAt = c.lng("created_at"),
                             updatedAt = c.lng("updated_at"),
                             deletedAt = c.lngOrNull("deleted_at"),

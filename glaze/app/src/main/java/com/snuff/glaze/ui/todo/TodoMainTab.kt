@@ -68,8 +68,11 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
 import com.haooz.nexioui.topappbar.rememberSharedScrollBehavior
+import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.haooz.softglass.shape.continuousBackground
+import com.snuff.glaze.data.model.ClockOnRecord
+import com.snuff.glaze.data.model.FocusSession
 import com.snuff.glaze.data.model.FutureCountdown
 import com.snuff.glaze.data.model.HabitCheckIn
 import com.snuff.glaze.data.model.HabitPeriod
@@ -95,11 +98,13 @@ import androidx.compose.ui.state.ToggleableState
 
 @Composable
 fun TodoMainTabContent(
-    segmentIndex: Int, // 0=待办, 1=待办集, 2=倒数日
+    segmentIndex: Int, // 0=今天, 1=待办, 2=待办集, 3=倒数日
     todos: List<TodoItem>,
     collections: List<TodoCollection>,
     checkIns: List<HabitCheckIn>,
     countdowns: List<FutureCountdown>,
+    focusSessions: List<FocusSession> = emptyList(),
+    clockOnRecords: List<ClockOnRecord> = emptyList(),
     subtasks: List<TodoSubtask> = emptyList(),
     tags: List<TodoTag> = emptyList(),
     settings: GlazeSettings,
@@ -108,11 +113,17 @@ fun TodoMainTabContent(
     horizontalPadding: Dp,
     startPadding: Dp,
     searchQuery: String,
+    pageBackdrop: GlassBackdrop,
     onOpenDetail: (TodoItem) -> Unit,
     onEditTodo: (TodoItem) -> Unit,
     onToggleComplete: (String) -> Unit,
     onToggleHabitToday: (String) -> Unit,
     onTogglePin: (String) -> Unit,
+    onToggleInToday: (id: String, inToday: Boolean) -> Unit = { _, _ -> },
+    onBatchSetInToday: (Set<String>) -> Unit = {},
+    onReorderTodayTodos: (List<String>) -> Unit = {},
+    onOpenClockOn: () -> Unit = {},
+    onNewTodayTodo: () -> Unit = {},
     onRequestMerge: (TodoItem) -> Unit,
     onDeleteTodo: (String) -> Unit,
     onToggleSubtask: (String) -> Unit = {},
@@ -133,20 +144,58 @@ fun TodoMainTabContent(
     isWide: Boolean = false,
     selectedTodoId: String? = null,
     rightDetailPane: (@Composable () -> Unit)? = null,
+    todayListState: LazyListState = rememberLazyListState(),
     todoListState: LazyListState = rememberLazyListState(),
     collectionListState: LazyListState = rememberLazyListState(),
     countdownListState: LazyListState = rememberLazyListState(),
     scrollBehavior: SharedScrollBehavior = rememberSharedScrollBehavior(),
     dataLoaded: Boolean = true,
 ) {
-    val splitMode = isWide && rightDetailPane != null && segmentIndex != 2
+    val splitMode = isWide && rightDetailPane != null && segmentIndex in 1..2
     val navRailInset = (startPadding - 16.dp).coerceAtLeast(0.dp)
     val paneStartPadding = if (splitMode) 16.dp else startPadding
     val paneEndPadding = if (splitMode) 10.dp else horizontalPadding
 
     val leftListContent: @Composable (Modifier) -> Unit = { listModifier ->
         when (segmentIndex) {
-            0 -> TodoListSection(
+            0 -> TodayFocusSection(
+                todos = todos,
+                collections = collections,
+                checkIns = checkIns,
+                countdowns = countdowns,
+                focusSessions = focusSessions,
+                clockOnRecords = clockOnRecords,
+                subtasks = subtasks,
+                tags = tags,
+                settings = settings,
+                topPadding = topPadding,
+                bottomPadding = bottomPadding,
+                startPadding = startPadding,
+                endPadding = horizontalPadding,
+                pageBackdrop = pageBackdrop,
+                onOpenDetail = onOpenDetail,
+                onEditTodo = onEditTodo,
+                onToggleComplete = onToggleComplete,
+                onToggleHabitToday = onToggleHabitToday,
+                onTogglePin = onTogglePin,
+                onToggleInToday = onToggleInToday,
+                onBatchSetInToday = onBatchSetInToday,
+                onReorderTodayTodos = onReorderTodayTodos,
+                onRequestMerge = onRequestMerge,
+                onDeleteTodo = onDeleteTodo,
+                onToggleSubtask = onToggleSubtask,
+                onAddSubtask = onAddSubtask,
+                onLongPressTodo = onLongPressTodo,
+                onStartTimerHint = onStartTimerHint,
+                onEditCountdown = onEditCountdown,
+                onOpenClockOn = onOpenClockOn,
+                onNewTodayTodo = onNewTodayTodo,
+                listState = todayListState,
+                scrollBehavior = scrollBehavior,
+                dataLoaded = dataLoaded,
+                modifier = listModifier,
+            )
+            1 -> TodoListSection(
                 todos = todos,
                 collections = collections,
                 checkIns = checkIns,
@@ -164,6 +213,7 @@ fun TodoMainTabContent(
                 onToggleComplete = onToggleComplete,
                 onToggleHabitToday = onToggleHabitToday,
                 onTogglePin = onTogglePin,
+                onToggleInToday = onToggleInToday,
                 onRequestMerge = onRequestMerge,
                 onDeleteTodo = onDeleteTodo,
                 onToggleSubtask = onToggleSubtask,
@@ -177,7 +227,7 @@ fun TodoMainTabContent(
                 dataLoaded = dataLoaded,
                 modifier = listModifier,
             )
-            1 -> CollectionListSection(
+            2 -> CollectionListSection(
                 collections = collections,
                 todos = todos,
                 settings = settings,
@@ -258,6 +308,7 @@ private fun TodoListSection(
     onToggleComplete: (String) -> Unit,
     onToggleHabitToday: (String) -> Unit,
     onTogglePin: (String) -> Unit,
+    onToggleInToday: (id: String, inToday: Boolean) -> Unit,
     onRequestMerge: (TodoItem) -> Unit,
     onDeleteTodo: (String) -> Unit,
     onToggleSubtask: (String) -> Unit,
@@ -433,6 +484,12 @@ private fun TodoListSection(
                             }
                             TodoSwipeAction.START_FOCUS -> onStartTimerHint(item)
                             TodoSwipeAction.PIN -> onTogglePin(item.id)
+                            TodoSwipeAction.TOGGLE_TODAY -> {
+                                if (item.type != TodoType.HABIT) {
+                                    val currentlyIn = item.isEffectiveInToday(todayStr, settings.todayCarryOver)
+                                    onToggleInToday(item.id, !currentlyIn)
+                                }
+                            }
                             TodoSwipeAction.EDIT -> onEditTodo(item)
                             TodoSwipeAction.DELETE -> onDeleteTodo(item.id)
                             else -> Unit
@@ -451,6 +508,7 @@ private fun TodoListSection(
                         hideStrikethrough = settings.hideStrikethrough,
                         habitCheckedToday = checkedToday,
                         habitPeriodProgress = periodProgress,
+                        inTodayBadge = item.type != TodoType.HABIT && item.isEffectiveInToday(todayStr, settings.todayCarryOver),
                         selected = selectedTodoId == item.id,
                         density = settings.todoCardDensity,
                         showNote = settings.todoCardShowNote,
@@ -890,7 +948,7 @@ private fun CountdownCardItem(
     }
 }
 
-private fun computeHabitPeriodProgress(
+internal fun computeHabitPeriodProgress(
     itemCheckIns: List<HabitCheckIn>,
     item: TodoItem,
     today: LocalDate,

@@ -151,6 +151,7 @@ fun TodoEditorSheet(
     show: Boolean,
     editing: TodoItem?,
     initialCollectionId: String?,
+    defaultInToday: Boolean = false,
     defaultHideNextDay: Boolean,
     defaultFocusMinutes: Int,
     defaultShortBreakMinutes: Int,
@@ -174,6 +175,7 @@ fun TodoEditorSheet(
     var collectionId by remember { mutableStateOf<String?>(null) }
     var hideNextDay by remember { mutableStateOf(false) }
     var pinned by remember { mutableStateOf(false) }
+    var inToday by remember { mutableStateOf(false) }
     // 目标
     var goalTargetText by remember { mutableStateOf("100") }
     var goalUnitType by remember { mutableStateOf(GoalUnitType.MINUTES) }
@@ -190,7 +192,7 @@ fun TodoEditorSheet(
     var draftSubtaskText by remember { mutableStateOf("") }
     var draftSubtasks by remember { mutableStateOf<List<String>>(emptyList()) }
 
-    LaunchedEffect(show, editing?.id, initialCollectionId) {
+    LaunchedEffect(show, editing?.id, initialCollectionId, defaultInToday) {
         if (!show) return@LaunchedEffect
         showDeadlinePicker = false
         if (editing != null) {
@@ -205,6 +207,7 @@ fun TodoEditorSheet(
             collectionId = editing.collectionId
             hideNextDay = editing.hideNextDay
             pinned = editing.pinned
+            inToday = editing.inToday
             goalTargetText = if (editing.goalTarget % 1.0 == 0.0) {
                 editing.goalTarget.toInt().toString()
             } else editing.goalTarget.toString()
@@ -230,6 +233,7 @@ fun TodoEditorSheet(
             collectionId = initialCollectionId
             hideNextDay = defaultHideNextDay
             pinned = false
+            inToday = defaultInToday
             goalTargetText = "100"
             goalUnitType = GoalUnitType.MINUTES
             goalCustomUnit = ""
@@ -259,6 +263,12 @@ fun TodoEditorSheet(
             val longBreak = longBreakText.toIntOrNull()?.coerceIn(1, 100) ?: 15
             val cycles = cycleText.toIntOrNull()?.coerceIn(1, 50) ?: 1
             val base = editing ?: TodoItem(title = title.trim())
+            val effectiveInToday = if (type == TodoType.HABIT) false else inToday
+            val effectiveTodayDate = when {
+                !effectiveInToday -> ""
+                editing != null && editing.inToday && editing.todayDate.isNotBlank() -> editing.todayDate
+                else -> java.time.LocalDate.now().toString()
+            }
             onSave(
                 base.copy(
                     title = title.trim(),
@@ -271,6 +281,8 @@ fun TodoEditorSheet(
                     cycleCount = cycles,
                     collectionId = collectionId,
                     pinned = pinned,
+                    inToday = effectiveInToday,
+                    todayDate = effectiveTodayDate,
                     hideNextDay = if (type == TodoType.NORMAL) hideNextDay else false,
                     goalTarget = goalTargetText.toDoubleOrNull()?.coerceAtLeast(1.0) ?: 100.0,
                     goalUnitType = goalUnitType,
@@ -717,6 +729,13 @@ fun TodoEditorSheet(
                         onCheckedChange = { pinned = it },
                         title = "置顶到列表顶部",
                     )
+                    if (type != TodoType.HABIT) {
+                        SwitchPreference(
+                            checked = inToday,
+                            onCheckedChange = { inToday = it },
+                            title = "加入「今天」聚焦清单",
+                        )
+                    }
                     if (type == TodoType.NORMAL) {
                         SwitchPreference(
                             checked = hideNextDay,

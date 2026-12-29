@@ -87,6 +87,7 @@ import com.haooz.softglass.melt.GlassMeltGroup
 import com.snuff.glaze.AppContainer
 import com.snuff.glaze.data.model.ClockStyle
 import com.snuff.glaze.data.model.GlazeMainTab
+import com.snuff.glaze.data.model.TodoDefaultSegment
 import com.snuff.glaze.data.model.TodoItem
 import com.snuff.glaze.data.model.TodoReminder
 import com.snuff.glaze.data.prefs.GlazeSettings
@@ -311,6 +312,7 @@ fun GlazeApp(
             LaunchedEffect(settingsReady) {
                 if (settingsReady && !startupTabApplied) {
                     startupTabApplied = true
+                    todoSegment = if (settings.defaultTodoSegment == TodoDefaultSegment.TODAY) 0 else 1
                     val startTab = settings.effectiveStartupTab
                     if (startTab !in mountedTabs) mountedTabs.add(startTab)
                     activeMainTab = startTab
@@ -338,6 +340,7 @@ fun GlazeApp(
             var meSearchExpanded by remember { mutableStateOf(false) }
             var meSearchQuery by remember { mutableStateOf("") }
 
+            val todayListState = rememberLazyListState()
             val todoListState = rememberLazyListState()
             val collectionListState = rememberLazyListState()
             val countdownListState = rememberLazyListState()
@@ -435,7 +438,7 @@ fun GlazeApp(
             LaunchedEffect(pendingQuickAddTodo) {
                 if (pendingQuickAddTodo) {
                     selectTab(GlazeMainTab.TODO)
-                    todoSegment = 0
+                    todoSegment = 1
                     dialogs.openNewTodo(null)
                     onConsumeQuickAddTodo()
                 }
@@ -443,7 +446,7 @@ fun GlazeApp(
             LaunchedEffect(pendingOpenCountdowns) {
                 if (pendingOpenCountdowns) {
                     selectTab(GlazeMainTab.TODO)
-                    todoSegment = 2
+                    todoSegment = 3
                     onConsumeOpenCountdowns()
                 }
             }
@@ -512,6 +515,12 @@ fun GlazeApp(
                     GlazeRoute.TodoPreferences -> TodoPreferencesScreen(
                         settings = settings,
                         tagsCount = tags.size,
+                        onSelectDefaultSegment = {
+                            scope.launch { container.preferences.setDefaultTodoSegment(it) }
+                        },
+                        onToggleTodayCarryOver = {
+                            scope.launch { container.preferences.setTodayCarryOver(it) }
+                        },
                         onToggleDefaultHideNextDay = {
                             scope.launch { container.preferences.setDefaultHideNextDay(it) }
                         },
@@ -598,6 +607,8 @@ fun GlazeApp(
             }
 
             val renderTodoDetailContent: @Composable (TodoItem) -> Unit = { item ->
+                val detailTodayStr = LocalDate.now().toString()
+                val detailInToday = item.isEffectiveInToday(detailTodayStr, settings.todayCarryOver)
                 TodoDetailScreen(
                     todo = item,
                     collections = collections,
@@ -606,6 +617,7 @@ fun GlazeApp(
                     subtasks = subtasks.filter { it.todoId == item.id },
                     tags = tags,
                     useDynamicBg = settings.useDynamicBg,
+                    isInToday = detailInToday,
                     onBack = { popRoute() },
                     onEdit = { dialogs.openEditTodo(item) },
                     onStartFocus = {
@@ -614,6 +626,13 @@ fun GlazeApp(
                     },
                     onToggleComplete = { scope.launch { container.repository.toggleTodoCompleted(item.id) } },
                     onTogglePin = { scope.launch { container.repository.toggleTodoPinned(item.id) } },
+                    onToggleInToday = {
+                        val next = !detailInToday
+                        scope.launch {
+                            container.repository.setTodoInToday(item.id, next, detailTodayStr)
+                            snackbarState.show(if (next) "已加入今天" else "已移出今天")
+                        }
+                    },
                     onAddGoalProgress = { delta -> scope.launch { container.repository.addGoalProgress(item.id, delta) } },
                     onToggleHabitDate = { date ->
                         scope.launch { container.repository.toggleHabitCheckInForDate(item.id, date) }
@@ -740,7 +759,7 @@ fun GlazeApp(
                             }
                             val navRailInset = (startPadding - 16.dp).coerceAtLeast(0.dp)
                             val splitLeftFraction = when {
-                                wide && activeMainTab == GlazeMainTab.TODO && todoSegment != 2 -> 0.45f
+                                wide && activeMainTab == GlazeMainTab.TODO && todoSegment in 1..2 -> 0.45f
                                 wide && activeMainTab == GlazeMainTab.ME -> 0.38f
                                 else -> 1f
                             }
@@ -748,7 +767,7 @@ fun GlazeApp(
                                 todos.firstOrNull { it.id == tabletSelectedTodoId } ?: todos.firstOrNull()
                             }
                             val endPadding = (if (wide) 20.dp else 16.dp) + insetEnd
-                            val showTopSearch = activeMainTab == GlazeMainTab.TODO && todoSegment == 0 && searchVisible
+                            val showTopSearch = activeMainTab == GlazeMainTab.TODO && todoSegment == 1 && searchVisible
                             val animatedTodoExtraTop by animateDpAsState(
                                 targetValue = if (showTopSearch) 114.dp else 56.dp,
                                 animationSpec = folmeSpring(damping = 1.0f, response = 0.35f),
@@ -781,6 +800,7 @@ fun GlazeApp(
                             }
 
                             val scrollSettleTick = rememberScrollSettleTick(
+                                todayListState,
                                 todoListState,
                                 collectionListState,
                                 countdownListState,
@@ -813,6 +833,7 @@ fun GlazeApp(
                                 settings.todoCardShowTags,
                                 settings.todoCardShowSubtasks,
                                 settings.todoCardShowQuickActions,
+                                settings.todayCarryOver,
                                 dataChangeTick,
                                 todoTopPadding,
                                 timelineTopPadding,
@@ -849,6 +870,7 @@ fun GlazeApp(
                                     settings.todoCardShowTags,
                                     settings.todoCardShowSubtasks,
                                     settings.todoCardShowQuickActions,
+                                    settings.todayCarryOver,
                                     dataChangeTick,
                                     todoTopPadding,
                                     timelineTopPadding,
@@ -903,6 +925,7 @@ fun GlazeApp(
                                     !hasOverlayRoute && !showTimerOverlay && !showOnboarding && (
                                         bgTransitionActive ||
                                             pagerState.isScrollInProgress ||
+                                            todayListState.isScrollInProgress ||
                                             todoListState.isScrollInProgress ||
                                             collectionListState.isScrollInProgress ||
                                             countdownListState.isScrollInProgress ||
@@ -979,6 +1002,8 @@ fun GlazeApp(
                                                                 collections = collections,
                                                                 checkIns = checkIns,
                                                                 countdowns = countdowns,
+                                                                focusSessions = focusSessions,
+                                                                clockOnRecords = clockOnRecords,
                                                                 subtasks = subtasks,
                                                                 tags = tags,
                                                                 settings = settings,
@@ -987,6 +1012,7 @@ fun GlazeApp(
                                                                 horizontalPadding = endPadding,
                                                                 startPadding = startPadding,
                                                                 searchQuery = searchQuery,
+                                                                pageBackdrop = pageBackdrop,
                                                                 onOpenDetail = { openTodoDetail(it) },
                                                                 onEditTodo = { dialogs.openEditTodo(it) },
                                                                 onToggleComplete = { id ->
@@ -998,6 +1024,23 @@ fun GlazeApp(
                                                                 onTogglePin = { id ->
                                                                     scope.launch { container.repository.toggleTodoPinned(id) }
                                                                 },
+                                                                onToggleInToday = { id, inToday ->
+                                                                    scope.launch {
+                                                                        container.repository.setTodoInToday(id, inToday)
+                                                                        snackbarState.show(if (inToday) "已加入今天" else "已移出今天")
+                                                                    }
+                                                                },
+                                                                onBatchSetInToday = { selectedIds ->
+                                                                    scope.launch {
+                                                                        container.repository.batchSetTodosInToday(selectedIds)
+                                                                        snackbarState.show("已更新今日必做（${selectedIds.size} 项）")
+                                                                    }
+                                                                },
+                                                                onReorderTodayTodos = { orderedIds ->
+                                                                    scope.launch { container.repository.reorderTodayTodos(orderedIds) }
+                                                                },
+                                                                onOpenClockOn = { dialogs.showClockOnDialog = true },
+                                                                onNewTodayTodo = { dialogs.openNewTodo(null, defaultInToday = true) },
                                                                 onRequestMerge = {
                                                                     dialogs.mergeSourceTodo = it
                                                                     dialogs.showMergeDialog = true
@@ -1081,6 +1124,7 @@ fun GlazeApp(
                                                                         }
                                                                     }
                                                                 } else null,
+                                                                todayListState = todayListState,
                                                                 todoListState = todoListState,
                                                                 collectionListState = collectionListState,
                                                                 countdownListState = countdownListState,
@@ -1238,8 +1282,9 @@ fun GlazeApp(
                                 onOpenClockOn = { dialogs.showClockOnDialog = true },
                                 onAddPrimary = {
                                     when (todoSegment) {
-                                        0 -> dialogs.openNewTodo(null)
-                                        1 -> {
+                                        0 -> dialogs.openNewTodo(null, defaultInToday = true)
+                                        1 -> dialogs.openNewTodo(null, defaultInToday = false)
+                                        2 -> {
                                             dialogs.editingCollection = null
                                             dialogs.showCollectionSheet = true
                                         }
