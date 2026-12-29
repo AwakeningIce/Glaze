@@ -24,7 +24,7 @@
   const btnCloseBreathe = document.getElementById('btn-close-breathe');
   const btnCloseBreathe2 = document.getElementById('btn-close-breathe-2');
   const btnToggleDark = document.getElementById('btn-toggle-dark');
-  const btnToggleAurora = document.getElementById('btn-toggle-aurora');
+  const todayClockonStrip = document.getElementById('today-clockon-strip');
 
   const haloArc = document.getElementById('halo-arc');
   const dialMinHand = document.getElementById('real-dial-min');
@@ -236,7 +236,7 @@
     });
   }
 
-  // 待办 SegmentedControl（待办 | 待办集 | 倒数日）
+  // 待办 SegmentedControl（今天 | 待办 | 待办集 | 倒数日）
   document.querySelectorAll('[data-seg]').forEach(function (btn) {
     btn.addEventListener('click', function () {
       const idx = btn.getAttribute('data-seg');
@@ -245,8 +245,15 @@
       document.querySelectorAll('.todo-subpage').forEach(function (sub) {
         sub.classList.toggle('is-active', sub.getAttribute('data-sub') === idx);
       });
+      if (btnToggleSearch) {
+        btnToggleSearch.classList.toggle('is-hidden', idx !== '1');
+      }
     });
   });
+
+  if (todayClockonStrip) {
+    todayClockonStrip.addEventListener('click', function () { switchMainTab(1); });
+  }
 
   // 时间轴 SegmentedControl（时间轴 | 周纵览）
   document.querySelectorAll('[data-tseg]').forEach(function (btn) {
@@ -361,15 +368,6 @@
       const isDark = phone.getAttribute('data-theme') === 'dark';
       phone.setAttribute('data-theme', isDark ? 'light' : 'dark');
       btnToggleDark.classList.toggle('is-active', !isDark);
-    });
-  }
-
-  if (btnToggleAurora && phone) {
-    btnToggleAurora.addEventListener('click', function () {
-      const isOn = phone.getAttribute('data-aurora') === 'on';
-      phone.setAttribute('data-aurora', isOn ? 'off' : 'on');
-      btnToggleAurora.classList.toggle('is-active', !isOn);
-      btnToggleAurora.textContent = !isOn ? '静态极光背景：开' : '静态极光背景：关';
     });
   }
 

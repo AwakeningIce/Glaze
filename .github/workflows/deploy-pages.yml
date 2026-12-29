@@ -59,12 +59,13 @@ jobs:
               if m_code:
                   version_code = int(m_code.group(1))
 
-          tag = version_name or "re-0.2.0"
+          tag = version_name or "re-0.4.0"
           download_url = f"https://github.com/{repo}/releases"
           gitee_download_url = f"https://gitee.com/{repo}/releases"
 
+          # 使用列表接口避免 /releases/latest 在编辑后短时缓存滞后
           req = urllib.request.Request(
-              f"https://api.github.com/repos/{repo}/releases/latest",
+              f"https://api.github.com/repos/{repo}/releases?per_page=10",
               headers={
                   "Accept": "application/vnd.github+json",
                   "Authorization": f"Bearer {token}",
@@ -73,21 +74,27 @@ jobs:
           )
           try:
               with urllib.request.urlopen(req, timeout=15) as resp:
-                  rel = json.loads(resp.read().decode("utf-8"))
-                  if rel.get("tag_name"):
-                      tag = str(rel["tag_name"]).strip()
-                  apk = next(
-                      (
-                          a for a in rel.get("assets", [])
-                          if isinstance(a.get("name"), str)
-                          and a["name"].lower().endswith(".apk")
-                          and a.get("browser_download_url")
-                      ),
-                      None,
-                  )
-                  download_url = (apk and apk["browser_download_url"]) or rel.get("html_url") or download_url
+                  releases = json.loads(resp.read().decode("utf-8"))
+                  stable = [r for r in releases if not r.get("draft") and not r.get("prerelease")]
+                  pool = stable or [r for r in releases if not r.get("draft")]
+                  rel = next((r for r in pool if str(r.get("tag_name", "")).strip() == version_name), None)
+                  if rel is None and pool:
+                      rel = pool[0]
+                  if rel:
+                      if rel.get("tag_name"):
+                          tag = str(rel["tag_name"]).strip()
+                      apk = next(
+                          (
+                              a for a in rel.get("assets", [])
+                              if isinstance(a.get("name"), str)
+                              and a["name"].lower().endswith(".apk")
+                              and a.get("browser_download_url")
+                          ),
+                          None,
+                      )
+                      download_url = (apk and apk["browser_download_url"]) or rel.get("html_url") or download_url
           except Exception as exc:
-              print(f"Latest release lookup fallback ({exc}); using {tag}")
+              print(f"GitHub releases lookup fallback ({exc}); using {tag}")
 
           try:
               g_req = urllib.request.Request(

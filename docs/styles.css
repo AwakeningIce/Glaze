@@ -465,6 +465,85 @@ button {
   display: flex;
 }
 
+/* 「今天 / 聚焦」核心视图卡片 */
+.today-overview-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.today-ov-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13.5px;
+}
+
+.today-ov-metrics {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.today-ov-metrics small {
+  display: block;
+  font-size: 10.5px;
+  color: var(--glaze-muted);
+}
+
+.today-ov-metrics strong {
+  font-size: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.today-ov-right {
+  text-align: right;
+}
+
+.today-ov-metrics strong.is-accent {
+  color: var(--glaze-primary);
+}
+
+.today-clockon-strip {
+  margin-top: 2px;
+  padding: 7px 10px;
+  border-radius: 12px;
+  background: var(--glaze-nested);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  color: var(--glaze-ink-2);
+  cursor: pointer;
+}
+
+.today-clockon-strip strong.is-accent {
+  color: var(--glaze-primary);
+  font-weight: 700;
+}
+
+.today-sec-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 2px;
+}
+
+.today-sec-chips {
+  display: flex;
+  gap: 5px;
+}
+
+.countdown-card.is-compact {
+  padding: 11px 14px;
+}
+
+.nexio-icon-btn.is-hidden {
+  display: none;
+}
+
 .todo-search-inline.is-hidden {
   display: none;
 }
