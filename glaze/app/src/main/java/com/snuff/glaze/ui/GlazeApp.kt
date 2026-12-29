@@ -494,6 +494,9 @@ fun GlazeApp(
                         onSelectDailyGoalMinutes = {
                             scope.launch { container.preferences.setWidgetDailyGoalMinutes(it) }
                         },
+                        onToggleTodoWidgetTodayOnly = {
+                            scope.launch { container.preferences.setTodoWidgetTodayOnly(it) }
+                        },
                         onBack = { popRoute() },
                     )
 
@@ -759,7 +762,7 @@ fun GlazeApp(
                             }
                             val navRailInset = (startPadding - 16.dp).coerceAtLeast(0.dp)
                             val splitLeftFraction = when {
-                                wide && activeMainTab == GlazeMainTab.TODO && todoSegment in 1..2 -> 0.45f
+                                wide && activeMainTab == GlazeMainTab.TODO && todoSegment in 0..2 -> 0.45f
                                 wide && activeMainTab == GlazeMainTab.ME -> 0.38f
                                 else -> 1f
                             }

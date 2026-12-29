@@ -122,9 +122,9 @@ private enum class UpdatePhase {
 
 private const val CURRENT_VERSION_NOTES =
     "### Glaze V4 预览版（${BuildConfig.VERSION_NAME}）\n" +
-        "- **「今天 / 聚焦」核心视图**：待办顶部分段扩展为 `今天 | 待办 | 待办集 | 倒数日`，新增顶部轻量今日进度概览卡（已专注时长 + 清单完成度 + 快捷作息状态）及三分区展示（今日必做零闪烁拖拽排序 / 今日习惯自动收拢 / 7 天内临近倒数）。\n" +
-        "- **数据库 `DB_VERSION = 4` 与跨端同步**：`todo_items` 增量加入今日聚焦字段（`in_today` / `today_date` / `today_sort_order`），100% 兼容 V3 旧备份与云端快照；新增「待办页默认落点」与「跨天未完成自动顺延」跨端偏好。\n" +
-        "- **全站快捷联动**：支持从现有待办一键勾选加入今天，详情页、长按菜单、编辑器与自定义滑动动作均支持「加入 / 移出今天」。"
+        "- **平板宽屏双栏适配**：「今天 / 聚焦」视图已接入宽屏主从双栏布局，点选今日必做或习惯即可在右侧直接查看详情与打卡。\n" +
+        "- **桌面小组件聚焦联动**：新增「待办小组件仅显示今日聚焦」开关，可一键在全量待办与今日必做/习惯间切换，并同步联动预览与自动刷新。\n" +
+        "- **账户页 Bento 排版焕新**：采用清爽的 1+2 非对称宫格布局（云同步大卡 + 同步线路 / 偏好同步双小卡），零技术配置、一键切换 Gitee / GitHub。"
 
 private fun extractDisplayMajorMinor(versionName: String): String {
     val clean = versionName.removePrefix("re-").removePrefix("beta-").removePrefix("v")

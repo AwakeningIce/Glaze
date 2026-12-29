@@ -151,7 +151,7 @@ fun TodoMainTabContent(
     scrollBehavior: SharedScrollBehavior = rememberSharedScrollBehavior(),
     dataLoaded: Boolean = true,
 ) {
-    val splitMode = isWide && rightDetailPane != null && segmentIndex in 1..2
+    val splitMode = isWide && rightDetailPane != null && segmentIndex in 0..2
     val navRailInset = (startPadding - 16.dp).coerceAtLeast(0.dp)
     val paneStartPadding = if (splitMode) 16.dp else startPadding
     val paneEndPadding = if (splitMode) 10.dp else horizontalPadding
@@ -170,9 +170,10 @@ fun TodoMainTabContent(
                 settings = settings,
                 topPadding = topPadding,
                 bottomPadding = bottomPadding,
-                startPadding = startPadding,
-                endPadding = horizontalPadding,
+                startPadding = paneStartPadding,
+                endPadding = paneEndPadding,
                 pageBackdrop = pageBackdrop,
+                selectedTodoId = if (splitMode) selectedTodoId else null,
                 onOpenDetail = onOpenDetail,
                 onEditTodo = onEditTodo,
                 onToggleComplete = onToggleComplete,

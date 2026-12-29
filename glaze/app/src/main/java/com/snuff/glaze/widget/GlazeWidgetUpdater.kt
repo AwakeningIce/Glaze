@@ -99,29 +99,46 @@ object GlazeWidgetUpdater {
         updateCountdownWidgets(appContext, manager, ids, settings)
     }
 
-    /** 过滤并排序待办列表（对齐主 App 规则，置顶与未完成优先）。 */
+    /** 过滤并排序待办列表（支持全量待办或仅「今天 / 聚焦」清单）。 */
     fun filterDisplayTodos(
         todos: List<TodoItem>,
         habitCheckInsToday: Set<String>,
         today: LocalDate = LocalDate.now(),
+        todayOnly: Boolean = false,
+        todayCarryOver: Boolean = true,
     ): List<TodoItem> {
         val todayStr = today.toString()
         val visible = todos.filter { item ->
-            if (item.hideNextDay && item.completed && item.completedDate != null && item.completedDate < todayStr) {
-                false
+            val hiddenNextDay = item.hideNextDay && item.completed &&
+                item.completedDate != null && item.completedDate < todayStr
+            if (hiddenNextDay) return@filter false
+            if (todayOnly) {
+                item.type == TodoType.HABIT || item.isEffectiveInToday(todayStr, todayCarryOver)
             } else {
                 true
             }
         }
-        return visible.sortedWith(
-            compareBy<TodoItem> { item ->
-                val done = if (item.type == TodoType.HABIT) habitCheckInsToday.contains(item.id) else item.completed
-                if (done) 1 else 0
-            }
-                .thenByDescending { it.pinned }
-                .thenBy { it.sortOrder }
-                .thenBy { it.createdAt },
-        )
+        return if (todayOnly) {
+            visible.sortedWith(
+                compareBy<TodoItem> { item ->
+                    val done = if (item.type == TodoType.HABIT) habitCheckInsToday.contains(item.id) else item.completed
+                    if (done) 1 else 0
+                }
+                    .thenBy { item -> if (item.type == TodoType.HABIT) 1 else 0 }
+                    .thenBy { item -> if (item.type == TodoType.HABIT) item.sortOrder else item.todaySortOrder }
+                    .thenBy { item -> item.createdAt },
+            )
+        } else {
+            visible.sortedWith(
+                compareBy<TodoItem> { item ->
+                    val done = if (item.type == TodoType.HABIT) habitCheckInsToday.contains(item.id) else item.completed
+                    if (done) 1 else 0
+                }
+                    .thenByDescending { it.pinned }
+                    .thenBy { it.sortOrder }
+                    .thenBy { it.createdAt },
+            )
+        }
     }
 
     private fun updateTodoWidgets(
@@ -138,7 +155,12 @@ object GlazeWidgetUpdater {
             .filter { it.businessDate == todayStr }
             .map { it.todoId }
             .toSet()
-        val displayTodos = filterDisplayTodos(container.repository.todos.value, checkInsToday)
+        val displayTodos = filterDisplayTodos(
+            todos = container.repository.todos.value,
+            habitCheckInsToday = checkInsToday,
+            todayOnly = settings.todoWidgetTodayOnly,
+            todayCarryOver = settings.todayCarryOver,
+        )
         val unfinishedCount = displayTodos.count { item ->
             if (item.type == TodoType.HABIT) !checkInsToday.contains(item.id) else !item.completed
         }
@@ -187,6 +209,7 @@ object GlazeWidgetUpdater {
         ids.forEach { widgetId ->
             val views = RemoteViews(context.packageName, R.layout.widget_todo_list)
             views.setInt(R.id.widget_todo_root, "setBackgroundResource", palette.bgDrawableRes)
+            views.setTextViewText(R.id.widget_todo_title, if (settings.todoWidgetTodayOnly) "今日聚焦" else "今日待办")
             views.setTextColor(R.id.widget_todo_title, palette.titleColor)
             views.setTextColor(R.id.widget_todo_count, palette.accentColor)
             views.setInt(R.id.widget_todo_count, "setBackgroundResource", palette.pillBgDrawableRes)
@@ -196,6 +219,14 @@ object GlazeWidgetUpdater {
             views.setInt(R.id.widget_todo_refresh, "setColorFilter", palette.subtitleColor)
             views.setInt(R.id.widget_todo_add, "setBackgroundResource", palette.pillBgDrawableRes)
             views.setInt(R.id.widget_todo_add, "setColorFilter", palette.accentColor)
+            views.setTextViewText(
+                R.id.widget_todo_empty_title,
+                if (settings.todoWidgetTodayOnly) "今天还没有聚焦任务" else "今天暂无待办",
+            )
+            views.setTextViewText(
+                R.id.widget_todo_empty_sub,
+                if (settings.todoWidgetTodayOnly) "在「今天」页挑选或点右上角 + 新建" else "点右上角 + 快速新建一条待办",
+            )
             views.setTextColor(R.id.widget_todo_empty_title, palette.subtitleColor)
             views.setTextColor(R.id.widget_todo_empty_sub, palette.mutedColor)
 
@@ -262,6 +293,12 @@ object GlazeWidgetUpdater {
             .map { it.todoId }
             .toSet()
         val candidateTodo = timerState.currentTodo
+            ?: filterDisplayTodos(
+                todos = container.repository.todos.value,
+                habitCheckInsToday = checkInsToday,
+                todayOnly = settings.todoWidgetTodayOnly,
+                todayCarryOver = settings.todayCarryOver,
+            ).firstOrNull { !it.completed && it.timerMode != TimerMode.NO_TIMER }
             ?: filterDisplayTodos(container.repository.todos.value, checkInsToday)
                 .firstOrNull { !it.completed && it.timerMode != TimerMode.NO_TIMER }
             ?: container.repository.todos.value.firstOrNull { it.timerMode != TimerMode.NO_TIMER }

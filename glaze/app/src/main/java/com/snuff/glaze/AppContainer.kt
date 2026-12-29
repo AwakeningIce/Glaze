@@ -69,6 +69,8 @@ class AppContainer(context: Context) {
                         s.customAccentArgb,
                         s.widgetTransparency,
                         s.widgetDailyGoalMinutes,
+                        s.todoWidgetTodayOnly,
+                        s.todayCarryOver,
                     )
                 }
                 .distinctUntilChanged()

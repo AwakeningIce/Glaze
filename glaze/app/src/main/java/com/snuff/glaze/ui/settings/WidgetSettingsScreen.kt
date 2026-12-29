@@ -70,6 +70,7 @@ import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.scrollhaptic.scrollEndHaptic
 import com.haooz.nexioui.segmentedcontrol.SegmentedControl
 import com.haooz.nexioui.smalltitle.SmallTitle
+import com.haooz.nexioui.switchpreference.SwitchPreference
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
@@ -116,6 +117,7 @@ fun WidgetSettingsScreen(
     countdowns: List<FutureCountdown>,
     onSelectTransparency: (WidgetTransparencyStyle) -> Unit,
     onSelectDailyGoalMinutes: (Int) -> Unit,
+    onToggleTodoWidgetTodayOnly: (Boolean) -> Unit = {},
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -165,11 +167,21 @@ fun WidgetSettingsScreen(
     val checkInsToday = remember(checkIns, todayStr) {
         checkIns.asSequence().filter { it.businessDate == todayStr }.map { it.todoId }.toSet()
     }
-    val previewTodos = remember(todos, checkInsToday) {
-        GlazeWidgetUpdater.filterDisplayTodos(todos, checkInsToday).take(3)
+    val previewTodos = remember(todos, checkInsToday, settings.todoWidgetTodayOnly, settings.todayCarryOver) {
+        GlazeWidgetUpdater.filterDisplayTodos(
+            todos = todos,
+            habitCheckInsToday = checkInsToday,
+            todayOnly = settings.todoWidgetTodayOnly,
+            todayCarryOver = settings.todayCarryOver,
+        ).take(3)
     }
-    val unfinishedCount = remember(todos, checkInsToday) {
-        GlazeWidgetUpdater.filterDisplayTodos(todos, checkInsToday).count { item ->
+    val unfinishedCount = remember(todos, checkInsToday, settings.todoWidgetTodayOnly, settings.todayCarryOver) {
+        GlazeWidgetUpdater.filterDisplayTodos(
+            todos = todos,
+            habitCheckInsToday = checkInsToday,
+            todayOnly = settings.todoWidgetTodayOnly,
+            todayCarryOver = settings.todayCarryOver,
+        ).count { item ->
             if (item.type == TodoType.HABIT) !checkInsToday.contains(item.id) else !item.completed
         }
     }
@@ -194,6 +206,8 @@ fun WidgetSettingsScreen(
         auroraVersion,
         settings.widgetTransparency,
         settings.widgetDailyGoalMinutes,
+        settings.todoWidgetTodayOnly,
+        settings.todayCarryOver,
         settleTick,
         todos.size,
         focusSessions.size,
@@ -207,6 +221,8 @@ fun WidgetSettingsScreen(
             auroraVersion,
             settings.widgetTransparency,
             settings.widgetDailyGoalMinutes,
+            settings.todoWidgetTodayOnly,
+            settings.todayCarryOver,
             settleTick,
             todos.size,
             focusSessions.size,
@@ -255,11 +271,10 @@ fun WidgetSettingsScreen(
         containerColor = scheme.surface,
     ) { innerPadding ->
         Box(modifier = Modifier.fillMaxSize()) {
-            // 兄弟层 1：纯背景层（供页面内 SegmentedControl / ChoiceChip 安全采样，零自采样）
+            // 兄弟层 1：纯背景层（不透明底色位于 layerBackdrop 内部首个子节点，严禁在外层先挂 background）
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(scheme.surface)
                     .layerBackdrop(
                         backdrop = bgBackdrop,
                         recordKey = bgRecordKey,
@@ -354,6 +369,13 @@ fun WidgetSettingsScreen(
                                             )
                                         }
                                     }
+                                    SwitchPreference(
+                                        checked = settings.todoWidgetTodayOnly,
+                                        onCheckedChange = onToggleTodoWidgetTodayOnly,
+                                        title = "待办小组件仅显示今日聚焦",
+                                        summary = "开启后仅展示「今天」页的今日必做与今日习惯",
+                                        insideMargin = PaddingValues(horizontal = 0.dp, vertical = 6.dp),
+                                    )
                                     if (shortcutPermDenied) {
                                         ArrowPreference(
                                             title = "开启桌面快捷方式权限",
@@ -417,7 +439,7 @@ fun WidgetSettingsScreen(
                                             )
                                             Spacer(Modifier.width(6.dp))
                                             NexioText(
-                                                text = "今日待办",
+                                                text = if (settings.todoWidgetTodayOnly) "今日聚焦" else "今日待办",
                                                 style = NexioTheme.textStyles.headline2.copy(fontSize = 14.sp),
                                                 color = if (isDark) Color(0xFFF3F4F6) else Color(0xFF111827),
                                             )

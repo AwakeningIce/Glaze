@@ -144,6 +144,8 @@ private class TodoWidgetRemoteViewsFactory(
             items = GlazeWidgetUpdater.filterDisplayTodos(
                 todos = container.repository.todos.value,
                 habitCheckInsToday = habitCheckedToday,
+                todayOnly = settings.todoWidgetTodayOnly,
+                todayCarryOver = settings.todayCarryOver,
             )
         }
     }

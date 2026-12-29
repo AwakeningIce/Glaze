@@ -143,6 +143,7 @@ fun TodayFocusSection(
     startPadding: Dp,
     endPadding: Dp,
     pageBackdrop: GlassBackdrop,
+    selectedTodoId: String? = null,
     onOpenDetail: (TodoItem) -> Unit,
     onEditTodo: (TodoItem) -> Unit,
     onToggleComplete: (String) -> Unit,
@@ -447,6 +448,7 @@ fun TodayFocusSection(
                         habitCheckedToday = false,
                         habitPeriodProgress = 0.0,
                         inTodayBadge = false,
+                        selected = selectedTodoId == item.id,
                         density = settings.todoCardDensity,
                         showNote = settings.todoCardShowNote,
                         showTags = settings.todoCardShowTags,
@@ -478,6 +480,7 @@ fun TodayFocusSection(
                     checkedToday = checkedToday,
                     periodProgress = periodProgress,
                     hideStrikethrough = settings.hideStrikethrough,
+                    selected = selectedTodoId == habit.id,
                     onClick = { onOpenDetail(habit) },
                     onToggleCheckIn = { onToggleHabitToday(habit.id) },
                     onStartFocus = { onStartTimerHint(habit) },
@@ -721,6 +724,7 @@ private fun TodayHabitCard(
     checkedToday: Boolean,
     periodProgress: Double,
     hideStrikethrough: Boolean,
+    selected: Boolean = false,
     onClick: () -> Unit,
     onToggleCheckIn: () -> Unit,
     onStartFocus: () -> Unit,
@@ -730,6 +734,11 @@ private fun TodayHabitCard(
         onClick = onClick,
         pressFeedbackType = PressFeedbackType.Sink,
         insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        colors = if (selected) {
+            CardDefaults.defaultColors(color = scheme.tertiaryContainer)
+        } else {
+            CardDefaults.defaultColors()
+        },
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
