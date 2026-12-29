@@ -301,12 +301,10 @@ fun AppearanceSettingsScreen(
                             CardExpand(visible = advancedMaterialOn) {
                                 OptionDropdownMenu(
                                     title = "材质风格",
-                                    summary = settings.materialLevel.desc,
                                     entry = DropdownEntry(
                                         items = GLASS_STYLE_LEVELS.map { level ->
                                             DropdownItem(
                                                 text = level.styleDisplayLabel(),
-                                                summary = level.desc,
                                                 selected = settings.materialLevel == level,
                                                 onClick = {
                                                     lastGlassLevel = level

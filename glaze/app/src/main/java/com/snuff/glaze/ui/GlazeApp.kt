@@ -796,7 +796,7 @@ fun GlazeApp(
                                 else -> 0.dp
                             }
                             val extraMiniBarSpace = if (timerShell.isActive && !showTimerOverlay) 88.dp else 0.dp
-                            val contentBottomPadding = (if (wide) navBarBottom + 28.dp else navBarBottom + 104.dp) + extraMiniBarSpace
+                            val contentBottomPadding = (if (wide) navBarBottom + 28.dp else navBarBottom + 92.dp) + extraMiniBarSpace
                             val navSampleTrack = remember(wide, navState) {
                                 { if (wide) navState.expandProgress.floatValue else 0f }
                             }
@@ -1306,7 +1306,7 @@ fun GlazeApp(
                                         .padding(
                                             start = if (wide) startPadding else 16.dp,
                                             end = 16.dp,
-                                            bottom = if (wide) navBarBottom + 18.dp else navBarBottom + 94.dp,
+                                            bottom = if (wide) navBarBottom + 18.dp else navBarBottom + 82.dp,
                                         ),
                                 ) {
                                     FloatingTimerMiniBar(
@@ -1348,7 +1348,7 @@ fun GlazeApp(
                                         labelFontSize = 13.sp,
                                         modifier = Modifier
                                             .align(Alignment.BottomCenter)
-                                            .padding(start = 8.dp, end = 8.dp, bottom = navBarBottom + 12.dp),
+                                            .padding(start = 8.dp, end = 8.dp, bottom = navBarBottom.coerceAtLeast(8.dp)),
                                     )
                                 }
                             }
