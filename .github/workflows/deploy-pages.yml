@@ -59,9 +59,16 @@ jobs:
               if m_code:
                   version_code = int(m_code.group(1))
 
+          existing = {}
+          if os.path.exists("docs/version.json"):
+              try:
+                  existing = json.load(open("docs/version.json", "r", encoding="utf-8"))
+              except Exception:
+                  existing = {}
+
           tag = version_name or "re-0.4.0"
           download_url = f"https://github.com/{repo}/releases"
-          gitee_download_url = f"https://gitee.com/{repo}/releases"
+          gitee_download_url = f"https://gitee.com/{repo}/releases/tag/{tag}"
 
           # 使用列表接口避免 /releases/latest 在编辑后短时缓存滞后
           req = urllib.request.Request(
@@ -83,6 +90,7 @@ jobs:
                   if rel:
                       if rel.get("tag_name"):
                           tag = str(rel["tag_name"]).strip()
+                          gitee_download_url = f"https://gitee.com/{repo}/releases/tag/{tag}"
                       apk = next(
                           (
                               a for a in rel.get("assets", [])
@@ -96,12 +104,16 @@ jobs:
           except Exception as exc:
               print(f"GitHub releases lookup fallback ({exc}); using {tag}")
 
+          if existing.get("tag") == tag and isinstance(existing.get("giteeDownloadUrl"), str) and "/releases/download/" in existing["giteeDownloadUrl"]:
+              gitee_download_url = existing["giteeDownloadUrl"]
+
           try:
               g_req = urllib.request.Request(
                   f"https://gitee.com/api/v5/repos/{repo}/releases?per_page=10&direction=desc",
                   headers={
                       "Accept": "application/json",
-                      "User-Agent": "Glaze-Pages-Deploy",
+                      "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                      "Referer": f"https://gitee.com/{repo}/releases",
                   },
               )
               with urllib.request.urlopen(g_req, timeout=15) as resp:

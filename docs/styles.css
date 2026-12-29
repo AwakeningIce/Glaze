@@ -1172,20 +1172,25 @@ button {
   height: 56px;
   padding: 4px 6px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.86);
-  backdrop-filter: blur(20px) saturate(1.5);
-  border: 1px solid rgba(255, 255, 255, 0.9);
+  background: rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(18px) saturate(1.4);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  border: 1px solid rgba(255, 255, 255, 0.92);
   box-shadow: 0 10px 26px -6px rgba(0, 0, 0, 0.14);
   display: grid;
   grid-template-columns: repeat(4, 1fr);
+  isolation: isolate;
+  transform: translateZ(0);
 }
 
 .app-phone[data-theme="dark"] .nexio-bottombar {
-  background: rgba(36, 36, 36, 0.86);
+  background: rgba(36, 36, 36, 0.9);
   border-color: rgba(255, 255, 255, 0.12);
 }
 
 .bbar-item {
+  position: relative;
+  z-index: 1;
   border: 0;
   border-radius: 999px;
   background: transparent;
