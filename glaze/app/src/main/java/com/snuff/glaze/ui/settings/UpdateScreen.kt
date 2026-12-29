@@ -173,9 +173,8 @@ private val UPDATE_NOTICES = listOf(
 )
 
 private fun extractDisplayMajorMinor(versionName: String): String {
-    val clean = versionName.removePrefix("re-").removePrefix("beta-").removePrefix("v")
-    val parts = clean.split('.')
-    return if (parts.size >= 2) "${parts[0]}.${parts[1]}" else clean.ifBlank { versionName }
+    val clean = versionName.removePrefix("re-").removePrefix("beta-").removePrefix("v").trim()
+    return clean.ifBlank { versionName }
 }
 
 /** 独立「更新」页：对标 HyperOS 极简居中版本头、更新日志（可展开历史版本）、注意事项与底部渐变主操作区。 */
