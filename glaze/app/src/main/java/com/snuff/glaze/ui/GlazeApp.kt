@@ -990,7 +990,7 @@ fun GlazeApp(
                                             HorizontalPager(
                                                 state = pagerState,
                                                 beyondViewportPageCount = 1,
-                                                userScrollEnabled = !meSearchExpanded && !searchExpanded,
+                                                userScrollEnabled = false,
                                                 key = { idx -> visibleTabs.getOrNull(idx)?.name ?: idx.toString() },
                                                 modifier = Modifier.fillMaxSize(),
                                             ) { index ->
@@ -1247,29 +1247,28 @@ fun GlazeApp(
                                 }
                             }
 
-                            // === 2. 渐进模糊 + 顶栏（已拆分为 GlazeMainTopBar.kt） ===
+                            // === 2. 渐进模糊 + 顶栏（跟随页面同步平移，已拆分为 GlazeMainTopBar.kt） ===
                             GlazeMainTopBar(
-                                activeMainTab = activeMainTab,
+                                visibleTabs = visibleTabs,
+                                pagerState = pagerState,
                                 wide = wide,
-                                splitLeftFraction = splitLeftFraction,
                                 topBarMode = navState.topBarMode,
                                 statusBarTop = statusBarTop,
-                                activeBarHeight = activeBarHeight,
                                 baseTopInset = baseTopInset,
-                                activeExtraTop = activeExtraTop,
+                                animatedTodoExtraTop = animatedTodoExtraTop,
                                 startPadding = startPadding,
                                 endPadding = endPadding,
                                 navRailInset = navRailInset,
                                 pageBackdrop = pageBackdrop,
                                 navSampleTrack = navSampleTrack,
-                                currentScrollBehavior = currentScrollBehavior,
+                                todoScrollBehavior = todoScrollBehavior,
+                                timelineScrollBehavior = timelineScrollBehavior,
                                 statsScrollBehavior = statsScrollBehavior,
                                 meScrollBehavior = meScrollBehavior,
                                 todoSegment = todoSegment,
                                 onTodoSegmentChange = { todoSegment = it },
                                 timelineSegment = timelineSegment,
                                 onTimelineSegmentChange = { timelineSegment = it },
-                                timelineReverseOrder = timelineReverseOrder,
                                 onToggleTimelineReverse = { timelineReverseOrder = !timelineReverseOrder },
                                 onTimelineToday = { timelineSelectedDate = it },
                                 searchVisible = searchVisible,

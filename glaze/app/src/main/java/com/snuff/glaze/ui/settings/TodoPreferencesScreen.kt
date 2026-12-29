@@ -265,7 +265,7 @@ fun TodoPreferencesScreen(
                                                 modifier = Modifier.fillMaxWidth(),
                                             )
                                             OptionDropdownMenu(
-                                                title = "右滑动作（无动作时留给切页）",
+                                                title = "右滑动作",
                                                 entry = DropdownEntry(
                                                     items = TodoSwipeAction.entries.map { action ->
                                                         DropdownItem(
