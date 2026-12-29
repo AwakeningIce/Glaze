@@ -46,12 +46,13 @@ import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.cardexpand.CardExpand
 import com.haooz.nexioui.cardexpand.cardContentSize
 import com.haooz.nexioui.colorpalette.ColorPalette
+import com.haooz.nexioui.dropdown.DropdownEntry
+import com.haooz.nexioui.dropdown.DropdownItem
+import com.haooz.nexioui.dropdown.OptionDropdownMenu
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.basic.Check
 import com.haooz.nexioui.icon.extended.ChevronBackward
-import com.haooz.nexioui.icon.extended.Ok
 import com.haooz.nexioui.iconbutton.IconButton
-import com.haooz.nexioui.overlaydialog.OverlayDialog
 import com.haooz.nexioui.overlaydialog.overlayDialogBackdrop
 import com.haooz.nexioui.pressfeedback.SinkFeedback
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
@@ -128,7 +129,6 @@ fun AppearanceSettingsScreen(
     val isDark = NexioTheme.isDark
 
     var showCustomPalette by remember { mutableStateOf(settings.accentPresetId == -1) }
-    var showMaterialDialog by remember { mutableStateOf(false) }
     var lastGlassLevel by remember {
         mutableStateOf(
             if (settings.materialLevel != AppMaterialLevel.NONE) settings.materialLevel else AppMaterialLevel.SOFT,
@@ -299,16 +299,25 @@ fun AppearanceSettingsScreen(
                                 summary = "全局开启玻璃折射与模糊渲染效果，提供更细腻的视觉质感",
                             )
                             CardExpand(visible = advancedMaterialOn) {
-                                ArrowPreference(
+                                OptionDropdownMenu(
                                     title = "材质风格",
-                                    endActions = {
-                                        NexioText(
-                                            text = settings.materialLevel.styleDisplayLabel(),
-                                            style = NexioTheme.textStyles.footnote1,
-                                            color = scheme.onSurfaceVariantActions,
-                                        )
-                                    },
-                                    onClick = { showMaterialDialog = true },
+                                    summary = settings.materialLevel.desc,
+                                    entry = DropdownEntry(
+                                        items = GLASS_STYLE_LEVELS.map { level ->
+                                            DropdownItem(
+                                                text = level.styleDisplayLabel(),
+                                                summary = level.desc,
+                                                selected = settings.materialLevel == level,
+                                                onClick = {
+                                                    lastGlassLevel = level
+                                                    GlazeDiagnostics.log("APPEAR", "pick material=$level")
+                                                    onSelectMaterialLevel(level)
+                                                },
+                                            )
+                                        },
+                                    ),
+                                    liquidGlassBackdrop = dialogBackdrop,
+                                    modifier = Modifier.fillMaxWidth(),
                                 )
                             }
                         }
@@ -455,71 +464,6 @@ fun AppearanceSettingsScreen(
                     )
                 },
             )
-
-            // 材质风格选择液态玻璃弹窗（纯展示选项行，避免嵌套二次玻璃按钮产生采样冲突）
-            OverlayDialog(
-                show = showMaterialDialog,
-                title = "材质风格",
-                summary = "选择全局玻璃渲染的折射与模糊质感",
-                liquidGlassBackdrop = dialogBackdrop,
-                onDismissRequest = { showMaterialDialog = false },
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    GLASS_STYLE_LEVELS.forEach { level ->
-                        val active = settings.materialLevel == level
-                        val rowShape = remember { ContinuousRoundedRectangle(14.dp) }
-                        val rowInteraction = remember { MutableInteractionSource() }
-                        val rowSink = remember { SinkFeedback() }
-                        val rowBg = when {
-                            active -> scheme.tertiaryContainer
-                            isDark -> Color.White.copy(alpha = 0.06f)
-                            else -> Color.White.copy(alpha = 0.76f)
-                        }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(rowShape)
-                                .continuousBackground(rowBg, 14.dp)
-                                .clickable(
-                                    interactionSource = rowInteraction,
-                                    indication = rowSink,
-                                ) {
-                                    lastGlassLevel = level
-                                    showMaterialDialog = false
-                                    GlazeDiagnostics.log("APPEAR", "pick material=$level")
-                                    onSelectMaterialLevel(level)
-                                }
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
-                                NexioText(
-                                    text = level.styleDisplayLabel(),
-                                    style = NexioTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
-                                    color = if (active) scheme.primary else scheme.onSurface,
-                                )
-                                NexioText(
-                                    text = level.desc,
-                                    style = NexioTheme.textStyles.footnote2,
-                                    color = scheme.onSurfaceVariantSummary,
-                                )
-                            }
-                            if (active) {
-                                Icon(
-                                    imageVector = NexioIcons.Ok,
-                                    contentDescription = "已选中",
-                                    tint = scheme.primary,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
         }
     }
 }
