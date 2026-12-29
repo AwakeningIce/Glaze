@@ -74,6 +74,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.anim.folmeSpring
+import com.snuff.glaze.ui.components.GlazeSecondaryGlassButton
 import com.snuff.glaze.ui.components.GlazeStaticAuroraBackground
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
@@ -839,18 +840,16 @@ fun FocusTimerScreen(
                                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        TextButton(
+                                        GlazeSecondaryGlassButton(
                                             text = "1分钟小憩",
                                             onClick = onOpenBreathe,
                                             backdrop = timerBackdrop,
-                                            primary = false,
                                             modifier = Modifier.widthIn(min = 120.dp, max = 148.dp),
                                         )
-                                        TextButton(
+                                        GlazeSecondaryGlassButton(
                                             text = "跳过休息",
                                             onClick = onSkipBreak,
                                             backdrop = timerBackdrop,
-                                            primary = false,
                                             textColor = scheme.primary,
                                             modifier = Modifier.widthIn(min = 120.dp, max = 148.dp),
                                         )
@@ -864,19 +863,17 @@ fun FocusTimerScreen(
                                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
-                                            TextButton(
+                                            GlazeSecondaryGlassButton(
                                                 text = if (timerState.phase == TimerPhase.PAUSED) "继续专注" else "暂停",
                                                 onClick = if (timerState.phase == TimerPhase.PAUSED) onResume else onPause,
                                                 backdrop = timerBackdrop,
-                                                primary = false,
                                                 textColor = scheme.primary,
                                                 modifier = Modifier.widthIn(min = 120.dp, max = 148.dp),
                                             )
-                                            TextButton(
+                                            GlazeSecondaryGlassButton(
                                                 text = "提前完成",
                                                 onClick = onFinishEarly,
                                                 backdrop = timerBackdrop,
-                                                primary = false,
                                                 modifier = Modifier.widthIn(min = 120.dp, max = 148.dp),
                                             )
                                         }
@@ -1035,18 +1032,16 @@ fun FocusTimerScreen(
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    TextButton(
+                                    GlazeSecondaryGlassButton(
                                         text = "1分钟小憩",
                                         onClick = onOpenBreathe,
                                         backdrop = timerBackdrop,
-                                        primary = false,
                                         modifier = Modifier.widthIn(min = 132.dp, max = 160.dp),
                                     )
-                                    TextButton(
+                                    GlazeSecondaryGlassButton(
                                         text = "跳过休息",
                                         onClick = onSkipBreak,
                                         backdrop = timerBackdrop,
-                                        primary = false,
                                         textColor = scheme.primary,
                                         modifier = Modifier.widthIn(min = 132.dp, max = 160.dp),
                                     )
@@ -1056,19 +1051,17 @@ fun FocusTimerScreen(
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    TextButton(
+                                    GlazeSecondaryGlassButton(
                                         text = if (timerState.phase == TimerPhase.PAUSED) "继续专注" else "暂停",
                                         onClick = if (timerState.phase == TimerPhase.PAUSED) onResume else onPause,
                                         backdrop = timerBackdrop,
-                                        primary = false,
                                         textColor = scheme.primary,
                                         modifier = Modifier.widthIn(min = 120.dp, max = 152.dp),
                                     )
-                                    TextButton(
+                                    GlazeSecondaryGlassButton(
                                         text = "提前完成",
                                         onClick = onFinishEarly,
                                         backdrop = timerBackdrop,
-                                        primary = false,
                                         modifier = Modifier.widthIn(min = 120.dp, max = 152.dp),
                                     )
                                     Box(
@@ -1097,19 +1090,17 @@ fun FocusTimerScreen(
                                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        TextButton(
+                                        GlazeSecondaryGlassButton(
                                             text = if (timerState.phase == TimerPhase.PAUSED) "继续专注" else "暂停",
                                             onClick = if (timerState.phase == TimerPhase.PAUSED) onResume else onPause,
                                             backdrop = timerBackdrop,
-                                            primary = false,
                                             textColor = scheme.primary,
                                             modifier = Modifier.widthIn(min = 128.dp, max = 152.dp),
                                         )
-                                        TextButton(
+                                        GlazeSecondaryGlassButton(
                                             text = "提前完成",
                                             onClick = onFinishEarly,
                                             backdrop = timerBackdrop,
-                                            primary = false,
                                             modifier = Modifier.widthIn(min = 128.dp, max = 152.dp),
                                         )
                                     }

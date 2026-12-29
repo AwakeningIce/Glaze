@@ -59,11 +59,14 @@ object AppUpdater {
         val isPrerelease: Boolean = false,
     )
 
-    private val EXPLICIT_VC_REGEX = Regex("(?i)(?:versionCode|version_code|code|vc)\\s*[:=：]\\s*(\\d+)")
+    private val ANDROID_EXPLICIT_VC_REGEX =
+        Regex("(?i)\\bandroid[-_ ]?(?:version[-_ ]?code|versioncode|vc|code)\\s*[:=：]\\s*(\\d+)")
+    private val EXPLICIT_VC_REGEX =
+        Regex("(?i)(?<![A-Za-z])(?:versionCode|version_code|code|vc)\\s*[:=：]\\s*(\\d+)")
     private val APK_VC_REGEX = Regex("(?i)(?:vc|code)[-_]?(\\d+)\\.apk")
     private val PAREN_VC_REGEX = Regex("(?i)(?:beta|re)-[\\d.]+\\s*[(\\（]\\s*(\\d+)\\s*[)\\）]")
 
-    /** 从 Release 标题、正文或 APK 文件名中提取整数 versionCode。 */
+    /** 从 Release 标题、正文或 APK 文件名中提取整数 versionCode（优先识别 Android 标识，不受 Windows 标识干扰）。 */
     fun extractVersionCode(
         tagName: String,
         releaseName: String,
@@ -75,13 +78,19 @@ object AppUpdater {
             return if (v in 1..999_999) v else null
         }
 
+        ANDROID_EXPLICIT_VC_REGEX.find(releaseName)?.groupValues?.getOrNull(1)?.let { m ->
+            parseValid(m)?.let { return it }
+        }
+        ANDROID_EXPLICIT_VC_REGEX.find(body)?.groupValues?.getOrNull(1)?.let { m ->
+            parseValid(m)?.let { return it }
+        }
+        APK_VC_REGEX.find(apkName)?.groupValues?.getOrNull(1)?.let { m ->
+            parseValid(m)?.let { return it }
+        }
         EXPLICIT_VC_REGEX.find(releaseName)?.groupValues?.getOrNull(1)?.let { m ->
             parseValid(m)?.let { return it }
         }
         EXPLICIT_VC_REGEX.find(body)?.groupValues?.getOrNull(1)?.let { m ->
-            parseValid(m)?.let { return it }
-        }
-        APK_VC_REGEX.find(apkName)?.groupValues?.getOrNull(1)?.let { m ->
             parseValid(m)?.let { return it }
         }
         PAREN_VC_REGEX.find(releaseName)?.groupValues?.getOrNull(1)?.let { m ->
@@ -164,7 +173,7 @@ object AppUpdater {
                     for (assetElem in assets) {
                         val assetObj = assetElem.jsonObject
                         val name = assetObj["name"]?.jsonPrimitive?.content.orEmpty()
-                        // 跳过 Gitee 自动附带的源码压缩包，仅选择 .apk 资产
+                        // 跳过源码包与 Windows (.exe/.zip) 资产，仅选择 .apk 资产
                         if (name.endsWith(".apk", ignoreCase = true)) {
                             apkName = name
                             apkUrl = assetObj["browser_download_url"]?.jsonPrimitive?.content?.trim()
@@ -173,6 +182,9 @@ object AppUpdater {
                         }
                     }
                 }
+
+                // 若该 Release 仅包含 Windows 资产而没有任何 APK，则忽略，不触发手机端更新
+                if (apkUrl == null) continue
 
                 val parsedVc = extractVersionCode(tagName, releaseName, notes, apkName)
                 candidates.add(

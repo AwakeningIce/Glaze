@@ -14,5 +14,6 @@ internal sealed class GlazeRoute(val key: String) {
     data object BackupAndData : GlazeRoute("backup_and_data")
     data object CloudSync : GlazeRoute("cloud_sync")
     data object Breathe : GlazeRoute("breathe")
+    data object AppUpdate : GlazeRoute("app_update")
     data object About : GlazeRoute("about")
 }

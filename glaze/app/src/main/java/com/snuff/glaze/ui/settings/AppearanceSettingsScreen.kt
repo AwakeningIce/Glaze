@@ -39,6 +39,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.arrowpreference.ArrowPreference
 import com.haooz.nexioui.background.BgEffectBackground
+import com.snuff.glaze.ui.components.GlazeSecondaryGlassButton
 import com.snuff.glaze.ui.components.GlazeStaticAuroraBackground
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.cardexpand.CardExpand
@@ -276,11 +277,10 @@ fun AppearanceSettingsScreen(
                                             primary = true,
                                             modifier = Modifier.widthIn(max = 160.dp),
                                         )
-                                        TextButton(
+                                        GlazeSecondaryGlassButton(
                                             text = "次玻璃按钮",
                                             onClick = {},
                                             backdrop = bgBackdrop,
-                                            primary = false,
                                             modifier = Modifier.widthIn(max = 160.dp),
                                         )
                                     }

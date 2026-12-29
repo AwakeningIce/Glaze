@@ -38,6 +38,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.anim.folmeSpring
+import com.snuff.glaze.ui.components.GlazeSecondaryGlassButton
 import com.snuff.glaze.ui.components.GlazeStaticAuroraBackground
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
@@ -474,11 +475,10 @@ private fun OnboardingAppearancePage(
                         primary = true,
                         modifier = Modifier.weight(1f),
                     )
-                    TextButton(
+                    GlazeSecondaryGlassButton(
                         text = "次按钮",
                         onClick = {},
                         backdrop = bgBackdrop,
-                        primary = false,
                         modifier = Modifier.weight(1f),
                     )
                 }

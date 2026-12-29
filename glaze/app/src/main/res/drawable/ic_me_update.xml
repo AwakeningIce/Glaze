@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="96"
+    android:viewportHeight="96">
+    <!-- 翠绿底色（对应参考图「更新」） -->
+    <path
+        android:fillColor="#FF34C759"
+        android:pathData="M0,0H96V96H0Z" />
+    <!-- 居中饱满白圆 -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M48,22A26,26 0 1,0 48,74A26,26 0 1,0 48,22Z" />
+    <!-- 翠绿向上箭头 -->
+    <path
+        android:strokeColor="#FF34C759"
+        android:strokeWidth="6.4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M48,61V35M36.5,46.5L48,35L59.5,46.5" />
+</vector>

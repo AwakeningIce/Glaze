@@ -30,6 +30,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.background.BgEffectBackground
+import com.snuff.glaze.ui.components.GlazeSecondaryGlassButton
 import com.snuff.glaze.ui.components.GlazeStaticAuroraBackground
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.ChevronBackward
@@ -183,14 +184,13 @@ fun BreatheScreen(
                     ),
                 horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
             ) {
-                TextButton(
+                GlazeSecondaryGlassButton(
                     text = "重置",
                     onClick = {
                         running = false
                         elapsedSec = 0
                     },
                     backdrop = bgBackdrop,
-                    primary = false,
                     modifier = Modifier.widthIn(min = 132.dp, max = 160.dp),
                 )
                 TextButton(

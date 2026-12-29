@@ -82,6 +82,8 @@ import com.haooz.nexioui.material.NexioMaterial
 import com.haooz.nexioui.numberpicker.NumberPicker
 import com.haooz.nexioui.pressfeedback.SinkFeedback
 import com.haooz.nexioui.text.NexioText
+import com.haooz.nexioui.textbutton.TextButton
+import com.haooz.nexioui.textbutton.TextButtonDefaults
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.backdrop.GlassEffectScope
@@ -999,4 +1001,41 @@ fun GlazeCalendarDayCell(
             }
         }
     }
+}
+
+/**
+ * 轻盈次级悬浮液态玻璃按钮（统一复刻更新页底部晶莹白透胶囊质感）。
+ *
+ * NexioUI 的 `TextButton(primary = false)` 默认使用 `0.4f` 较重投影；
+ * 显式传入柔和半透明 [fillColor] 会切换至库内 `0.06f` 极淡黑色投影，
+ * 保留完整 SoftGlass 折射、按压高光与液态拖拽形变。
+ */
+@Composable
+fun GlazeSecondaryGlassButton(
+    text: String,
+    onClick: () -> Unit,
+    backdrop: GlassBackdrop,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    minHeight: Dp = TextButtonDefaults.MinHeight,
+    textColor: Color? = null,
+) {
+    val scheme = NexioTheme.colorScheme
+    val isDark = NexioTheme.isDark
+    val lightFillColor = if (isDark) {
+        scheme.surfaceContainer.copy(alpha = NexioMaterial.solidSurfaceAlpha(0.84f))
+    } else {
+        Color.White.copy(alpha = NexioMaterial.solidSurfaceAlpha(0.84f))
+    }
+    TextButton(
+        text = text,
+        onClick = onClick,
+        backdrop = backdrop,
+        modifier = modifier,
+        enabled = enabled,
+        minHeight = minHeight,
+        primary = false,
+        fillColor = lightFillColor,
+        textColor = textColor ?: scheme.onSurface.copy(alpha = 0.88f),
+    )
 }

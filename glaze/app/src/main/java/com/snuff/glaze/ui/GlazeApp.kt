@@ -118,6 +118,7 @@ import com.snuff.glaze.ui.settings.MeMainTab
 import com.snuff.glaze.ui.settings.MottoScreen
 import com.snuff.glaze.ui.settings.TimerSettingsScreen
 import com.snuff.glaze.ui.settings.TodoPreferencesScreen
+import com.snuff.glaze.ui.settings.UpdateScreen
 import com.snuff.glaze.ui.settings.WidgetSettingsScreen
 import com.snuff.glaze.ui.settings.rememberMeSettingEntries
 import com.snuff.glaze.ui.stats.StatsMainTab
@@ -570,9 +571,8 @@ fun GlazeApp(
                         onBack = { popRoute() },
                     )
 
-                    GlazeRoute.About -> AboutScreen(
+                    GlazeRoute.AppUpdate -> UpdateScreen(
                         useDynamicBg = settings.useDynamicBg,
-                        onReplayOnboarding = { replayOnboarding = true },
                         onBack = { popRoute() },
                         updateChannel = settings.updateChannel,
                         giteeReleaseRepo = settings.giteeReleaseRepo,
@@ -582,6 +582,14 @@ fun GlazeApp(
                                 container.preferences.setGiteeReleaseRepo(repo)
                             }
                         },
+                    )
+
+                    GlazeRoute.About -> AboutScreen(
+                        useDynamicBg = settings.useDynamicBg,
+                        onReplayOnboarding = { replayOnboarding = true },
+                        onBack = { popRoute() },
+                        updateChannel = settings.updateChannel,
+                        giteeReleaseRepo = settings.giteeReleaseRepo,
                     )
 
                     else -> Box(Modifier.fillMaxSize().background(scheme.surface))
@@ -680,6 +688,7 @@ fun GlazeApp(
                 onOpenMottos = { openSettingRoute(GlazeRoute.Mottos) },
                 onOpenClockOnThresholds = { dialogs.showClockOnDialog = true },
                 onOpenBackupAndData = { openSettingRoute(GlazeRoute.BackupAndData) },
+                onOpenUpdate = { openSettingRoute(GlazeRoute.AppUpdate) },
                 onOpenAbout = { openSettingRoute(GlazeRoute.About) },
                 onOpenCloudSync = { openSettingRoute(GlazeRoute.CloudSync) },
                 onOpenWidgets = { openSettingRoute(GlazeRoute.Widgets) },
