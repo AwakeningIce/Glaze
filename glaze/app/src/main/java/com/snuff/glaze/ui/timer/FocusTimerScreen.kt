@@ -255,6 +255,7 @@ fun FocusTimerScreen(
     onDismissSummary: () -> Unit,
     currentTodoSubtasks: List<TodoSubtask> = emptyList(),
     onToggleSubtask: (String) -> Unit = {},
+    handleSystemBack: Boolean = true,
 ) {
     val timerState by remember(timerStateFlow) {
         timerStateFlow.map { it.toShellState() }.distinctUntilChanged()
@@ -454,7 +455,7 @@ fun FocusTimerScreen(
     val contentSubtleColor = if (immersed || isPhoto) semantics.immersiveText.copy(alpha = 0.55f) else scheme.onSurfaceVariant
 
     NavigationBackHandlerFor(
-        enabled = !showAbandonDialog && !showOverlayPermDialog,
+        enabled = handleSystemBack && !showAbandonDialog && !showOverlayPermDialog,
         onBackCompleted = {
             if (timerState.phase == TimerPhase.SUMMARY) onDismissSummary() else onMinimize()
         },

@@ -9,19 +9,20 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -29,6 +30,8 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -36,6 +39,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key as composeKey
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -46,6 +50,13 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -56,6 +67,10 @@ import androidx.compose.ui.unit.sp
 import com.haooz.nexioui.anim.folmeSpring
 import com.haooz.nexioui.bottombar.BottomBar
 import com.haooz.nexioui.bottombar.BottomBarItem
+import com.haooz.nexioui.button.Button
+import com.haooz.nexioui.button.ButtonDefaults
+import com.haooz.nexioui.card.Card
+import com.haooz.nexioui.card.CardDefaults
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.Home
 import com.haooz.nexioui.icon.extended.Recent
@@ -63,6 +78,10 @@ import com.haooz.nexioui.icon.extended.Tasks
 import com.haooz.nexioui.icon.extended.Timer
 import com.haooz.nexioui.motion.OOBE_HOME_FADE_DELAY_MILLIS
 import com.haooz.nexioui.motion.OOBE_HOME_FADE_MILLIS
+import com.haooz.nexioui.motion.morphClip
+import com.haooz.nexioui.motion.morphDimAlpha
+import com.haooz.nexioui.motion.morphReopenOnCardTap
+import com.haooz.nexioui.motion.rememberMorphTransition
 import com.haooz.nexioui.navstack.LocalContentFrozen
 import com.haooz.nexioui.navstack.LocalPageVisible
 import com.haooz.nexioui.navstack.MainLayerTransition
@@ -70,6 +89,8 @@ import com.haooz.nexioui.navstack.NavStackDirection
 import com.haooz.nexioui.navstack.NexioNavStack
 import com.haooz.nexioui.navstack.rememberNavTransitionState
 import com.haooz.nexioui.overlaydialog.LocalOverlayDialogBackdrop
+import com.haooz.nexioui.overlaydialog.OverlayDialog
+import com.haooz.nexioui.overlaydialog.overlayDialogBackdrop
 import com.haooz.nexioui.scaffold.Scaffold
 import com.haooz.nexioui.tabletnav.TabletNavDefaults
 import com.haooz.nexioui.tabletnav.TabletNavItem
@@ -80,11 +101,13 @@ import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.CollapsibleTopAppBarDefaults
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
 import com.haooz.nexioui.topappbar.rememberSharedScrollBehavior
+import com.haooz.nexioui.window.ScreenCornerRadiiPx
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.melt.GlassMeltConfig
 import com.haooz.softglass.melt.GlassMeltGroup
 import com.snuff.glaze.AppContainer
+import com.snuff.glaze.BuildConfig
 import com.snuff.glaze.data.model.ClockStyle
 import com.snuff.glaze.data.model.GlazeMainTab
 import com.snuff.glaze.data.model.TodoDefaultSegment
@@ -98,10 +121,12 @@ import com.snuff.glaze.timer.TimerPhase
 import com.snuff.glaze.ui.breathe.BreatheScreen
 import com.snuff.glaze.ui.components.GlazeEmptyCard
 import com.snuff.glaze.ui.components.GlazeFloatingGlassCapsule
+import com.snuff.glaze.ui.components.GlazeMarkdownText
 import com.snuff.glaze.ui.components.GlazeNavIcons
 import com.snuff.glaze.ui.components.GlazeSnackbarState
 import com.snuff.glaze.ui.components.GlazeStaticAuroraBackground
 import com.snuff.glaze.ui.components.GlazeSubPageBackdropRegistry
+import com.snuff.glaze.ui.components.GlazeTag
 import com.snuff.glaze.ui.components.LocalEmbeddedInSplitPane
 import com.snuff.glaze.ui.components.LocalGlazeAuroraBackdrop
 import com.snuff.glaze.ui.components.LocalGlazeSnackbar
@@ -109,6 +134,7 @@ import com.snuff.glaze.ui.components.LocalGlazeSubPageBackdropRegistry
 import com.snuff.glaze.ui.components.rememberGlazeAuroraVersion
 import com.snuff.glaze.ui.components.rememberGlazeSampleBackdrop
 import com.snuff.glaze.ui.components.rememberScrollSettleTick
+import com.snuff.glaze.update.AppUpdater
 import com.snuff.glaze.ui.onboarding.OnboardingScreen
 import com.snuff.glaze.ui.settings.AboutScreen
 import com.snuff.glaze.ui.settings.AppearanceSettingsScreen
@@ -256,6 +282,22 @@ fun GlazeApp(
     var lastPopped by remember { mutableStateOf<GlazeRoute?>(null) }
     val mainTransition = rememberNavTransitionState(initialValue = 0f)
     var replayOnboarding by remember { mutableStateOf(false) }
+
+    // 自动静默检查更新状态
+    var autoUpdateChecked by remember { mutableStateOf(false) }
+    var startupUpdateRelease by remember { mutableStateOf<AppUpdater.ReleaseInfo?>(null) }
+    var showStartupUpdateDialog by remember { mutableStateOf(false) }
+    var pendingUpdateRelease by remember { mutableStateOf<AppUpdater.ReleaseInfo?>(null) }
+    var autoStartUpdateDownload by remember { mutableStateOf(false) }
+
+    // 专注计时 MorphTransition 锚点与背景联动缩退状态
+    var miniBarBounds by remember { mutableStateOf<Rect?>(null) }
+    var rootScreenWidthPx by remember { mutableFloatStateOf(0f) }
+    var rootScreenHeightPx by remember { mutableFloatStateOf(0f) }
+    var lastMiniBarStartPx by remember { mutableFloatStateOf(0f) }
+    var lastMiniBarBottomInsetPx by remember { mutableFloatStateOf(0f) }
+    var timerBgScale by remember { mutableFloatStateOf(1f) }
+    var timerOverlayCovering by remember { mutableStateOf(false) }
 
     fun pushRoute(route: GlazeRoute) {
         navDirection = NavStackDirection.Push
@@ -594,6 +636,9 @@ fun GlazeApp(
                                 container.preferences.setGiteeReleaseRepo(repo)
                             }
                         },
+                        preloadedRelease = pendingUpdateRelease,
+                        autoStartDownload = autoStartUpdateDownload,
+                        onConsumeAutoStartDownload = { autoStartUpdateDownload = false },
                     )
 
                     GlazeRoute.About -> AboutScreen(
@@ -731,6 +776,30 @@ fun GlazeApp(
             val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             val showTimerOverlay = timerShell.isFullscreenVisible && timerShell.phase != TimerPhase.IDLE
             val showOnboarding = (settingsReady && !settings.hasCompletedOnboarding) || replayOnboarding
+            val density = LocalDensity.current
+
+            // 每次冷启动静默检查一次更新：有新版本主动弹窗，无更新或网络异常完全静默
+            LaunchedEffect(settingsReady, showOnboarding) {
+                if (settingsReady && !showOnboarding && !autoUpdateChecked) {
+                    autoUpdateChecked = true
+                    delay(1500L)
+                    runCatching {
+                        AppUpdater.fetchLatestRelease(settings.updateChannel, settings.giteeReleaseRepo)
+                    }.onSuccess { rel ->
+                        if (rel.hasNewVersion) {
+                            startupUpdateRelease = rel
+                            showStartupUpdateDialog = true
+                        }
+                    }
+                }
+            }
+
+            LaunchedEffect(showTimerOverlay) {
+                if (!showTimerOverlay) {
+                    timerBgScale = 1f
+                    timerOverlayCovering = false
+                }
+            }
 
             Scaffold(
                 modifier = Modifier.fillMaxSize(),
@@ -740,10 +809,22 @@ fun GlazeApp(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(scaffoldPadding),
+                        .padding(scaffoldPadding)
+                        .onGloballyPositioned { coords ->
+                            rootScreenWidthPx = coords.size.width.toFloat()
+                            rootScreenHeightPx = coords.size.height.toFloat()
+                        },
                 ) {
                     MainLayerTransition(mainTransition) {
-                        BoxWithConstraints(Modifier.fillMaxSize()) {
+                        BoxWithConstraints(
+                            Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    val s = timerBgScale
+                                    scaleX = s
+                                    scaleY = s
+                                },
+                        ) {
                             val wide = maxWidth >= 840.dp
                             currentWideMode.value = wide
                             val expandedInset = maxOf(
@@ -1298,16 +1379,32 @@ fun GlazeApp(
                                 onOpenManualSession = { dialogs.showManualSessionDialog = true },
                             )
 
-                            // === 3. 后台运行中的悬浮计时胶囊 ===
-                            if (timerShell.isActive && !showTimerOverlay) {
+                            // === 3. 后台运行中的悬浮计时胶囊（保留占位测量锚点，供 MorphTransition 原位展开/落回） ===
+                            val miniBarStartDp = if (wide) startPadding else 16.dp
+                            val miniBarBottomDp = if (wide) navBarBottom + 18.dp else navBarBottom + 82.dp
+                            lastMiniBarStartPx = with(density) { miniBarStartDp.toPx() }
+                            lastMiniBarBottomInsetPx = with(density) { miniBarBottomDp.toPx() }
+                            if (timerShell.isActive) {
                                 Box(
                                     modifier = Modifier
                                         .align(Alignment.BottomCenter)
                                         .padding(
-                                            start = if (wide) startPadding else 16.dp,
+                                            start = miniBarStartDp,
                                             end = 16.dp,
-                                            bottom = if (wide) navBarBottom + 18.dp else navBarBottom + 82.dp,
-                                        ),
+                                            bottom = miniBarBottomDp,
+                                        )
+                                        .onGloballyPositioned { coords ->
+                                            val pos = coords.positionInRoot()
+                                            miniBarBounds = Rect(
+                                                left = pos.x,
+                                                top = pos.y,
+                                                right = pos.x + coords.size.width,
+                                                bottom = pos.y + coords.size.height,
+                                            )
+                                        }
+                                        .graphicsLayer {
+                                            alpha = if (timerOverlayCovering) 0f else 1f
+                                        },
                                 ) {
                                     FloatingTimerMiniBar(
                                         timerStateFlow = container.timerEngine.state,
@@ -1393,49 +1490,77 @@ fun GlazeApp(
                         }
                     }
 
-                    // === 6. 全屏专注计时页覆盖层 ===
-                    AnimatedVisibility(
-                        visible = showTimerOverlay,
-                        enter = slideInVertically(animationSpec = folmeSpring(damping = 0.92f, response = 0.36f)) { it },
-                        exit = slideOutVertically(animationSpec = folmeSpring(damping = 0.95f, response = 0.32f)) { it },
-                    ) {
-                        FocusTimerScreen(
-                            timerStateFlow = container.timerEngine.state,
-                            settings = settings,
-                            mottos = mottos,
-                            countdowns = countdowns,
-                            onMinimize = { container.timerEngine.minimizeFullscreen() },
-                            onPause = { container.timerEngine.pause() },
-                            onResume = { container.timerEngine.resume() },
-                            onFinishEarly = { container.timerEngine.finishEarly() },
-                            onAbandon = { reason -> container.timerEngine.abandon(reason) },
-                            onSkipBreak = { container.timerEngine.skipBreak() },
-                            onOpenBreathe = {
-                                container.timerEngine.minimizeFullscreen()
-                                pushRoute(GlazeRoute.Breathe)
-                            },
-                            onToggleBgmMute = { container.timerEngine.toggleBgmTempMute() },
-                            onCycleClockStyle = {
-                                val styles = ClockStyle.entries
-                                val next = styles[(styles.indexOf(settings.clockStyle) + 1) % styles.size]
-                                scope.launch { container.preferences.setClockStyle(next) }
-                                snackbarState.show("时钟风格：${next.label}")
-                            },
-                            onSaveReflection = { sid, text ->
-                                scope.launch { container.repository.updateSessionReflection(sid, text) }
-                            },
-                            onAddCustomGoalProgress = { todoId, delta ->
-                                scope.launch { container.repository.addGoalProgress(todoId, delta) }
-                            },
-                            onDismissSummary = { container.timerEngine.dismissSummary() },
-                            currentTodoSubtasks = remember(subtasks, currentTimerTodoId) {
-                                if (currentTimerTodoId == null) emptyList()
-                                else subtasks.filter { it.todoId == currentTimerTodoId }
-                            },
-                            onToggleSubtask = { stId ->
-                                scope.launch { container.repository.toggleSubtask(stId) }
-                            },
+                    // === 6. 全屏专注计时页覆盖层（接入 NexioUI 官方 MorphTransition 原位形变过渡） ===
+                    if (showTimerOverlay && rootScreenWidthPx > 0f && rootScreenHeightPx > 0f) {
+                        val fallbackH = with(density) { 54.dp.toPx() }
+                        val fallbackEnd = with(density) { 16.dp.toPx() }
+                        val fallbackStart = lastMiniBarStartPx.takeIf { it > 0f } ?: fallbackEnd
+                        val fallbackBottomInset = lastMiniBarBottomInsetPx.takeIf { it > 0f }
+                            ?: with(density) { (navBarBottom + 82.dp).toPx() }
+                        val fallbackBounds = Rect(
+                            left = fallbackStart,
+                            top = (rootScreenHeightPx - fallbackBottomInset - fallbackH).coerceAtLeast(0f),
+                            right = (rootScreenWidthPx - fallbackEnd).coerceAtLeast(fallbackStart + 1f),
+                            bottom = (rootScreenHeightPx - fallbackBottomInset).coerceAtLeast(fallbackH),
                         )
+                        val anchorBounds = miniBarBounds?.takeIf { it.width > 0f && it.height > 0f } ?: fallbackBounds
+                        val isSummaryPhase = timerShell.phase == TimerPhase.SUMMARY
+
+                        FocusTimerMorphOverlay(
+                            anchorBounds = anchorBounds,
+                            screenWidthPx = rootScreenWidthPx,
+                            screenHeightPx = rootScreenHeightPx,
+                            screenCornerRadii = screenCornerRadii,
+                            isDark = isDark,
+                            surfaceColor = scheme.surface,
+                            onBackgroundScaleChange = { timerBgScale = it },
+                            onCoveringChange = { timerOverlayCovering = it },
+                            defaultCloseAction = {
+                                if (isSummaryPhase) container.timerEngine.dismissSummary()
+                                else container.timerEngine.minimizeFullscreen()
+                            },
+                        ) { closeWithMorph ->
+                            FocusTimerScreen(
+                                timerStateFlow = container.timerEngine.state,
+                                settings = settings,
+                                mottos = mottos,
+                                countdowns = countdowns,
+                                handleSystemBack = false,
+                                onMinimize = { closeWithMorph { container.timerEngine.minimizeFullscreen() } },
+                                onPause = { container.timerEngine.pause() },
+                                onResume = { container.timerEngine.resume() },
+                                onFinishEarly = { container.timerEngine.finishEarly() },
+                                onAbandon = { reason -> closeWithMorph { container.timerEngine.abandon(reason) } },
+                                onSkipBreak = { container.timerEngine.skipBreak() },
+                                onOpenBreathe = {
+                                    closeWithMorph {
+                                        container.timerEngine.minimizeFullscreen()
+                                        pushRoute(GlazeRoute.Breathe)
+                                    }
+                                },
+                                onToggleBgmMute = { container.timerEngine.toggleBgmTempMute() },
+                                onCycleClockStyle = {
+                                    val styles = ClockStyle.entries
+                                    val next = styles[(styles.indexOf(settings.clockStyle) + 1) % styles.size]
+                                    scope.launch { container.preferences.setClockStyle(next) }
+                                    snackbarState.show("时钟风格：${next.label}")
+                                },
+                                onSaveReflection = { sid, text ->
+                                    scope.launch { container.repository.updateSessionReflection(sid, text) }
+                                },
+                                onAddCustomGoalProgress = { todoId, delta ->
+                                    scope.launch { container.repository.addGoalProgress(todoId, delta) }
+                                },
+                                onDismissSummary = { closeWithMorph { container.timerEngine.dismissSummary() } },
+                                currentTodoSubtasks = remember(subtasks, currentTimerTodoId) {
+                                    if (currentTimerTodoId == null) emptyList()
+                                    else subtasks.filter { it.todoId == currentTimerTodoId }
+                                },
+                                onToggleSubtask = { stId ->
+                                    scope.launch { container.repository.toggleSubtask(stId) }
+                                },
+                            )
+                        }
                     }
 
                     // === 7. 首次欢迎引导覆盖层 ===
@@ -1482,6 +1607,8 @@ fun GlazeApp(
                     }
 
                     // === 8. 全局弹窗与响应式底部弹层（已拆分为 GlazeMainDialogs.kt） ===
+                    val activeDialogBaseBackdrop =
+                        if (navStack.isNotEmpty()) (subPageBackdropRegistry.current ?: pageBackdrop) else pageBackdrop
                     GlazeMainDialogs(
                         state = dialogs,
                         container = container,
@@ -1491,7 +1618,7 @@ fun GlazeApp(
                         tags = tags,
                         clockOnRecords = clockOnRecords,
                         timelineSelectedDate = timelineSelectedDate,
-                        pageBackdrop = if (navStack.isNotEmpty()) (subPageBackdropRegistry.current ?: pageBackdrop) else pageBackdrop,
+                        pageBackdrop = activeDialogBaseBackdrop,
                         snackbarState = snackbarState,
                         scope = scope,
                         onPopTodoDetailIfActive = {
@@ -1499,6 +1626,100 @@ fun GlazeApp(
                         },
                         onRequestNotifPermission = { requestNotifPermissionOnce() },
                     )
+
+                    // === 9. 冷启动静默检查发现新版本提示弹窗 ===
+                    val startupDialogBackdrop = overlayDialogBackdrop(activeDialogBaseBackdrop)
+                    val detectedRel = startupUpdateRelease
+                    OverlayDialog(
+                        show = showStartupUpdateDialog && detectedRel != null,
+                        title = "发现新版本",
+                        liquidGlassBackdrop = startupDialogBackdrop,
+                        onDismissRequest = { showStartupUpdateDialog = false },
+                    ) {
+                        if (detectedRel != null) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    GlazeTag(text = BuildConfig.VERSION_NAME)
+                                    NexioText(
+                                        text = "→",
+                                        style = NexioTheme.textStyles.footnote1,
+                                        color = scheme.onSurfaceVariantSummary,
+                                    )
+                                    GlazeTag(text = detectedRel.tagName)
+                                    if (detectedRel.isPrerelease) {
+                                        GlazeTag(text = "Beta")
+                                    }
+                                    Spacer(Modifier.weight(1f))
+                                    val sizeLabel = AppUpdater.formatBytes(detectedRel.apkSizeBytes)
+                                    if (sizeLabel.isNotBlank()) {
+                                        NexioText(
+                                            text = sizeLabel,
+                                            style = NexioTheme.textStyles.footnote1.copy(fontFeatureSettings = "tnum"),
+                                            color = scheme.onSurfaceVariantActions,
+                                        )
+                                    }
+                                }
+                                if (detectedRel.notes.isNotBlank()) {
+                                    Card(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        insideMargin = androidx.compose.foundation.layout.PaddingValues(14.dp),
+                                        colors = CardDefaults.defaultColors(
+                                            color = scheme.surfaceContainerHigh.copy(alpha = 0.65f),
+                                        ),
+                                    ) {
+                                        GlazeMarkdownText(
+                                            markdown = detectedRel.notes,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(max = 220.dp)
+                                                .verticalScroll(rememberScrollState()),
+                                        )
+                                    }
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Button(
+                                        onClick = { showStartupUpdateDialog = false },
+                                        colors = ButtonDefaults.buttonColors(),
+                                        modifier = Modifier.weight(1f),
+                                    ) {
+                                        NexioText(
+                                            text = "稍后再说",
+                                            style = NexioTheme.textStyles.button,
+                                            color = scheme.onSecondaryVariant,
+                                        )
+                                    }
+                                    Button(
+                                        onClick = {
+                                            showStartupUpdateDialog = false
+                                            pendingUpdateRelease = detectedRel
+                                            autoStartUpdateDownload = true
+                                            openSettingRoute(GlazeRoute.AppUpdate)
+                                        },
+                                        colors = ButtonDefaults.buttonColorsPrimary(),
+                                        modifier = Modifier.weight(1f),
+                                    ) {
+                                        NexioText(
+                                            text = "立即更新",
+                                            style = NexioTheme.textStyles.button,
+                                            color = scheme.onPrimary,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -1555,4 +1776,86 @@ private fun FloatingTimerClockText(
         style = NexioTheme.textStyles.headline2.copy(fontFeatureSettings = "tnum"),
         color = NexioTheme.colorScheme.primary,
     )
+}
+
+/** 专注计时页官方 MorphTransition 原位形变覆盖层：从底栏上方悬浮胶囊丝滑展开与收起，并联动底层背景微缩。 */
+@Composable
+private fun FocusTimerMorphOverlay(
+    anchorBounds: Rect,
+    screenWidthPx: Float,
+    screenHeightPx: Float,
+    screenCornerRadii: ScreenCornerRadiiPx,
+    isDark: Boolean,
+    surfaceColor: Color,
+    onBackgroundScaleChange: (Float) -> Unit,
+    onCoveringChange: (Boolean) -> Unit,
+    defaultCloseAction: () -> Unit,
+    content: @Composable (closeWithMorph: (onFinished: () -> Unit) -> Unit) -> Unit,
+) {
+    val morph = rememberMorphTransition(
+        cardLeft = anchorBounds.left,
+        cardTop = anchorBounds.top,
+        cardWidth = anchorBounds.width,
+        cardHeight = anchorBounds.height,
+        screenWidth = screenWidthPx,
+        screenHeight = screenHeightPx,
+        screenCornerRadius = screenCornerRadii,
+        startCornerRadiusDp = 27f,
+        onBackStart = {},
+        onBack = defaultCloseAction,
+        autoStart = true,
+        predictiveBackEnabled = { true },
+    )
+
+    LaunchedEffect(morph) {
+        snapshotFlow { morph.backgroundScale.value }.collect { scale ->
+            onBackgroundScaleChange(scale)
+        }
+    }
+    LaunchedEffect(morph) {
+        snapshotFlow { morph.state.value.progress >= 0.96f }.collect { covering ->
+            onCoveringChange(covering)
+        }
+    }
+
+    val closeWithMorph: (onFinished: () -> Unit) -> Unit = remember(morph) {
+        { onFinished -> morph.close(onFinished) }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .drawBehind {
+                drawRect(Color.Black.copy(alpha = morph.state.value.bgAlpha.morphDimAlpha(isDark)))
+            }
+            .morphReopenOnCardTap(morph),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val s = morph.state.value
+                    scaleX = s.scale
+                    scaleY = s.scale
+                    translationX = s.translationX
+                    translationY = s.translationY
+                    transformOrigin = TransformOrigin(s.anchorX, 0.5f)
+                    // 靠近悬浮胶囊末段柔和淡出，消除纯白圆角块残影，无缝融回底层胶囊
+                    alpha = (s.progress / 0.30f).coerceIn(0f, 1f)
+                }
+                .morphClip(morph)
+                .background(surfaceColor),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val p = morph.state.value.progress
+                        alpha = ((p - 0.04f) / 0.32f).coerceIn(0f, 1f)
+                    },
+            ) {
+                content(closeWithMorph)
+            }
+        }
+    }
 }
