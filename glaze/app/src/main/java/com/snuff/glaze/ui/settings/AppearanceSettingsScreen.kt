@@ -1,6 +1,8 @@
 package com.snuff.glaze.ui.settings
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -44,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.haooz.nexioui.anim.folmeSpring
 import com.haooz.nexioui.arrowpreference.ArrowPreference
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.cardexpand.CardExpand
@@ -225,13 +228,13 @@ fun AppearanceSettingsScreen(
                     ),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    // 1. 顶部浅色 / 深色双视觉预览大按钮（1:1 复刻 Nexio 课程表 ThemeSelectionBox）
+                    // 1. 顶部浅色 / 深色双视觉预览大按钮（等外廓对齐下方白卡 + 选中向内微缩浮出同心主色环）
                     item(key = "theme_preview_pair") {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                .padding(top = 6.dp, bottom = 2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
                             ThemeSelectionBox(
                                 title = "浅色模式",
@@ -467,7 +470,7 @@ fun AppearanceSettingsScreen(
     }
 }
 
-/** 1:1 复刻 Nexio 课程表深浅色模式双预览大按钮（26dp 同心 G2 选中环 + 6dp 留白 + 20dp 1:1 预览图）。 */
+/** 深浅色模式双预览大按钮：固定等大外廓并与下方白卡对齐，选中时预览图丝滑内缩浮出同心主色环。 */
 @Composable
 private fun ThemeSelectionBox(
     title: String,
@@ -477,31 +480,50 @@ private fun ThemeSelectionBox(
     modifier: Modifier = Modifier,
 ) {
     val scheme = NexioTheme.colorScheme
+    val innerInset by animateDpAsState(
+        targetValue = if (selected) 5.dp else 0.dp,
+        animationSpec = folmeSpring(damping = 1.0f, response = 0.28f),
+        label = "ThemeTileInset",
+    )
+    val innerRadius by animateDpAsState(
+        targetValue = if (selected) 19.dp else 24.dp,
+        animationSpec = folmeSpring(damping = 1.0f, response = 0.28f),
+        label = "ThemeTileRadius",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) scheme.primary else Color.Transparent,
+        animationSpec = folmeSpring(damping = 1.0f, response = 0.24f),
+        label = "ThemeTileBorder",
+    )
+    val labelColor by animateColorAsState(
+        targetValue = if (selected) scheme.primary else scheme.onSurface,
+        animationSpec = folmeSpring(damping = 1.0f, response = 0.24f),
+        label = "ThemeTileLabel",
+    )
+
     Column(
-        modifier = modifier
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onClick,
-            )
-            .padding(horizontal = 6.dp),
+        modifier = modifier.clickable(
+            interactionSource = remember { MutableInteractionSource() },
+            indication = null,
+            onClick = onClick,
+        ),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .aspectRatio(1f)
                 .continuousBorder(
-                    width = 3.dp,
-                    color = if (selected) scheme.primary else Color.Transparent,
-                    cornerRadius = 26.dp,
+                    width = 2.5.dp,
+                    color = borderColor,
+                    cornerRadius = 24.dp,
                 )
-                .padding(6.dp),
+                .padding(innerInset.coerceAtLeast(0.dp)),
         ) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(1f)
-                    .continuousClip(20.dp),
+                    .fillMaxSize()
+                    .continuousClip(innerRadius.coerceAtLeast(0.dp)),
             ) {
                 Image(
                     painter = painterResource(id = previewRes),
@@ -517,7 +539,7 @@ private fun ThemeSelectionBox(
             fontSize = 15.sp,
             fontWeight = FontWeight.Medium,
             textAlign = TextAlign.Center,
-            color = if (selected) scheme.primary else scheme.onSurface,
+            color = labelColor,
         )
     }
 }
