@@ -1,6 +1,7 @@
 package com.snuff.glaze.ui.settings
 
-import androidx.compose.foundation.background
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -33,14 +34,16 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.haooz.nexioui.arrowpreference.ArrowPreference
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.cardexpand.CardExpand
@@ -69,8 +72,10 @@ import com.haooz.nexioui.topappbar.topBarContentTopPadding
 import com.haooz.nexioui.window.isTabletWidth
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.shape.ContinuousCapsule
-import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.haooz.softglass.shape.continuousBackground
+import com.haooz.softglass.shape.continuousBorder
+import com.haooz.softglass.shape.continuousClip
+import com.snuff.glaze.R
 import com.snuff.glaze.data.model.AppMaterialLevel
 import com.snuff.glaze.data.model.ThemeMode
 import com.snuff.glaze.data.prefs.GlazeSettings
@@ -179,8 +184,6 @@ fun AppearanceSettingsScreen(
         { listState.isScrollInProgress || scrollBehavior.edge.overScrollPx != 0f }
     }
 
-    val lightAccent = resolveAccentColor(settings, isDark = false)
-    val darkAccent = resolveAccentColor(settings, isDark = true)
     val lightSelected = !isDark
     val darkSelected = isDark
     val advancedMaterialOn = settings.materialLevel != AppMaterialLevel.NONE
@@ -222,18 +225,17 @@ fun AppearanceSettingsScreen(
                     ),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    // 1. 顶部浅色 / 深色双视觉预览卡片（1:1 对标 HyperOS「显示与亮度」）
+                    // 1. 顶部浅色 / 深色双视觉预览大按钮（1:1 复刻 Nexio 课程表 ThemeSelectionBox）
                     item(key = "theme_preview_pair") {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(top = 4.dp, bottom = 2.dp),
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                .padding(vertical = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            ThemePreviewTile(
-                                label = "浅色模式",
-                                previewDark = false,
-                                accentColor = lightAccent,
+                            ThemeSelectionBox(
+                                title = "浅色模式",
+                                previewRes = R.drawable.theme_preview_light,
                                 selected = lightSelected,
                                 onClick = {
                                     GlazeDiagnostics.log("APPEAR", "click themeMode=LIGHT")
@@ -241,10 +243,9 @@ fun AppearanceSettingsScreen(
                                 },
                                 modifier = Modifier.weight(1f),
                             )
-                            ThemePreviewTile(
-                                label = "深色模式",
-                                previewDark = true,
-                                accentColor = darkAccent,
+                            ThemeSelectionBox(
+                                title = "深色模式",
+                                previewRes = R.drawable.theme_preview_night,
                                 selected = darkSelected,
                                 onClick = {
                                     GlazeDiagnostics.log("APPEAR", "click themeMode=DARK")
@@ -466,110 +467,56 @@ fun AppearanceSettingsScreen(
     }
 }
 
-/** 浅色 / 深色视觉预览缩略图卡片（随当前主题配色动态渐变，选中态带双层主色环）。 */
+/** 1:1 复刻 Nexio 课程表深浅色模式双预览大按钮（26dp 同心 G2 选中环 + 6dp 留白 + 20dp 1:1 预览图）。 */
 @Composable
-private fun ThemePreviewTile(
-    label: String,
-    previewDark: Boolean,
-    accentColor: Color,
+private fun ThemeSelectionBox(
+    title: String,
+    @DrawableRes previewRes: Int,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scheme = NexioTheme.colorScheme
-    val interaction = remember { MutableInteractionSource() }
-    val sink = remember { SinkFeedback() }
-    val outerShape = remember { ContinuousRoundedRectangle(24.dp) }
-    val innerShape = remember { ContinuousRoundedRectangle(20.dp) }
-
-    val topGrad = if (previewDark) {
-        lerp(accentColor, Color(0xFF1F58C9), 0.28f)
-    } else {
-        lerp(accentColor, Color(0xFF4285FF), 0.16f)
-    }
-    val bottomGrad = if (previewDark) {
-        lerp(accentColor, Color(0xFF3FA6F5), 0.35f)
-    } else {
-        lerp(accentColor, Color(0xFF63C2FF), 0.42f)
-    }
-    val miniCardColor = if (previewDark) {
-        Color(0xFF0E2A5C).copy(alpha = 0.56f)
-    } else {
-        Color.White.copy(alpha = 0.36f)
-    }
-    val miniLinePrimary = if (previewDark) {
-        Color.White.copy(alpha = 0.36f)
-    } else {
-        Color.Black.copy(alpha = 0.18f)
-    }
-    val miniLineSecondary = if (previewDark) {
-        Color.White.copy(alpha = 0.20f)
-    } else {
-        Color.Black.copy(alpha = 0.10f)
-    }
-
     Column(
         modifier = modifier
-            .clip(outerShape)
             .clickable(
-                interactionSource = interaction,
-                indication = sink,
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
                 onClick = onClick,
-            ),
+            )
+            .padding(horizontal = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        // 统一预留 4dp 外环占位，保证选中与未选中卡片尺寸和基线绝对齐平
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(1.06f)
-                .then(
-                    if (selected) {
-                        Modifier.glazeContinuousBorder(2.5.dp, scheme.primary, 24.dp)
-                    } else {
-                        Modifier
-                    },
+                .continuousBorder(
+                    width = 3.dp,
+                    color = if (selected) scheme.primary else Color.Transparent,
+                    cornerRadius = 26.dp,
                 )
-                .padding(5.dp)
-                .clip(innerShape)
-                .background(Brush.verticalGradient(listOf(topGrad, bottomGrad)))
-                .padding(horizontal = 14.dp, vertical = 18.dp),
+                .padding(6.dp),
         ) {
-            Column(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(1f)
+                    .continuousClip(20.dp),
             ) {
-                repeat(2) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                            .continuousBackground(miniCardColor, 12.dp)
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(0.76f)
-                                .height(5.dp)
-                                .continuousBackground(miniLinePrimary, 2.5.dp),
-                        )
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(0.54f)
-                                .height(5.dp)
-                                .continuousBackground(miniLineSecondary, 2.5.dp),
-                        )
-                    }
-                }
+                Image(
+                    painter = painterResource(id = previewRes),
+                    contentDescription = title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
             }
         }
+        Spacer(Modifier.height(8.dp))
         NexioText(
-            text = label,
-            style = NexioTheme.textStyles.body2.copy(
-                fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-            ),
+            text = title,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Medium,
+            textAlign = TextAlign.Center,
             color = if (selected) scheme.primary else scheme.onSurface,
         )
     }
