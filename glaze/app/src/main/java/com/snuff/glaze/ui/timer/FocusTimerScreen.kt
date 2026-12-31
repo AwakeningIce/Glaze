@@ -190,20 +190,25 @@ private fun LiveClockFaceSlot(
     diyConfig: com.snuff.glaze.data.model.ClockDiyConfig,
     backdrop: com.haooz.softglass.backdrop.GlassBackdrop?,
 ) {
+    val frozen = LocalContentFrozen.current
     val initial = remember(timerStateFlow) {
         val st = timerStateFlow.value
         ClockTickState(st.displaySeconds(), st.progressFraction())
     }
-    val tick by remember(timerStateFlow) {
-        timerStateFlow
-            .map { ClockTickState(it.displaySeconds(), it.progressFraction()) }
-            .distinctUntilChanged()
-    }.collectAsState(initial = initial)
+    var displayedTick by remember(timerStateFlow) { mutableStateOf(initial) }
+    LaunchedEffect(timerStateFlow, frozen) {
+        if (!frozen) {
+            timerStateFlow
+                .map { ClockTickState(it.displaySeconds(), it.progressFraction()) }
+                .distinctUntilChanged()
+                .collect { displayedTick = it }
+        }
+    }
 
     ClockFaceDisplay(
         style = style,
-        seconds = tick.displaySeconds,
-        progress = tick.progressFraction,
+        seconds = displayedTick.displaySeconds,
+        progress = displayedTick.progressFraction,
         flipFreqSeconds = flipFreqSeconds,
         accentColor = accentColor,
         textColor = textColor,
@@ -222,9 +227,16 @@ private fun LivePausedLimitHint(
     pauseLimitMinutes: Int,
     color: Color,
 ) {
-    val pausedSec by remember(timerStateFlow) {
-        timerStateFlow.map { it.pausedSeconds }.distinctUntilChanged()
-    }.collectAsState(initial = timerStateFlow.value.pausedSeconds)
+    val frozen = LocalContentFrozen.current
+    var pausedSec by remember(timerStateFlow) { mutableIntStateOf(timerStateFlow.value.pausedSeconds) }
+    LaunchedEffect(timerStateFlow, frozen) {
+        if (!frozen) {
+            timerStateFlow
+                .map { it.pausedSeconds }
+                .distinctUntilChanged()
+                .collect { pausedSec = it }
+        }
+    }
     val left = (pauseLimitMinutes * 60 - pausedSec).coerceAtLeast(0)
     NexioText(
         text = "剩余暂停时长 %02d:%02d".format(left / 60, left % 60),
@@ -266,7 +278,8 @@ fun FocusTimerScreen(
     val scheme = NexioTheme.colorScheme
     val semantics = glazeSemanticColors()
     val isDark = NexioTheme.isDark
-    val timerBackdrop = rememberGlazeSampleBackdrop()
+    // 背景模糊层经高半径高斯糊化，0.35f 采样较 0.5f 减少 51% 离屏像素填充与带宽，视觉无损
+    val timerBackdrop = rememberGlazeSampleBackdrop(recordScale = 0.35f)
 
     var isLandscape by remember { mutableStateOf(false) }
     var lastTouchAt by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -297,25 +310,31 @@ fun FocusTimerScreen(
         }
     }
 
-    // 沉浸模式隐藏系统状态栏与导航条，退出或离开页面时立即恢复
+    // 沉浸模式隐藏系统状态栏与导航条，退出或离开页面时立即恢复（默认非沉浸态不触发无意义的 insets show 重排）
+    var hasHiddenSystemBars by remember { mutableStateOf(false) }
     DisposableEffect(immersed, activity, hostView) {
         val window = activity?.window
         val controller = window?.let { WindowCompat.getInsetsController(it, hostView) }
-        controller?.systemBarsBehavior =
-            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         if (immersed) {
+            controller?.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             controller?.hide(
                 WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.navigationBars(),
             )
-        } else {
+            hasHiddenSystemBars = true
+        } else if (hasHiddenSystemBars) {
             controller?.show(
                 WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.navigationBars(),
             )
+            hasHiddenSystemBars = false
         }
         onDispose {
-            controller?.show(
-                WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.navigationBars(),
-            )
+            if (hasHiddenSystemBars) {
+                controller?.show(
+                    WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.navigationBars(),
+                )
+                hasHiddenSystemBars = false
+            }
         }
     }
 
