@@ -1,5 +1,6 @@
 package com.snuff.glaze.ui.star
 
+import android.app.Activity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,9 +28,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.card.CardDefaults
 import com.haooz.nexioui.icon.NexioIcons
@@ -50,9 +55,6 @@ import com.snuff.glaze.star.audio.StarChimeSynth
 import com.snuff.glaze.star.crystal.CrystalShowcaseSurface
 import com.snuff.glaze.ui.components.GlazeDarkGlassPill
 import com.snuff.glaze.ui.components.rememberGlazeSampleBackdrop
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.ui.unit.DpOffset
-import kotlinx.coroutines.delay
 
 /** 5 颗稀有宝石星 3D 物理折射展示台（6 次内部全内反射 + RGB 色散 + 点击火彩音阶）。 */
 @Composable
@@ -63,7 +65,19 @@ fun GemShowcaseScreen(
     onBack: () -> Unit,
 ) {
     val scheme = NexioTheme.colorScheme
+    val context = LocalContext.current
+    val themeIsDark = scheme.background.red < 0.5f
     val pageBackdrop = rememberGlazeSampleBackdrop(recordScale = 0.25f)
+
+    // 深蓝黑宝石展台始终使用亮色（白色）状态栏图标，离开时恢复主题默认
+    DisposableEffect(themeIsDark, context) {
+        val window = (context as? Activity)?.window
+        val controllerCompat = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
+        controllerCompat?.isAppearanceLightStatusBars = false
+        onDispose {
+            controllerCompat?.isAppearanceLightStatusBars = !themeIsDark
+        }
+    }
     val scrollBehavior = rememberSharedScrollBehavior()
     val ownedGems = remember(starRecords) { starRecords.mapNotNull { it.rareGemType }.toSet() }
 
@@ -72,18 +86,10 @@ fun GemShowcaseScreen(
     }
     var activeGem by remember { mutableStateOf(initialGem) }
     val unlocked = activeGem in ownedGems
-    var gemSampleTick by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(activeGem) {
-        gemSampleTick++
         if (unlocked) {
             StarChimeSynth.playRareGemFanfare(activeGem)
-        }
-    }
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(400L)
-            gemSampleTick++
         }
     }
 
@@ -102,7 +108,7 @@ fun GemShowcaseScreen(
                     .background(Color(0xFF060A18))
                     .layerBackdrop(
                         backdrop = pageBackdrop,
-                        recordKey = listOf(activeGem, unlocked, gemSampleTick),
+                        recordKey = listOf(activeGem, unlocked),
                     ),
             ) {
                 CrystalShowcaseSurface(

@@ -1,5 +1,6 @@
 package com.snuff.glaze.ui.star
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -22,12 +23,20 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.card.Card
@@ -50,10 +59,13 @@ import com.haooz.softglass.shape.continuousClip
 import com.snuff.glaze.data.model.BadgeMilestone
 import com.snuff.glaze.data.model.StarMilestoneState
 import com.snuff.glaze.star.badge.Badge3DSurface
+import com.snuff.glaze.star.badge.BadgeAssetLoader
 import com.snuff.glaze.ui.components.GlazeStaticAuroraBackground
 import com.snuff.glaze.ui.components.rememberGlazeAuroraVersion
 import com.snuff.glaze.ui.components.rememberGlazeSampleBackdrop
 import com.snuff.glaze.ui.components.rememberScrollSettleTick
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** 7 枚 PBR 双层玻璃 3D 徽章展厅。 */
 @Composable
@@ -195,13 +207,11 @@ fun BadgeShowcaseScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(24.dp)
-                                                .continuousBackground(
-                                                    color = if (unlocked) Color(badge.primaryColorArgb) else scheme.onSurfaceVariantSummary.copy(alpha = 0.25f),
-                                                    cornerRadius = 999.dp,
-                                                ),
+                                        BadgeStaticThumb(
+                                            badge = badge,
+                                            unlocked = unlocked,
+                                            isDark = isDark,
+                                            fallbackColor = if (unlocked) Color(badge.primaryColorArgb) else scheme.onSurfaceVariantSummary.copy(alpha = 0.25f),
                                         )
                                         Column {
                                             NexioText(
@@ -252,6 +262,59 @@ fun BadgeShowcaseScreen(
                     )
                 },
                 modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(),
+            )
+        }
+    }
+}
+
+/** 列表用 512×512 HDR `.rgba.z` 静态玻璃徽章缩略图（零额外 EGL 上下文）。 */
+@Composable
+private fun BadgeStaticThumb(
+    badge: BadgeMilestone,
+    unlocked: Boolean,
+    isDark: Boolean,
+    fallbackColor: Color,
+) {
+    val context = LocalContext.current
+    val imageBitmap by produceState<ImageBitmap?>(initialValue = null, key1 = badge.requiredDays) {
+        value = withContext(Dispatchers.IO) {
+            BadgeAssetLoader.loadStaticBadgeBitmap(context, badge.requiredDays)?.asImageBitmap()
+        }
+    }
+    val lockedFilter = remember {
+        ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0.18f) })
+    }
+    Box(
+        modifier = Modifier.size(52.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        val bmp = imageBitmap
+        if (bmp != null) {
+            val imgModifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = if (unlocked) 1f else 0.38f }
+            val filter = if (unlocked) null else lockedFilter
+            Image(
+                bitmap = bmp,
+                contentDescription = badge.title,
+                contentScale = ContentScale.Fit,
+                colorFilter = filter,
+                modifier = imgModifier,
+            )
+            // 深色模式按 StarPause 规范叠第二层 source-over，保持半透明玻璃高光通透
+            if (isDark && unlocked) {
+                Image(
+                    bitmap = bmp,
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = imgModifier,
+                )
+            }
+        } else {
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .continuousBackground(color = fallbackColor, cornerRadius = 999.dp),
             )
         }
     }
