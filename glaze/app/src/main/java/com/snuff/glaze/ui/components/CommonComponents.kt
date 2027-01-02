@@ -51,6 +51,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Outline
@@ -67,6 +68,8 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntSize
@@ -1094,11 +1097,10 @@ fun GlazeSecondaryGlassButton(
 private const val GLAZE_DARK_GLASS_PILL_SHADER_KEY = "GlazeDarkGlassPillShader"
 
 /**
- * 深空舞台专属 SoftGlass 液态玻璃胶囊（供星空主 Tab、稀有宝石展台等深色实时渲染舞台复用）。
+ * 深空舞台专属超轻量冰晶胶囊（零离屏 RenderTarget / 零实时 AGSL 模糊，0ms GPU 额外开销）。
  *
- * 严格复用 SoftGlass 公开 API：`drawBackdrop` + `blur` + `runtimeShaderEffect(SOFT_GLASS_LIVE_SHADER)`
- * + `applySoftGlass(chromeGlassStyle(isDark = true))` + `InteractiveHighlight` 按压高光；
- * 无 [backdrop] 或处于纯色档时平滑降级为带冰晶描边的深空透亮胶囊，保证视觉统一且零崩溃。
+ * 保留 [backdrop] 参数以兼容既有调用方；使用 `ContinuousCapsule` G2 曲率裁剪、
+ * 双层深空半透明纵向渐变、0.65dp 冰晶高光描边与 `SinkFeedback` 原生弹性按压阻尼。
  */
 @Composable
 fun GlazeDarkGlassPill(
@@ -1110,103 +1112,104 @@ fun GlazeDarkGlassPill(
     contentPadding: PaddingValues = PaddingValues(horizontal = 13.dp, vertical = 8.dp),
     content: @Composable RowScope.() -> Unit,
 ) {
-    val animationScope = rememberCoroutineScope()
     val hapticFeedback = LocalHapticFeedback.current
-    val materialLevel = NexioMaterial.level
-    val glassEffectsOn = NexioMaterial.glassEffectsEnabled() && backdrop != null
-    val interactiveHighlight = remember(animationScope) {
-        InteractiveHighlight(
-            animationScope = animationScope,
-            isDark = { true },
-            useGlassLight = { NexioMaterial.glassEffectsEnabled() },
-        )
-    }
     val interactionSource = remember { MutableInteractionSource() }
+    val sink = remember { SinkFeedback() }
     val capsuleShape: Shape = remember { ContinuousCapsule() }
-    val shapeBlock: () -> Shape = remember { { capsuleShape } }
-    val glassBlur = (NexioMaterial.glassBlurDp() * 0.85f).coerceAtLeast(10f)
-    val glassStyle = remember(materialLevel) {
-        NexioMaterial.chromeGlassStyle(
-            isDark = true,
-            fill = ThemeFill,
-            tone = BrightTone,
-        )
+
+    val topColor = when {
+        selected && accentTint != null -> accentTint.copy(alpha = 0.44f)
+        selected -> Color(0x524B63A6)
+        accentTint != null -> accentTint.copy(alpha = 0.24f)
+        else -> Color(0x362C3E72)
     }
-    val overlayTint = when {
-        selected && accentTint != null -> accentTint.copy(alpha = if (glassEffectsOn) 0.34f else 0.50f)
-        selected -> Color.White.copy(alpha = if (glassEffectsOn) 0.22f else 0.30f)
-        accentTint != null -> accentTint.copy(alpha = if (glassEffectsOn) 0.16f else 0.32f)
-        else -> Color(0xFF0A1228).copy(alpha = if (glassEffectsOn) 0.28f else 0.62f)
+    val bottomColor = when {
+        selected && accentTint != null -> accentTint.copy(alpha = 0.28f)
+        selected -> Color(0x781D2B58)
+        accentTint != null -> Color(0x660C1530)
+        else -> Color(0x7C0A1128)
+    }
+    val fillBrush = remember(topColor, bottomColor) {
+        Brush.verticalGradient(colors = listOf(topColor, bottomColor))
     }
     val borderColor = when {
-        selected && accentTint != null -> accentTint.copy(alpha = 0.72f)
-        selected -> Color.White.copy(alpha = 0.52f)
-        else -> Color.White.copy(alpha = 0.22f)
-    }
-    val effects: GlassEffectScope.() -> Unit = remember(glassBlur, glassEffectsOn, glassStyle) {
-        {
-            if (glassEffectsOn) {
-                blur(glassBlur.dp.toPx())
-                runtimeShaderEffect(
-                    key = GLAZE_DARK_GLASS_PILL_SHADER_KEY,
-                    shaderString = SOFT_GLASS_LIVE_SHADER,
-                    uniformShaderName = "content",
-                ) {
-                    applySoftGlass(
-                        style = glassStyle,
-                        width = size.width,
-                        height = size.height,
-                    )
-                }
-            }
-        }
-    }
-    val tintSurface: DrawScope.() -> Unit = remember(overlayTint, interactiveHighlight) {
-        {
-            drawRect(overlayTint)
-            drawRect(Color.White.copy(alpha = 0.08f * interactiveHighlight.pressProgress))
-        }
+        selected && accentTint != null -> accentTint.copy(alpha = 0.78f)
+        selected -> Color.White.copy(alpha = 0.48f)
+        else -> Color.White.copy(alpha = 0.20f)
     }
 
-    ProvideGlassPressLight(interactiveHighlight) {
-        val surfaceMod = if (glassEffectsOn && backdrop != null) {
-            Modifier.drawBackdrop(
-                backdrop = backdrop,
-                shadow = null,
-                shape = shapeBlock,
-                effects = effects,
-                onDrawSurface = tintSurface,
-                melt = false,
-                meltBinding = null,
+    Row(
+        modifier = modifier
+            .clip(capsuleShape)
+            .background(fillBrush, capsuleShape)
+            .glazeContinuousBorder(
+                width = 0.65.dp,
+                color = borderColor,
+                cornerRadius = 999.dp,
             )
+            .clickable(
+                interactionSource = interactionSource,
+                indication = sink,
+                role = Role.Button,
+                onClick = {
+                    hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onClick()
+                },
+            )
+            .padding(contentPadding),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+        content = content,
+    )
+}
+
+/**
+ * 深空舞台专属超轻量圆形冰晶图标按钮（38dp × 38dp，零离屏模糊开销）。
+ * 用于星空主界面右上角极简控制入口。
+ */
+@Composable
+fun GlazeDarkGlassIconButton(
+    onClick: () -> Unit,
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+    selected: Boolean = false,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val hapticFeedback = LocalHapticFeedback.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val sink = remember { SinkFeedback() }
+    val circleShape: Shape = remember { ContinuousCapsule() }
+
+    val fillBrush = remember(selected) {
+        if (selected) {
+            Brush.verticalGradient(colors = listOf(Color(0x664E6AB8), Color(0x881F2F60)))
         } else {
-            Modifier
-                .clip(capsuleShape)
-                .background(overlayTint, capsuleShape)
+            Brush.verticalGradient(colors = listOf(Color(0x3A2C3E72), Color(0x7C0A1128)))
         }
-        Row(
-            modifier = modifier
-                .then(surfaceMod)
-                .glazeContinuousBorder(
-                    width = 0.65.dp,
-                    color = borderColor,
-                    cornerRadius = 999.dp,
-                )
-                .then(interactiveHighlight.modifier)
-                .then(interactiveHighlight.gestureModifier)
-                .clickable(
-                    interactionSource = interactionSource,
-                    indication = null,
-                    role = Role.Button,
-                    onClick = {
-                        hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onClick()
-                    },
-                )
-                .padding(contentPadding),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-            content = content,
-        )
     }
+    val borderColor = if (selected) Color.White.copy(alpha = 0.56f) else Color.White.copy(alpha = 0.22f)
+
+    Box(
+        modifier = modifier
+            .size(38.dp)
+            .clip(circleShape)
+            .background(fillBrush, circleShape)
+            .glazeContinuousBorder(
+                width = 0.65.dp,
+                color = borderColor,
+                cornerRadius = 999.dp,
+            )
+            .semantics { this.contentDescription = contentDescription }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = sink,
+                role = Role.Button,
+                onClick = {
+                    hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onClick()
+                },
+            ),
+        contentAlignment = Alignment.Center,
+        content = content,
+    )
 }

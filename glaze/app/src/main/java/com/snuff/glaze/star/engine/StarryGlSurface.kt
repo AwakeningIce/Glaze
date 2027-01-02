@@ -65,6 +65,7 @@ fun StarryGlSurface(
     modifier: Modifier = Modifier,
     controller: StarrySceneController = rememberStarrySceneController(),
     isActive: Boolean = true,
+    isVisibleOnScreen: Boolean = true,
     interactive: Boolean = true,
     qualityLevel: StarQualityLevel = StarQualityLevel.ULTRA,
     skyTimeMode: SkyTimeMode = SkyTimeMode.REALTIME,
@@ -82,7 +83,10 @@ fun StarryGlSurface(
     val lifecycleOwner = LocalLifecycleOwner.current
 
     val textureView = remember(context) {
-        StarryEglTextureView(context).also { controller.textureView = it }
+        StarryEglTextureView(context, initialActive = isActive).also {
+            it.setStageVisible(isVisibleOnScreen)
+            controller.textureView = it
+        }
     }
 
     // 绑定宿主前后台生命周期，切后台立即 0 FPS 休眠
@@ -135,6 +139,7 @@ fun StarryGlSurface(
                 view.renderer.focusConstellation(focusedConstellationIdx)
             }
             val resumed = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+            view.setStageVisible(isVisibleOnScreen)
             view.sceneActive = isActive && resumed
         },
     )

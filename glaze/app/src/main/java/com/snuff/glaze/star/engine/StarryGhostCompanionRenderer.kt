@@ -75,8 +75,8 @@ class StarryGhostCompanionRenderer(private val context: Context) {
     private var oesTex = 0
     private var video2dTex = 0
     private var blitFbo = 0
-    private var videoWidth = 512
-    private var videoHeight = 512
+    private var videoWidth = 384
+    private var videoHeight = 384
     private var videoSt: SurfaceTexture? = null
     private var videoSurface: Surface? = null
     private val frameAvailable = AtomicBoolean(false)
@@ -91,7 +91,7 @@ class StarryGhostCompanionRenderer(private val context: Context) {
     private var mediaPlayer: MediaPlayer? = null
     @Volatile private var currentClipName: String = ""
     @Volatile private var released = false
-    @Volatile private var isSceneActive = true
+    @Volatile private var isSceneActive = false
 
     // 对外配置
     @Volatile private var pendingAlignParadeToCamera = false
@@ -270,22 +270,32 @@ void main() {
         hasVideoFrame = false
         frameAvailable.set(false)
         ensureLiftedTexture(spec)
-        if (companionMode != StarCompanionMode.HIDDEN) {
+        if (companionMode != StarCompanionMode.HIDDEN && isSceneActive) {
             playClipAsync(spec, spec.idleVideoAsset)
+        } else {
+            currentClipName = spec.idleVideoAsset
         }
     }
 
     fun setSceneActive(active: Boolean) {
         isSceneActive = active
+        var needStartClip = false
         synchronized(mediaLock) {
             runCatching {
-                val mp = mediaPlayer ?: return@runCatching
+                val mp = mediaPlayer
                 if (active && companionMode != StarCompanionMode.HIDDEN) {
-                    if (!mp.isPlaying) mp.start()
-                } else {
-                    if (mp.isPlaying) mp.pause()
+                    if (mp == null) {
+                        needStartClip = true
+                    } else if (!mp.isPlaying) {
+                        mp.start()
+                    }
+                } else if (mp != null && mp.isPlaying) {
+                    mp.pause()
                 }
             }
+        }
+        if (needStartClip && !released && loadedCompanionId.isNotEmpty()) {
+            playClipAsync(activeSpec, currentClipName.ifEmpty { activeSpec.idleVideoAsset })
         }
     }
 

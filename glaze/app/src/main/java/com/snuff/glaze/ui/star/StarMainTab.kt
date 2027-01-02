@@ -14,6 +14,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -29,6 +30,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -60,8 +62,11 @@ import com.haooz.nexioui.button.ButtonDefaults
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.card.CardDefaults
+import androidx.compose.material3.Icon
 import com.haooz.nexioui.icon.NexioIcons
+import com.haooz.nexioui.icon.extended.ScreenMirroring
 import com.haooz.nexioui.icon.extended.Tasks
+import com.haooz.nexioui.icon.extended.Tune
 import com.haooz.nexioui.overlaydialog.OverlayDialog
 import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.text.NexioText
@@ -88,9 +93,10 @@ import com.snuff.glaze.star.audio.StarChimeSynth
 import com.snuff.glaze.star.companion.CompanionCatalog
 import com.snuff.glaze.star.wallpaper.StarryWallpaperService
 import com.snuff.glaze.ui.components.GlazeChoiceChip
+import com.snuff.glaze.ui.components.GlazeDarkGlassIconButton
 import com.snuff.glaze.ui.components.GlazeDarkGlassPill
 import com.snuff.glaze.ui.components.GlazeEmptyCard
-import com.snuff.glaze.ui.components.rememberGlazeSampleBackdrop
+import com.snuff.glaze.ui.components.glazeContinuousBorder
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -109,6 +115,7 @@ fun StarMainTab(
     syncRealLocation: Boolean,
     activeCompanionId: String = "cat",
     showCompanionOnStar: Boolean = true,
+    isStageVisible: Boolean = true,
     isSceneActive: Boolean,
     topPadding: Dp,
     bottomPadding: Dp,
@@ -134,10 +141,8 @@ fun StarMainTab(
     val scope = rememberCoroutineScope()
     val scheme = NexioTheme.colorScheme
     val controller = rememberStarrySceneController()
-    val starBackdrop = rememberGlazeSampleBackdrop(recordScale = 0.20f)
-    var starSampleTick by remember { mutableIntStateOf(0) }
-
     var hideChrome by remember { mutableStateOf(false) }
+    var showQuickControlSheet by remember { mutableStateOf(false) }
     var planetMode by remember { mutableStateOf(false) }
     var activePlanetId by remember { mutableStateOf("earth") }
     var skyTimeMode by remember { mutableStateOf(SkyTimeMode.REALTIME) }
@@ -157,9 +162,8 @@ fun StarMainTab(
         }
     }
 
-    LaunchedEffect(isSceneActive, planetMode, activePlanetId, skyTimeMode) {
-        if (!isSceneActive) return@LaunchedEffect
-        starSampleTick++
+    LaunchedEffect(isStageVisible) {
+        if (!isStageVisible) showQuickControlSheet = false
     }
 
     // 状态栏图标颜色已统一上提至 GlazeApp.kt 顶层唯一事实源管理，避免页面转场 onDispose 互覆
@@ -215,33 +219,27 @@ fun StarMainTab(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // 1. 底层全屏实时 OpenGL ES 3.0 星空渲染表面（挂低分采样层供悬浮 SoftGlass 液态玻璃控件复用）
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .layerBackdrop(
-                    backdrop = starBackdrop,
-                    recordKey = listOf(starSampleTick, planetMode, activePlanetId, qualityLevel, skyTimeMode),
-                ),
-        ) {
-            StarryGlSurface(
-                modifier = Modifier.fillMaxSize(),
-                controller = controller,
-                isActive = isSceneActive,
-                interactive = true,
-                qualityLevel = qualityLevel,
-                skyTimeMode = skyTimeMode,
-                litStarTotal = totalStars,
-                syncRealLocation = syncRealLocation,
-                focusTrailMode = false,
-                planetMode = planetMode,
-                activePlanetId = activePlanetId,
-                focusedConstellationIdx = if (pendingFocusConstellationIdx >= 0) pendingFocusConstellationIdx else -1,
-                activeCompanionId = activeCompanionId,
-                companionMode = companionMode,
-                onCompanionGreeting = { msg -> companionGreeting = msg },
-            )
-        }
+        // 1. 底层全屏实时 OpenGL ES 3.0 星空渲染表面（独立于 pageBackdrop，零离屏模糊嵌套）
+        StarryGlSurface(
+            modifier = Modifier.fillMaxSize(),
+            controller = controller,
+            isActive = isSceneActive,
+            isVisibleOnScreen = isStageVisible,
+            interactive = isStageVisible && !showQuickControlSheet,
+            qualityLevel = qualityLevel,
+            skyTimeMode = skyTimeMode,
+            litStarTotal = totalStars,
+            syncRealLocation = syncRealLocation,
+            focusTrailMode = false,
+            planetMode = planetMode,
+            activePlanetId = activePlanetId,
+            focusedConstellationIdx = if (pendingFocusConstellationIdx >= 0) pendingFocusConstellationIdx else -1,
+            activeCompanionId = activeCompanionId,
+            companionMode = companionMode,
+            onCompanionGreeting = { msg -> companionGreeting = msg },
+        )
+
+        if (!isStageVisible) return@Box
 
         // 顶部柔和暗渐变保障白色文字可读性（不阻挡触摸）
         if (!hideChrome) {
@@ -262,25 +260,25 @@ fun StarMainTab(
             }
         }
 
-        // 2. 纯享隐藏 UI 模式提示：轻触右上恢复
+        // 2. 纯享隐藏 UI 模式：右上角仅留 1 枚轻巧恢复图标按钮
         if (hideChrome) {
-            GlazeDarkGlassPill(
+            GlazeDarkGlassIconButton(
                 onClick = { hideChrome = false },
-                backdrop = starBackdrop,
+                contentDescription = "显示控制",
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(top = topPadding + 10.dp, end = endPadding),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
             ) {
-                NexioText(
-                    text = "显示控制",
-                    style = NexioTheme.textStyles.footnote1,
-                    color = Color.White.copy(alpha = 0.94f),
+                Icon(
+                    imageVector = NexioIcons.ScreenMirroring,
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.92f),
+                    modifier = Modifier.size(18.dp),
                 )
             }
         }
 
-        // 3. 常规悬浮玻璃控制层
+        // 3. 极简悬浮控制层（把 90%+ 画面还给星空与星湖）
         AnimatedVisibility(
             visible = !hideChrome,
             enter = fadeIn(),
@@ -288,12 +286,25 @@ fun StarMainTab(
             modifier = Modifier.fillMaxSize(),
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
-                // 左上状态徽标（当前星座/行星）
+                // 点击空白区域自动收起右上深空控制浮卡
+                if (showQuickControlSheet) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                            ) { showQuickControlSheet = false },
+                    )
+                }
+
+                // 左上轻量两行状态标题（当前星座/行星）
                 Column(
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .padding(top = topPadding + 8.dp, start = startPadding)
+                        .padding(top = topPadding + 8.dp, start = startPadding, end = endPadding + 92.dp)
                         .clickable {
+                            showQuickControlSheet = false
                             if (!planetMode) {
                                 controller.focusConstellation(currentConstIdx)
                             }
@@ -304,142 +315,284 @@ fun StarMainTab(
                         text = if (planetMode) {
                             "${activePlanet.nameZh} · ${activePlanet.nameLatin}"
                         } else {
-                            "第 ${currentConstIdx + 1} 座 · $currentConstName"
+                            "第 ${currentConstIdx + 1} 座 · $currentConstName ($litInCurrent/${StarConstellationCatalog.STARS_PER_CONSTELLATION})"
                         },
                         style = NexioTheme.textStyles.footnote1,
-                        color = Color.White.copy(alpha = 0.80f),
+                        color = Color.White.copy(alpha = 0.78f),
+                        maxLines = 1,
                     )
                     NexioText(
                         text = if (planetMode) activePlanet.subtitle else "$totalStars 颗星已点亮",
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Medium,
                         color = Color.White,
-                    )
-                    NexioText(
-                        text = if (planetMode) {
-                            "直径 ${activePlanet.diameterKm} · 公转 ${activePlanet.orbitPeriod}"
-                        } else {
-                            "当前 $litInCurrent/${StarConstellationCatalog.STARS_PER_CONSTELLATION} · 星座 $completedConstellations/88 · 拖动浏览 / 轻触水波"
-                        },
-                        style = NexioTheme.textStyles.footnote2,
-                        color = Color.White.copy(alpha = 0.66f),
+                        maxLines = 1,
                     )
                 }
 
-                // 右侧竖排极简毛玻璃快捷工具栏
-                Column(
+                // 右上角横向仅 2 枚精致 38dp 圆形深空冰晶图标按钮
+                Row(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(top = topPadding + 68.dp, end = endPadding),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    horizontalAlignment = Alignment.End,
+                        .padding(top = topPadding + 10.dp, end = endPadding),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    StarFloatingPill(
-                        label = "天时·${skyTimeMode.label}",
-                        backdrop = starBackdrop,
-                        onClick = { skyTimeMode = skyTimeMode.next() },
-                    )
-                    StarFloatingPill(
-                        label = if (planetMode) "回星空" else "看行星",
-                        backdrop = starBackdrop,
+                    GlazeDarkGlassIconButton(
+                        onClick = { showQuickControlSheet = !showQuickControlSheet },
+                        contentDescription = "星海控制台",
+                        selected = showQuickControlSheet,
+                    ) {
+                        Icon(
+                            imageVector = NexioIcons.Tune,
+                            contentDescription = null,
+                            tint = Color.White.copy(alpha = 0.94f),
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    GlazeDarkGlassIconButton(
                         onClick = {
-                            if (planetMode) {
-                                planetMode = false
-                                controller.exitPlanetMode()
-                            } else {
-                                planetMode = true
-                                controller.switchPlanet(activePlanetId, triggerArrival = true)
-                                StarChimeSynth.playPlanetArrival(activePlanetId)
-                            }
+                            showQuickControlSheet = false
+                            hideChrome = true
                         },
-                    )
-                    StarFloatingPill(
-                        label = if (capturing) "保存中…" else "拍星空",
-                        backdrop = starBackdrop,
-                        onClick = {
-                            if (capturing) return@StarFloatingPill
-                            capturing = true
-                            controller.captureFrame { bmp ->
-                                scope.launch(Dispatchers.IO) {
-                                    val savedUri = if (bmp != null) {
-                                        val caption = if (planetMode) {
-                                            "${activePlanet.nameZh} · ${activePlanet.nameLatin}"
-                                        } else {
-                                            "$currentConstName · $totalStars 颗星"
-                                        }
-                                        val wm = StarryPhotoExporter.drawWatermarkCopy(bmp, caption)
-                                        val uri = StarryPhotoExporter.saveToGallery(context, wm)
-                                        wm.recycle()
-                                        bmp.recycle()
-                                        uri
-                                    } else null
-                                    withContext(Dispatchers.Main) {
-                                        capturing = false
-                                        Toast.makeText(
-                                            context,
-                                            if (savedUri != null) "已保存高清星空至相册 Glaze 目录" else "截图保存失败，请重试",
-                                            Toast.LENGTH_SHORT,
-                                        ).show()
+                        contentDescription = "纯享模式",
+                    ) {
+                        Icon(
+                            imageVector = NexioIcons.ScreenMirroring,
+                            contentDescription = null,
+                            tint = Color.White.copy(alpha = 0.92f),
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+
+                // 右上角可展开的深空控制浮卡（收纳视图/天时/湖畔星灵/常用工具）
+                AnimatedVisibility(
+                    visible = showQuickControlSheet,
+                    enter = fadeIn() + slideInVertically { -it / 4 },
+                    exit = fadeOut() + slideOutVertically { -it / 4 },
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = topPadding + 58.dp, end = endPadding),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .width(276.dp)
+                            .continuousClip(22.dp)
+                            .background(
+                                brush = Brush.verticalGradient(
+                                    colors = listOf(Color(0xD8152042), Color(0xE80A1128)),
+                                ),
+                            )
+                            .glazeContinuousBorder(
+                                width = 0.75.dp,
+                                color = Color.White.copy(alpha = 0.22f),
+                                cornerRadius = 22.dp,
+                            )
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        // 视图切换
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            NexioText(
+                                text = "视图",
+                                style = NexioTheme.textStyles.footnote2,
+                                color = Color.White.copy(alpha = 0.58f),
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                GlazeDarkGlassPill(
+                                    onClick = {
+                                        planetMode = false
+                                        controller.exitPlanetMode()
+                                    },
+                                    backdrop = null,
+                                    selected = !planetMode,
+                                    modifier = Modifier.weight(1f),
+                                    contentPadding = PaddingValues(vertical = 7.dp),
+                                ) {
+                                    NexioText("星空漫游", style = NexioTheme.textStyles.footnote2, color = Color.White)
+                                }
+                                GlazeDarkGlassPill(
+                                    onClick = {
+                                        planetMode = true
+                                        controller.switchPlanet(activePlanetId, triggerArrival = true)
+                                        StarChimeSynth.playPlanetArrival(activePlanetId)
+                                    },
+                                    backdrop = null,
+                                    selected = planetMode,
+                                    modifier = Modifier.weight(1f),
+                                    contentPadding = PaddingValues(vertical = 7.dp),
+                                ) {
+                                    NexioText("八大行星", style = NexioTheme.textStyles.footnote2, color = Color.White)
+                                }
+                            }
+                        }
+
+                        // 天时切换
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            NexioText(
+                                text = "天时",
+                                style = NexioTheme.textStyles.footnote2,
+                                color = Color.White.copy(alpha = 0.58f),
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                SkyTimeMode.entries.forEach { mode ->
+                                    GlazeDarkGlassPill(
+                                        onClick = { skyTimeMode = mode },
+                                        backdrop = null,
+                                        selected = skyTimeMode == mode,
+                                        modifier = Modifier.weight(1f),
+                                        contentPadding = PaddingValues(vertical = 6.dp),
+                                    ) {
+                                        NexioText(mode.label, style = NexioTheme.textStyles.footnote2, color = Color.White)
                                     }
                                 }
                             }
-                        },
-                    )
-                    StarFloatingPill(
-                        label = "分享",
-                        backdrop = starBackdrop,
-                        onClick = {
-                            controller.captureFrame { bmp ->
-                                if (bmp == null) {
-                                    Toast.makeText(context, "当前帧尚未就绪", Toast.LENGTH_SHORT).show()
-                                    return@captureFrame
+                        }
+
+                        // 湖畔星灵模式
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            NexioText(
+                                text = "湖畔星灵",
+                                style = NexioTheme.textStyles.footnote2,
+                                color = Color.White.copy(alpha = 0.58f),
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                StarCompanionMode.entries.forEach { mode ->
+                                    val shortLabel = when (mode) {
+                                        StarCompanionMode.SINGLE -> "单只"
+                                        StarCompanionMode.PARADE -> "五灵"
+                                        StarCompanionMode.HIDDEN -> "隐藏"
+                                    }
+                                    GlazeDarkGlassPill(
+                                        onClick = {
+                                            companionMode = mode
+                                            companionGreeting = when (mode) {
+                                                StarCompanionMode.SINGLE -> "${activeCompanion.name}已在湖畔自由漫步，轻触互动或长按拎起"
+                                                StarCompanionMode.PARADE -> "五灵同游！5 只星灵已来到星空湖畔"
+                                                StarCompanionMode.HIDDEN -> "已暂时隐藏湖畔星灵"
+                                            }
+                                        },
+                                        backdrop = null,
+                                        selected = companionMode == mode,
+                                        modifier = Modifier.weight(1f),
+                                        contentPadding = PaddingValues(vertical = 6.dp),
+                                    ) {
+                                        NexioText(shortLabel, style = NexioTheme.textStyles.footnote2, color = Color.White)
+                                    }
                                 }
-                                val caption = if (planetMode) {
-                                    "${activePlanet.nameZh} · ${activePlanet.nameLatin}"
-                                } else {
-                                    "$currentConstName · 已点亮 $totalStars 颗星"
+                            }
+                        }
+
+                        // 常用工具一行排布
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            NexioText(
+                                text = "工具",
+                                style = NexioTheme.textStyles.footnote2,
+                                color = Color.White.copy(alpha = 0.58f),
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                GlazeDarkGlassPill(
+                                    onClick = {
+                                        if (capturing) return@GlazeDarkGlassPill
+                                        showQuickControlSheet = false
+                                        capturing = true
+                                        controller.captureFrame { bmp ->
+                                            scope.launch(Dispatchers.IO) {
+                                                val savedUri = if (bmp != null) {
+                                                    val caption = if (planetMode) {
+                                                        "${activePlanet.nameZh} · ${activePlanet.nameLatin}"
+                                                    } else {
+                                                        "$currentConstName · $totalStars 颗星"
+                                                    }
+                                                    val wm = StarryPhotoExporter.drawWatermarkCopy(bmp, caption)
+                                                    val uri = StarryPhotoExporter.saveToGallery(context, wm)
+                                                    wm.recycle()
+                                                    bmp.recycle()
+                                                    uri
+                                                } else null
+                                                withContext(Dispatchers.Main) {
+                                                    capturing = false
+                                                    Toast.makeText(
+                                                        context,
+                                                        if (savedUri != null) "已保存高清星空至相册 Glaze 目录" else "截图保存失败，请重试",
+                                                        Toast.LENGTH_SHORT,
+                                                    ).show()
+                                                }
+                                            }
+                                        }
+                                    },
+                                    backdrop = null,
+                                    modifier = Modifier.weight(1f),
+                                    contentPadding = PaddingValues(vertical = 6.dp),
+                                ) {
+                                    NexioText(
+                                        if (capturing) "保存中" else "拍星空",
+                                        style = NexioTheme.textStyles.footnote2,
+                                        color = Color.White,
+                                        maxLines = 1,
+                                    )
                                 }
-                                val wm = StarryPhotoExporter.drawWatermarkCopy(bmp, caption)
-                                StarryPhotoExporter.shareBitmap(context, wm)
-                                bmp.recycle()
+                                GlazeDarkGlassPill(
+                                    onClick = {
+                                        showQuickControlSheet = false
+                                        controller.captureFrame { bmp ->
+                                            if (bmp == null) {
+                                                Toast.makeText(context, "当前帧尚未就绪", Toast.LENGTH_SHORT).show()
+                                                return@captureFrame
+                                            }
+                                            val caption = if (planetMode) {
+                                                "${activePlanet.nameZh} · ${activePlanet.nameLatin}"
+                                            } else {
+                                                "$currentConstName · 已点亮 $totalStars 颗星"
+                                            }
+                                            val wm = StarryPhotoExporter.drawWatermarkCopy(bmp, caption)
+                                            StarryPhotoExporter.shareBitmap(context, wm)
+                                            bmp.recycle()
+                                        }
+                                    },
+                                    backdrop = null,
+                                    modifier = Modifier.weight(1f),
+                                    contentPadding = PaddingValues(vertical = 6.dp),
+                                ) {
+                                    NexioText("分享", style = NexioTheme.textStyles.footnote2, color = Color.White)
+                                }
+                                GlazeDarkGlassPill(
+                                    onClick = {
+                                        showQuickControlSheet = false
+                                        StarryWallpaperService.openLiveWallpaperChooser(context)
+                                    },
+                                    backdrop = null,
+                                    modifier = Modifier.weight(1f),
+                                    contentPadding = PaddingValues(vertical = 6.dp),
+                                ) {
+                                    NexioText("壁纸", style = NexioTheme.textStyles.footnote2, color = Color.White)
+                                }
+                                GlazeDarkGlassPill(
+                                    onClick = {
+                                        if (syncRealLocation) {
+                                            onSyncRealLocationChange(false)
+                                        } else if (AstronomyCalculator.hasCoarseLocationPermission(context)) {
+                                            onSyncRealLocationChange(true)
+                                        } else {
+                                            showQuickControlSheet = false
+                                            showLocationDialog = true
+                                        }
+                                    },
+                                    backdrop = null,
+                                    selected = syncRealLocation,
+                                    modifier = Modifier.weight(1f),
+                                    contentPadding = PaddingValues(vertical = 6.dp),
+                                ) {
+                                    NexioText(
+                                        if (syncRealLocation) "定位开" else "定位",
+                                        style = NexioTheme.textStyles.footnote2,
+                                        color = Color.White,
+                                    )
+                                }
                             }
-                        },
-                    )
-                    StarFloatingPill(
-                        label = "设壁纸",
-                        backdrop = starBackdrop,
-                        onClick = { StarryWallpaperService.openLiveWallpaperChooser(context) },
-                    )
-                    StarFloatingPill(
-                        label = if (syncRealLocation) "定位·开" else "定位·关",
-                        backdrop = starBackdrop,
-                        onClick = {
-                            if (syncRealLocation) {
-                                onSyncRealLocationChange(false)
-                            } else if (AstronomyCalculator.hasCoarseLocationPermission(context)) {
-                                onSyncRealLocationChange(true)
-                            } else {
-                                showLocationDialog = true
-                            }
-                        },
-                    )
-                    StarFloatingPill(
-                        label = "星灵·${companionMode.label.take(2)}",
-                        backdrop = starBackdrop,
-                        onClick = {
-                            companionMode = companionMode.next()
-                            companionGreeting = when (companionMode) {
-                                StarCompanionMode.SINGLE -> "${activeCompanion.name}已在湖畔自由漫步，轻触互动或长按拎起"
-                                StarCompanionMode.PARADE -> "五灵同游！5 只星灵已来到星空湖畔"
-                                StarCompanionMode.HIDDEN -> "已暂时隐藏湖畔星灵"
-                            }
-                        },
-                    )
-                    StarFloatingPill(
-                        label = "纯享",
-                        backdrop = starBackdrop,
-                        onClick = { hideChrome = true },
-                    )
+                        }
+                    }
                 }
 
                 // 底部悬浮栏：行星切换器 + 图鉴/档案展开入口
@@ -466,7 +619,7 @@ fun StarMainTab(
                                         controller.switchPlanet(planet.id, triggerArrival = true)
                                         StarChimeSynth.playPlanetArrival(planet.id)
                                     },
-                                    backdrop = starBackdrop,
+                                    backdrop = null,
                                     selected = selected,
                                     accentTint = Color(planet.atmosphereColorArgb),
                                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
@@ -510,15 +663,9 @@ fun StarMainTab(
                             }
                             GlazeDarkGlassPill(
                                 onClick = {
-                                    companionGreeting = if (companionGreeting == null) {
-                                        activeCompanion.greeting
-                                    } else {
-                                        activeCompanion.nightLine
-                                    }
-                                    StarChimeSynth.playGemFacetTap(companionTapCount++)
-                                    controller.triggerRipple(0.22f, 0.78f, 0.85f)
+                                    onOpenCompanionPicker()
                                 },
-                                backdrop = starBackdrop,
+                                backdrop = null,
                                 contentPadding = PaddingValues(start = 6.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
                             ) {
                                 Box(
@@ -566,7 +713,7 @@ fun StarMainTab(
                     ) {
                         GlazeDarkGlassPill(
                             onClick = { showDrawer = true },
-                            backdrop = starBackdrop,
+                            backdrop = null,
                             modifier = Modifier.weight(1f),
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                         ) {
@@ -577,8 +724,8 @@ fun StarMainTab(
                                 maxLines = 1,
                             )
                         }
-                        StarFloatingPill(label = "宝石", backdrop = starBackdrop, onClick = { onOpenGemShowcase(null) })
-                        StarFloatingPill(label = "徽章", backdrop = starBackdrop, onClick = onOpenBadgeShowcase)
+                        StarFloatingPill(label = "宝石", backdrop = null, onClick = { onOpenGemShowcase(null) })
+                        StarFloatingPill(label = "徽章", backdrop = null, onClick = onOpenBadgeShowcase)
                     }
                 }
             }

@@ -30,6 +30,7 @@ import kotlin.math.abs
  */
 class StarryEglTextureView(
     context: Context,
+    initialActive: Boolean = false,
 ) : TextureView(context), TextureView.SurfaceTextureListener {
 
     val renderer = StarryGlRenderer(context.applicationContext)
@@ -49,7 +50,7 @@ class StarryEglTextureView(
     private var liftRunnable: Runnable? = null
 
     @Volatile var interactive: Boolean = true
-    @Volatile var sceneActive: Boolean = true
+    @Volatile var sceneActive: Boolean = initialActive
         set(value) {
             if (field != value) {
                 field = value
@@ -60,7 +61,17 @@ class StarryEglTextureView(
 
     init {
         isOpaque = true
+        renderer.onSceneActiveChanged(initialActive)
         surfaceTextureListener = this
+    }
+
+    /**
+     * 控制底层 TextureView 是否参与合成与触摸：
+     * 使用 INVISIBLE 而非 GONE，既 0 绘制 / 0 合成 / 0 触摸拦截，又完整保留 EGL 上下文实现切回 0ms 秒开。
+     */
+    fun setStageVisible(visible: Boolean) {
+        val target = if (visible) VISIBLE else INVISIBLE
+        if (visibility != target) visibility = target
     }
 
     private fun gentleHaptic() {

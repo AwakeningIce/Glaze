@@ -184,6 +184,7 @@ class StarryGlRenderer(private val context: Context? = null) {
         }
     @Volatile var focusedConstellationIdx: Int = -1
     @Volatile var ephemeris: SkyEphemerisSnapshot = AstronomyCalculator.computeSnapshot()
+    @Volatile private var sceneActiveState: Boolean = false
     @Volatile var activeCompanionId: String = "cat"
         set(value) {
             field = value
@@ -368,6 +369,7 @@ class StarryGlRenderer(private val context: Context? = null) {
             activeCompanionId = this@StarryGlRenderer.activeCompanionId
             companionMode = this@StarryGlRenderer.companionMode
             onGreetingCallback = this@StarryGlRenderer.onCompanionGreeting
+            setSceneActive(sceneActiveState)
             init()
         }
 
@@ -471,6 +473,7 @@ class StarryGlRenderer(private val context: Context? = null) {
     }
 
     fun onSceneActiveChanged(active: Boolean) {
+        sceneActiveState = active
         ghostCompanion?.setSceneActive(active)
     }
 
@@ -1488,7 +1491,7 @@ class StarryGlRenderer(private val context: Context? = null) {
     private fun rebuildFbos() {
         deleteFbos()
         val sceneScale = when (qualityLevel) {
-            StarQualityLevel.ULTRA -> 0.78f
+            StarQualityLevel.ULTRA -> 0.72f
             StarQualityLevel.BALANCED -> 0.65f
             StarQualityLevel.SAVER -> 0.55f
         }

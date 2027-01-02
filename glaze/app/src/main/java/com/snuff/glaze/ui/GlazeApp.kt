@@ -394,6 +394,7 @@ fun GlazeApp(
             }
             var activeMainTab by remember { mutableStateOf(GlazeMainTab.TODO) }
             var startupTabApplied by remember { mutableStateOf(false) }
+            var starStageMounted by remember { mutableStateOf(false) }
             val mountedTabs = remember { mutableStateListOf(GlazeMainTab.TODO) }
             val guardRepo = container.guardStarRepository
             val guardRules by guardRepo.appRules.collectAsState()
@@ -526,6 +527,7 @@ fun GlazeApp(
                     snackbarState.show("「${tab.label}」页已隐藏，可在界面自定义中开启")
                     return
                 }
+                if (tab == GlazeMainTab.STAR) starStageMounted = true
                 if (tab !in mountedTabs) mountedTabs.add(tab)
                 activeMainTab = tab
                 if (tab != GlazeMainTab.ME && (meSearchExpanded || meSearchQuery.isNotEmpty())) {
@@ -545,14 +547,10 @@ fun GlazeApp(
                 }
             }
 
-            // 首屏稳定后错峰后台预热其余可见 Tab，避免首次滑页构造大树卡帧
-            LaunchedEffect(visibleTabs) {
-                delay(550L)
-                for (tab in visibleTabs) {
-                    if (tab !in mountedTabs) {
-                        mountedTabs.add(tab)
-                    }
-                    delay(160L)
+            // 按需懒挂载：严禁冷启动后台偷挂星空 OpenGL 或全部 5 个重型 Tab（避免刚进软件即发热暴涨 350MB+ 显存）
+            LaunchedEffect(activeMainTab) {
+                if (activeMainTab == GlazeMainTab.STAR) {
+                    starStageMounted = true
                 }
             }
 
@@ -1374,7 +1372,8 @@ fun GlazeApp(
                                 showOnboarding,
                             ) {
                                 {
-                                    !hasOverlayRoute && !showTimerOverlay && !showOnboarding && (
+                                    activeMainTab != GlazeMainTab.STAR &&
+                                        !hasOverlayRoute && !showTimerOverlay && !showOnboarding && (
                                         bgTransitionActive ||
                                             todayListState.isScrollInProgress ||
                                             todoListState.isScrollInProgress ||
@@ -1443,7 +1442,7 @@ fun GlazeApp(
                                         BoxWithConstraints(Modifier.fillMaxSize().clipToBounds()) {
                                             HorizontalPager(
                                                 state = pagerState,
-                                                beyondViewportPageCount = (visibleTabs.size - 1).coerceAtLeast(1),
+                                                beyondViewportPageCount = 0,
                                                 userScrollEnabled = false,
                                                 key = { idx -> visibleTabs.getOrNull(idx)?.name ?: idx.toString() },
                                                 modifier = Modifier.fillMaxSize(),
@@ -1615,44 +1614,18 @@ fun GlazeApp(
                                                                 onOpenShieldSettings = { pushRoute(GlazeRoute.GuardShieldSettings) },
                                                             )
 
-                                                            GlazeMainTab.STAR -> StarMainTab(
-                                                                starRecords = starRecords,
-                                                                milestoneState = starMilestone,
-                                                                qualityLevel = settings.starQualityLevel,
-                                                                syncRealLocation = settings.starSyncRealLocation,
-                                                                activeCompanionId = settings.activeCompanionId,
-                                                                showCompanionOnStar = settings.showCompanionOnStar,
-                                                                isSceneActive = activeMainTab == GlazeMainTab.STAR &&
-                                                                    !pagerState.isScrollInProgress &&
-                                                                    navStack.isEmpty() &&
-                                                                    !showTimerOverlay &&
-                                                                    !showOnboarding &&
-                                                                    rewardStarOverlay == null,
-                                                                topPadding = starTopPadding,
-                                                                bottomPadding = contentBottomPadding,
-                                                                startPadding = startPadding,
-                                                                endPadding = endPadding,
-                                                                listState = starListState,
-                                                                scrollBehavior = starScrollBehavior,
-                                                                dialogBackdrop = pageBackdrop,
-                                                                pendingFocusConstellationIdx = pendingFocusConstellationIdx,
-                                                                onConsumeFocusConstellation = { pendingFocusConstellationIdx = -1 },
-                                                                pendingPreviewPlanetId = pendingPreviewPlanetId,
-                                                                onConsumePreviewPlanet = { pendingPreviewPlanetId = null },
-                                                                onQualityChange = { lv ->
-                                                                    scope.launch { container.preferences.setStarQualityLevel(lv) }
-                                                                },
-                                                                onSyncRealLocationChange = { enabled ->
-                                                                    scope.launch { container.preferences.setStarSyncRealLocation(enabled) }
-                                                                },
-                                                                onOpenArchive = { pushRoute(GlazeRoute.StarArchive) },
-                                                                onOpenPlanetArchive = { pushRoute(GlazeRoute.PlanetArchive) },
-                                                                onOpenGemShowcase = { gem ->
-                                                                    pushRoute(GlazeRoute.GemShowcase(gem?.name.orEmpty()))
-                                                                },
-                                                                onOpenBadgeShowcase = { pushRoute(GlazeRoute.BadgeShowcase) },
-                                                                onOpenCompanionPicker = { pushRoute(GlazeRoute.CompanionPicker) },
-                                                                onOpenExpansionPacks = { pushRoute(GlazeRoute.StarExpansionPacks) },
+                                                            GlazeMainTab.STAR -> Box(
+                                                                modifier = Modifier
+                                                                    .fillMaxSize()
+                                                                    .background(
+                                                                        androidx.compose.ui.graphics.Brush.verticalGradient(
+                                                                            colors = listOf(
+                                                                                Color(0xFF101336),
+                                                                                Color(0xFF0A0D28),
+                                                                                Color(0xFF161346),
+                                                                            ),
+                                                                        ),
+                                                                    ),
                                                             )
 
                                                             GlazeMainTab.STATS -> when (statsSegment) {
@@ -1779,6 +1752,51 @@ fun GlazeApp(
                                         }
                                     }
                                 }
+                            }
+
+                            // === 1.5 独立兄弟层星空舞台（彻底脱离 pageBackdrop 录制树，零嵌套零互相污染；首次点开才挂载） ===
+                            if (starStageMounted) {
+                                val starVisible = activeMainTab == GlazeMainTab.STAR && !showOnboarding
+                                val starActive = starVisible &&
+                                    !pagerState.isScrollInProgress &&
+                                    navStack.isEmpty() &&
+                                    !showTimerOverlay &&
+                                    rewardStarOverlay == null
+                                StarMainTab(
+                                    starRecords = starRecords,
+                                    milestoneState = starMilestone,
+                                    qualityLevel = settings.starQualityLevel,
+                                    syncRealLocation = settings.starSyncRealLocation,
+                                    activeCompanionId = settings.activeCompanionId,
+                                    showCompanionOnStar = settings.showCompanionOnStar,
+                                    isStageVisible = starVisible,
+                                    isSceneActive = starActive,
+                                    topPadding = starTopPadding,
+                                    bottomPadding = contentBottomPadding,
+                                    startPadding = startPadding,
+                                    endPadding = endPadding,
+                                    listState = starListState,
+                                    scrollBehavior = starScrollBehavior,
+                                    dialogBackdrop = pageBackdrop,
+                                    pendingFocusConstellationIdx = pendingFocusConstellationIdx,
+                                    onConsumeFocusConstellation = { pendingFocusConstellationIdx = -1 },
+                                    pendingPreviewPlanetId = pendingPreviewPlanetId,
+                                    onConsumePreviewPlanet = { pendingPreviewPlanetId = null },
+                                    onQualityChange = { lv ->
+                                        scope.launch { container.preferences.setStarQualityLevel(lv) }
+                                    },
+                                    onSyncRealLocationChange = { enabled ->
+                                        scope.launch { container.preferences.setStarSyncRealLocation(enabled) }
+                                    },
+                                    onOpenArchive = { pushRoute(GlazeRoute.StarArchive) },
+                                    onOpenPlanetArchive = { pushRoute(GlazeRoute.PlanetArchive) },
+                                    onOpenGemShowcase = { gem ->
+                                        pushRoute(GlazeRoute.GemShowcase(gem?.name.orEmpty()))
+                                    },
+                                    onOpenBadgeShowcase = { pushRoute(GlazeRoute.BadgeShowcase) },
+                                    onOpenCompanionPicker = { pushRoute(GlazeRoute.CompanionPicker) },
+                                    onOpenExpansionPacks = { pushRoute(GlazeRoute.StarExpansionPacks) },
+                                )
                             }
 
                             // === 2. 渐进模糊 + 顶栏（跟随页面同步平移，已拆分为 GlazeMainTopBar.kt） ===
