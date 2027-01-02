@@ -85,6 +85,7 @@ import com.haooz.nexioui.icon.extended.Home
 import com.haooz.nexioui.icon.extended.Recent
 import com.haooz.nexioui.icon.extended.Tasks
 import com.haooz.nexioui.icon.extended.Timer
+import com.haooz.nexioui.motion.LocalMorphSourceExclusions
 import com.haooz.nexioui.motion.MirroredSnapshotBackdrop
 import com.haooz.nexioui.motion.OOBE_HOME_FADE_DELAY_MILLIS
 import com.haooz.nexioui.motion.OOBE_HOME_FADE_MILLIS
@@ -94,7 +95,9 @@ import com.haooz.nexioui.motion.morphClip
 import com.haooz.nexioui.motion.morphDimAlpha
 import com.haooz.nexioui.motion.morphReopenOnCardTap
 import com.haooz.nexioui.motion.morphSnapshotBackground
+import com.haooz.nexioui.motion.morphSourceExclusion
 import com.haooz.nexioui.motion.recordShaped
+import com.haooz.nexioui.motion.rememberMorphSourceExclusions
 import com.haooz.nexioui.motion.rememberMorphTransition
 import com.haooz.nexioui.navstack.LocalContentFrozen
 import com.haooz.nexioui.navstack.LocalPageVisible
@@ -182,6 +185,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDate
 import kotlin.math.roundToInt
+
+/** 专注计时形变源胶囊在快照排除集合中的唯一标识。 */
+private const val TIMER_MINI_BAR_SOURCE_ID = "glaze-timer-mini-bar"
 
 /** 根级仅订阅结构性计时状态，彻底隔离每 500ms 变化的 elapsedSeconds，防止整树重组。 */
 private data class TimerShellState(
@@ -309,15 +315,19 @@ fun GlazeApp(
     var pendingUpdateRelease by remember { mutableStateOf<AppUpdater.ReleaseInfo?>(null) }
     var autoStartUpdateDownload by remember { mutableStateOf(false) }
 
-    // 专注计时 MorphTransition 锚点与双层硬件快照状态
+    // 专注计时 MorphTransition 锚点与双层硬件快照状态（两阶段源排除防重影）
     var miniBarBounds by remember { mutableStateOf<Rect?>(null) }
+    var rootOriginX by remember { mutableFloatStateOf(0f) }
+    var rootOriginY by remember { mutableFloatStateOf(0f) }
     var rootScreenWidthPx by remember { mutableFloatStateOf(0f) }
     var rootScreenHeightPx by remember { mutableFloatStateOf(0f) }
     var lastMiniBarStartPx by remember { mutableFloatStateOf(0f) }
     var lastMiniBarBottomInsetPx by remember { mutableFloatStateOf(0f) }
-    val underlayLayer = rememberGraphicsLayer()
+    val underlayWithSourceLayer = rememberGraphicsLayer()
+    val underlayCleanBgLayer = rememberGraphicsLayer()
     val cardCaptureLayer = rememberGraphicsLayer()
-    var underlayCapturePending by remember { mutableStateOf(false) }
+    val morphExclusions = rememberMorphSourceExclusions()
+    var underlayCaptureStage by remember { mutableIntStateOf(0) } // 0=空闲, 1=录带源整页+裁胶囊, 2=排除源后录干净背景
     var underlayCaptureCardRect by remember { mutableStateOf<Rect?>(null) }
     var underlayCaptureDone by remember { mutableIntStateOf(0) }
     var underlayHiddenForMorph by remember { mutableStateOf(false) }
@@ -827,8 +837,9 @@ fun GlazeApp(
                     morphOverlayMounted = false
                     morphOverlayStarted = false
                     underlayHiddenForMorph = false
-                    underlayCapturePending = false
+                    underlayCaptureStage = 0
                     underlayCaptureCardRect = null
+                    morphExclusions.restoreSources()
                     underlaySnapshot = null
                     cardSnapshot = null
                     morphAnchorBounds = null
@@ -858,23 +869,46 @@ fun GlazeApp(
                 morphAnchorBounds = anchor
                 val captureCard = if (navStack.isEmpty() && validMini != null) validMini else null
                 underlayCaptureCardRect = captureCard
-                val targetTick = underlayCaptureDone + 1
-                underlayCapturePending = true
-                val captured = withTimeoutOrNull(120L) {
-                    snapshotFlow { underlayCaptureDone >= targetTick }.first { it }
-                } != null
-                if (captured) {
-                    val bgSnap = TransitionLayerSnapshot(underlayLayer)
-                    bgSnap.freezeSource()
-                    val cSnap = if (captureCard != null) {
-                        TransitionLayerSnapshot(cardCaptureLayer).also { it.freezeSource() }
-                    } else null
-                    underlaySnapshot = bgSnap
-                    cardSnapshot = cSnap
-                } else {
-                    underlayCapturePending = false
-                    underlaySnapshot = null
-                    cardSnapshot = null
+
+                try {
+                    // Stage 1：录制包含源胶囊的整页并裁出源胶囊快照
+                    val target1 = underlayCaptureDone + 1
+                    underlayCaptureStage = 1
+                    val stage1Ok = withTimeoutOrNull(120L) {
+                        snapshotFlow { underlayCaptureDone >= target1 }.first { it }
+                    } != null
+                    if (stage1Ok) {
+                        if (captureCard != null) {
+                            val cSnap = TransitionLayerSnapshot(cardCaptureLayer).also { it.freezeSource() }
+                            // Stage 2：排除源胶囊并录制不含源胶囊的干净背景快照（消除退出双层重影）
+                            morphExclusions.excludeSources(setOf(TIMER_MINI_BAR_SOURCE_ID))
+                            val target2 = underlayCaptureDone + 1
+                            underlayCaptureStage = 2
+                            val stage2Ok = withTimeoutOrNull(120L) {
+                                snapshotFlow { underlayCaptureDone >= target2 }.first { it }
+                            } != null
+                            morphExclusions.restoreSources()
+                            val bgSnap = if (stage2Ok) {
+                                TransitionLayerSnapshot(underlayCleanBgLayer).also { it.freezeSource() }
+                            } else {
+                                TransitionLayerSnapshot(underlayWithSourceLayer).also { it.freezeSource() }
+                            }
+                            underlaySnapshot = bgSnap
+                            cardSnapshot = cSnap
+                        } else {
+                            underlaySnapshot = TransitionLayerSnapshot(underlayWithSourceLayer).also {
+                                it.freezeSource()
+                            }
+                            cardSnapshot = null
+                        }
+                    } else {
+                        underlayCaptureStage = 0
+                        underlaySnapshot = null
+                        cardSnapshot = null
+                    }
+                } finally {
+                    underlayCaptureStage = 0
+                    morphExclusions.restoreSources()
                 }
                 morphOverlayMounted = true
                 // 兜底：若前景预热超过 160ms 仍未回调，强制放行避免覆盖层卡死
@@ -895,41 +929,57 @@ fun GlazeApp(
                         .fillMaxSize()
                         .padding(scaffoldPadding)
                         .onGloballyPositioned { coords ->
+                            val origin = coords.positionInRoot()
+                            rootOriginX = origin.x
+                            rootOriginY = origin.y
                             rootScreenWidthPx = coords.size.width.toFloat()
                             rootScreenHeightPx = coords.size.height.toFloat()
                         },
                 ) {
-                    // 下层页面容器（主页 + 二级页栈）：形变期间单帧录成硬件位图后跳过活树绘制，彻底消除主页玻璃逐帧重跑
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .drawWithContent {
-                                if (underlayCapturePending) {
-                                    underlayLayer.record { this@drawWithContent.drawContent() }
-                                    val cardRect = underlayCaptureCardRect
-                                    if (cardRect != null && cardRect.width >= 2f && cardRect.height >= 2f) {
-                                        cardCaptureLayer.recordShaped(
-                                            density = density,
-                                            layoutDirection = layoutDirection,
-                                            size = IntSize(
-                                                cardRect.width.roundToInt().coerceAtLeast(1),
-                                                cardRect.height.roundToInt().coerceAtLeast(1),
-                                            ),
-                                            shape = ContinuousCapsule(),
-                                        ) {
-                                            translate(-cardRect.left, -cardRect.top) {
-                                                drawLayer(underlayLayer)
+                    // 下层页面容器（主页 + 二级页栈）：两阶段无闪录制，排除源胶囊后固化干净背景快照
+                    CompositionLocalProvider(LocalMorphSourceExclusions provides morphExclusions) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .drawWithContent {
+                                    when (underlayCaptureStage) {
+                                        1 -> {
+                                            underlayWithSourceLayer.record { this@drawWithContent.drawContent() }
+                                            val cardRect = underlayCaptureCardRect
+                                            if (cardRect != null && cardRect.width >= 2f && cardRect.height >= 2f) {
+                                                cardCaptureLayer.recordShaped(
+                                                    density = density,
+                                                    layoutDirection = layoutDirection,
+                                                    size = IntSize(
+                                                        cardRect.width.roundToInt().coerceAtLeast(1),
+                                                        cardRect.height.roundToInt().coerceAtLeast(1),
+                                                    ),
+                                                    shape = ContinuousCapsule(),
+                                                ) {
+                                                    translate(-cardRect.left, -cardRect.top) {
+                                                        drawLayer(underlayWithSourceLayer)
+                                                    }
+                                                }
+                                            }
+                                            underlayCaptureStage = 0
+                                            underlayCaptureDone++
+                                            drawLayer(underlayWithSourceLayer)
+                                        }
+                                        2 -> {
+                                            underlayCleanBgLayer.record { this@drawWithContent.drawContent() }
+                                            underlayCaptureStage = 0
+                                            underlayCaptureDone++
+                                            // 本帧仍绘制带源整页到屏幕，确保排除源那 1 帧用户看不到胶囊闪灭
+                                            drawLayer(underlayWithSourceLayer)
+                                        }
+                                        else -> {
+                                            if (!underlayHiddenForMorph) {
+                                                drawContent()
                                             }
                                         }
                                     }
-                                    underlayCapturePending = false
-                                    underlayCaptureDone++
-                                    drawLayer(underlayLayer)
-                                } else if (!underlayHiddenForMorph) {
-                                    drawContent()
-                                }
-                            },
-                    ) {
+                                },
+                        ) {
                         MainLayerTransition(mainTransition) {
                             BoxWithConstraints(Modifier.fillMaxSize()) {
                             val wide = maxWidth >= 840.dp
@@ -1500,13 +1550,16 @@ fun GlazeApp(
                                             end = 16.dp,
                                             bottom = miniBarBottomDp,
                                         )
+                                        .then(morphSourceExclusion(TIMER_MINI_BAR_SOURCE_ID))
                                         .onGloballyPositioned { coords ->
                                             val pos = coords.positionInRoot()
+                                            val left = pos.x - rootOriginX
+                                            val top = pos.y - rootOriginY
                                             miniBarBounds = Rect(
-                                                left = pos.x,
-                                                top = pos.y,
-                                                right = pos.x + coords.size.width,
-                                                bottom = pos.y + coords.size.height,
+                                                left = left,
+                                                top = top,
+                                                right = left + coords.size.width,
+                                                bottom = top + coords.size.height,
                                             )
                                         },
                                 ) {
@@ -1592,6 +1645,7 @@ fun GlazeApp(
                                 else -> renderSettingRoute(route)
                             }
                         }
+                    }
                     }
                     }
 
@@ -1933,6 +1987,10 @@ private fun FocusTimerMorphOverlay(
     var asyncFreezeNeeded by remember { mutableStateOf(false) }
     var closeInFlight by remember { mutableStateOf(false) }
     val capsuleShape = remember { ContinuousCapsule() }
+    val density = LocalDensity.current
+    val startCornerRadiusDp = remember(anchorBounds.height, density) {
+        (anchorBounds.height / 2f / density.density).coerceIn(16f, 40f)
+    }
 
     val morph = rememberMorphTransition(
         cardLeft = anchorBounds.left,
@@ -1942,7 +2000,7 @@ private fun FocusTimerMorphOverlay(
         screenWidth = screenWidthPx,
         screenHeight = screenHeightPx,
         screenCornerRadius = screenCornerRadii,
-        startCornerRadiusDp = 27f,
+        startCornerRadiusDp = startCornerRadiusDp,
         onBackStart = { asyncFreezeNeeded = true },
         onReopen = { closeInFlight = false },
         onBack = {
