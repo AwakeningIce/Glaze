@@ -112,7 +112,7 @@ class StarryWaterRippleSolver {
         } else {
             1
         }
-        val ampBase = -1.6f * strength.coerceIn(0.25f, 1.3f)
+        val ampBase = -1.85f * strength.coerceIn(0.30f, 1.35f)
         synchronized(dropLock) {
             for (i in 1..steps) {
                 if (pendingDrops.size >= 24) break

@@ -74,6 +74,9 @@ fun StarryGlSurface(
     planetMode: Boolean = false,
     activePlanetId: String = "earth",
     focusedConstellationIdx: Int = -1,
+    activeCompanionId: String = "cat",
+    companionMode: StarCompanionMode = StarCompanionMode.SINGLE,
+    onCompanionGreeting: ((String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -120,6 +123,9 @@ fun StarryGlSurface(
             view.renderer.litStarTotal = litStarTotal
             view.renderer.focusTrailMode = focusTrailMode
             view.renderer.planetMode = planetMode
+            view.renderer.activeCompanionId = activeCompanionId
+            view.renderer.companionMode = companionMode
+            view.renderer.onCompanionGreeting = onCompanionGreeting
             if (view.renderer.activePlanetId != activePlanetId) {
                 view.renderer.activePlanetId = activePlanetId
             }

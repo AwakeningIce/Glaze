@@ -69,23 +69,7 @@ fun GemShowcaseScreen(
     val themeIsDark = scheme.background.red < 0.5f
     val pageBackdrop = rememberGlazeSampleBackdrop(recordScale = 0.25f)
 
-    // 深蓝黑宝石展台始终使用亮色（白色）状态栏图标，离开时恢复主题默认
-    DisposableEffect(themeIsDark, context) {
-        val window = (context as? Activity)?.window
-        val controllerCompat = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
-        controllerCompat?.isAppearanceLightStatusBars = false
-        onDispose {
-            controllerCompat?.isAppearanceLightStatusBars = !themeIsDark
-        }
-    }
-    // 转场动画末期旧页 onDispose 可能覆盖状态栏颜色，稳定后再次重申
-    LaunchedEffect(Unit) {
-        kotlinx.coroutines.delay(150L)
-        val window = (context as? Activity)?.window
-        window?.let { WindowCompat.getInsetsController(it, it.decorView).isAppearanceLightStatusBars = false }
-        kotlinx.coroutines.delay(300L)
-        window?.let { WindowCompat.getInsetsController(it, it.decorView).isAppearanceLightStatusBars = false }
-    }
+    // 状态栏图标颜色已统一上提至 GlazeApp.kt 顶层唯一事实源管理，避免转场 onDispose 互相覆盖
     val scrollBehavior = rememberSharedScrollBehavior()
     val ownedGems = remember(starRecords) { starRecords.mapNotNull { it.rareGemType }.toSet() }
 

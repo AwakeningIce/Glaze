@@ -80,6 +80,7 @@ import com.snuff.glaze.data.model.StarQualityLevel
 import com.snuff.glaze.star.astronomy.AstronomyCalculator
 import com.snuff.glaze.star.astronomy.SkyTimeMode
 import com.snuff.glaze.star.astronomy.SolarPlanetCatalog
+import com.snuff.glaze.star.engine.StarCompanionMode
 import com.snuff.glaze.star.engine.StarryGlSurface
 import com.snuff.glaze.star.engine.rememberStarrySceneController
 import com.snuff.glaze.star.wallpaper.StarryPhotoExporter
@@ -133,7 +134,7 @@ fun StarMainTab(
     val scope = rememberCoroutineScope()
     val scheme = NexioTheme.colorScheme
     val controller = rememberStarrySceneController()
-    val starBackdrop = rememberGlazeSampleBackdrop(recordScale = 0.25f)
+    val starBackdrop = rememberGlazeSampleBackdrop(recordScale = 0.20f)
     var starSampleTick by remember { mutableIntStateOf(0) }
 
     var hideChrome by remember { mutableStateOf(false) }
@@ -144,6 +145,9 @@ fun StarMainTab(
     var selectedGem by remember { mutableStateOf<RareGemType?>(null) }
     var showLocationDialog by remember { mutableStateOf(false) }
     var capturing by remember { mutableStateOf(false) }
+    var companionMode by remember(showCompanionOnStar) {
+        mutableStateOf(if (showCompanionOnStar) StarCompanionMode.SINGLE else StarCompanionMode.HIDDEN)
+    }
     var companionGreeting by remember { mutableStateOf<String?>(null) }
     var companionTapCount by remember { mutableIntStateOf(0) }
     val activeCompanion = remember(activeCompanionId) { CompanionCatalog.byId(activeCompanionId) }
@@ -158,28 +162,7 @@ fun StarMainTab(
         starSampleTick++
     }
 
-    // 星空舞台始终为深色/蓝天摄影背景：激活期间切换为白色状态栏图标，离开时恢复主题默认值
-    val themeIsDark = NexioTheme.colorScheme.background.red < 0.5f
-    DisposableEffect(isSceneActive, themeIsDark, context) {
-        val window = (context as? Activity)?.window
-        val controllerCompat = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
-        if (isSceneActive) {
-            controllerCompat?.isAppearanceLightStatusBars = false
-        }
-        onDispose {
-            controllerCompat?.isAppearanceLightStatusBars = !themeIsDark
-        }
-    }
-    // 从深色子页（如宝石展台）返回星空页时，子页 onDispose 可能晚于本页恢复状态栏，延迟再次重申
-    LaunchedEffect(isSceneActive) {
-        if (!isSceneActive) return@LaunchedEffect
-        val window = (context as? Activity)?.window ?: return@LaunchedEffect
-        val controllerCompat = WindowCompat.getInsetsController(window, window.decorView)
-        delay(150L)
-        controllerCompat.isAppearanceLightStatusBars = false
-        delay(200L)
-        controllerCompat.isAppearanceLightStatusBars = false
-    }
+    // 状态栏图标颜色已统一上提至 GlazeApp.kt 顶层唯一事实源管理，避免页面转场 onDispose 互覆
 
     LaunchedEffect(companionGreeting) {
         if (companionGreeting != null) {
@@ -254,6 +237,9 @@ fun StarMainTab(
                 planetMode = planetMode,
                 activePlanetId = activePlanetId,
                 focusedConstellationIdx = if (pendingFocusConstellationIdx >= 0) pendingFocusConstellationIdx else -1,
+                activeCompanionId = activeCompanionId,
+                companionMode = companionMode,
+                onCompanionGreeting = { msg -> companionGreeting = msg },
             )
         }
 
@@ -434,6 +420,18 @@ fun StarMainTab(
                                 onSyncRealLocationChange(true)
                             } else {
                                 showLocationDialog = true
+                            }
+                        },
+                    )
+                    StarFloatingPill(
+                        label = "星灵·${companionMode.label.take(2)}",
+                        backdrop = starBackdrop,
+                        onClick = {
+                            companionMode = companionMode.next()
+                            companionGreeting = when (companionMode) {
+                                StarCompanionMode.SINGLE -> "${activeCompanion.name}已在湖畔自由漫步，轻触互动或长按拎起"
+                                StarCompanionMode.PARADE -> "五灵同游！5 只星灵已来到星空湖畔"
+                                StarCompanionMode.HIDDEN -> "已暂时隐藏湖畔星灵"
                             }
                         },
                     )

@@ -88,6 +88,7 @@ class StarryGlRenderer(private val context: Context? = null) {
     // 子引擎
     private val waterRipple = StarryWaterRippleSolver()
     private val planetRenderer = StarryPlanetRenderer(context)
+    private val ghostCompanion: StarryGhostCompanionRenderer? = context?.let { StarryGhostCompanionRenderer(it) }
     private val envState = StarryEnvironmentState()
 
     // 空 VAO
@@ -183,6 +184,21 @@ class StarryGlRenderer(private val context: Context? = null) {
         }
     @Volatile var focusedConstellationIdx: Int = -1
     @Volatile var ephemeris: SkyEphemerisSnapshot = AstronomyCalculator.computeSnapshot()
+    @Volatile var activeCompanionId: String = "cat"
+        set(value) {
+            field = value
+            ghostCompanion?.activeCompanionId = value
+        }
+    @Volatile var companionMode: StarCompanionMode = StarCompanionMode.SINGLE
+        set(value) {
+            field = value
+            ghostCompanion?.companionMode = value
+        }
+    @Volatile var onCompanionGreeting: ((String) -> Unit)? = null
+        set(value) {
+            field = value
+            ghostCompanion?.onGreetingCallback = value
+        }
 
     // 相机姿态与惯性（默认 0.08f 低仰角：上半天穹极光银河星座，下半波光海面倒影）
     private var yaw = 0f
@@ -346,8 +362,14 @@ class StarryGlRenderer(private val context: Context? = null) {
         progBloomUp?.apply { use(); u1i("coarseTexture", 0); u1i("levelTexture", 1) }
         progComposite?.apply { use(); u1i("scene", 0); u1i("bloomTexture", 1) }
 
-        // 4. 初始化行星子引擎
+        // 4. 初始化行星与湖畔活体动物子引擎
         planetRenderer.init(planetVert, planetFrag, particleVert, particleFrag)
+        ghostCompanion?.apply {
+            activeCompanionId = this@StarryGlRenderer.activeCompanionId
+            companionMode = this@StarryGlRenderer.companionMode
+            onGreetingCallback = this@StarryGlRenderer.onCompanionGreeting
+            init()
+        }
 
         // 5. 生成锋利针状四角星芒精灵与加载 M45 反射星云
         bgSpriteTex = createStarSpriteTexture(32, spikeStrength = 0.0f, sharpness = 8.5f, haloStrength = 0.14f)
@@ -448,6 +470,58 @@ class StarryGlRenderer(private val context: Context? = null) {
         pendingCaptureCallback = callback
     }
 
+    fun onSceneActiveChanged(active: Boolean) {
+        ghostCompanion?.setSceneActive(active)
+    }
+
+    fun hitTestCompanion(touchX: Float, touchY: Float, density: Float): Boolean {
+        val gc = ghostCompanion ?: return false
+        if (planetBlend > 0.35f || focusTrailMode) return false
+        updateCameraBasis()
+        val tanHalf = tan(32.0 * PI / 180.0).toFloat()
+        val aspect = screenWidth.toFloat() / screenHeight.coerceAtLeast(1)
+        return gc.hitTestScreen(
+            touchX = touchX,
+            touchY = touchY,
+            viewW = screenWidth,
+            viewH = screenHeight,
+            density = density,
+            camRight = camRight,
+            camUp = camUp,
+            camForward = camForward,
+            projX = tanHalf * aspect,
+            projY = tanHalf,
+        )
+    }
+
+    fun tapCompanion(): String? = ghostCompanion?.onTapCompanion(waterRipple)
+
+    fun beginLiftCompanion() {
+        ghostCompanion?.beginLift()
+    }
+
+    fun updateLiftCompanion(touchX: Float, touchY: Float) {
+        val gc = ghostCompanion ?: return
+        updateCameraBasis()
+        val tanHalf = tan(32.0 * PI / 180.0).toFloat()
+        val aspect = screenWidth.toFloat() / screenHeight.coerceAtLeast(1)
+        gc.updateLiftTarget(
+            touchX = touchX,
+            touchY = touchY,
+            viewW = screenWidth,
+            viewH = screenHeight,
+            camRight = camRight,
+            camUp = camUp,
+            camForward = camForward,
+            projX = tanHalf * aspect,
+            projY = tanHalf,
+        )
+    }
+
+    fun endLiftCompanion() {
+        ghostCompanion?.endLift()
+    }
+
     private fun alignCameraToConstellation(glazeIdx: Int, snap: Boolean) {
         val cat = binaryCatalog
         val targetY: Float
@@ -534,8 +608,10 @@ class StarryGlRenderer(private val context: Context? = null) {
         val solarPixelStep = (2.0f * projY / renderHeight.coerceAtLeast(1))
         val pixelScale = (renderHeight / 1080f).coerceIn(0.65f, 1.9f)
 
-        // Pass 0: 色散水波仿真（静默自动休眠）
+        // Pass 0: 色散水波仿真与湖畔活体动物漫步/视频帧更新（静默自动休眠）
+        val showCompanion = !focusTrailMode && planetBlend < 0.72f
         if (!focusTrailMode && planetBlend < 0.96f) {
+            ghostCompanion?.update(dt, yaw, showCompanion, emptyVao, waterRipple)
             waterRipple.step(dt, emptyVao)
         }
 
@@ -583,12 +659,24 @@ class StarryGlRenderer(private val context: Context? = null) {
             GLES30.glBindVertexArray(emptyVao)
             GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3)
 
-            // 反射天穹中的恒星/连线/传说/行星（使用镜像相机基）
+            // 反射天穹中的恒星/传说/行星/活体星灵（使用镜像相机基，跳过密集星座线避免水面锯齿噪线）
             drawForegroundLayer(
                 reflTarget.width, reflTarget.height, projX, projY, pixelScale,
                 camR = camRight, camU = reflUp, camF = reflForward,
                 reflected = true,
             )
+            if (showCompanion) {
+                ghostCompanion?.draw(
+                    camRight = camRight,
+                    camUp = camUp,
+                    camForward = camForward,
+                    projX = projX,
+                    projY = projY,
+                    lightAppearance = envState.daylightFactor > 0.5f,
+                    reflected = true,
+                    elapsedSec = elapsedSec,
+                )
+            }
             if (planetBlend > 0.01f) {
                 planetRenderer.draw(
                     planetId = activePlanetId,
@@ -643,8 +731,9 @@ class StarryGlRenderer(private val context: Context? = null) {
             GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, auroraTexId)
             GLES30.glActiveTexture(GLES30.GL_TEXTURE4)
             GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, if (waterRipple.isActive) waterRipple.activeTextureId else blackFallbackTex)
+            val companionShadowTex = ghostCompanion?.shadowTextureId?.takeIf { it != 0 } ?: blackFallbackTex
             GLES30.glActiveTexture(GLES30.GL_TEXTURE5)
-            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, blackFallbackTex)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, companionShadowTex)
             GLES30.glBindVertexArray(emptyVao)
             GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3)
             activeSceneTarget = swapT
@@ -659,6 +748,18 @@ class StarryGlRenderer(private val context: Context? = null) {
                 camR = camRight, camU = camUp, camF = camForward,
                 reflected = false,
             )
+            if (showCompanion) {
+                ghostCompanion?.draw(
+                    camRight = camRight,
+                    camUp = camUp,
+                    camForward = camForward,
+                    projX = projX,
+                    projY = projY,
+                    lightAppearance = envState.daylightFactor > 0.5f,
+                    reflected = false,
+                    elapsedSec = elapsedSec,
+                )
+            }
             if (planetBlend > 0.01f) {
                 planetRenderer.draw(
                     planetId = activePlanetId,
@@ -766,8 +867,8 @@ class StarryGlRenderer(private val context: Context? = null) {
             GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 6)
         }
 
-        // 2. 星座连线（加色星光混合，避免白天变暗灰线）
-        if (lineCount > 0 && planetBlend < 0.85f && progLines != null) {
+        // 2. 星座连线（加色星光混合；水面反射 Pass 跳过密集连线，还原丝绸般的紫蓝镜面海面）
+        if (!reflected && lineCount > 0 && planetBlend < 0.85f && progLines != null) {
             val pl = progLines!!
             GLES30.glEnable(GLES30.GL_BLEND)
             GLES30.glBlendFunc(GLES30.GL_ONE, GLES30.GL_ONE)
@@ -960,11 +1061,13 @@ class StarryGlRenderer(private val context: Context? = null) {
         p.u3fv("cameraForward", camForward)
         p.u2f("projectionScale", projX, projY)
         p.u1f("animationTime", elapsedSec)
-        p.u1f("waterSpeedScale", 0.55f)
+        p.u1f("waterSpeedScale", 1.0f)
         p.u1f("solarPixelStep", solarPixelStep)
         p.u1i("reflectionPass", reflectionPass)
         p.u1b("auroraEnabled", auroraEnabled)
         p.u1b("waterEnabled", waterEnabled)
+        p.u1b("kStarryAuroraVariationEnabled", true)
+        p.u1b("kStarrySpecularEnabled", true)
 
         for ((k, v) in envState.fields) {
             p.u4fv("configuration.$k", v)
@@ -986,17 +1089,35 @@ class StarryGlRenderer(private val context: Context? = null) {
         p.u4fv("solarShadows", envState.solarShadows)
         p.u4fv("solarSea", envState.solarSea)
 
-        // 涟漪与尾迹
-        rippleOptionsVec[0] = if (waterRipple.isActive) 1f else 0f
-        rippleOptionsVec[1] = 0.085f
-        rippleOptionsVec[2] = if (envState.daylightFactor > 0.5f) 2.0f else 1.15f
-        rippleOptionsVec[3] = 1.4222223f
+        // 涟漪与尾迹（严格对齐原版 o8.java:192-194, 373-380）
+        val rippleActive = waterRipple.isActive
+        if (rippleActive) {
+            rippleOptionsVec[0] = 1.0f
+            rippleOptionsVec[1] = 1.0f
+            rippleOptionsVec[2] = if (envState.daylightFactor > 0.5f) 1.0f else 2.0f
+            rippleOptionsVec[3] = 1.4222223f
+            rippleDetailVec[0] = 1.0f
+        } else {
+            rippleOptionsVec[0] = 0.0f
+            rippleOptionsVec[1] = 0.0f
+            rippleOptionsVec[2] = 0.0f
+            rippleOptionsVec[3] = 1.4222223f
+            rippleDetailVec[0] = 0.0f
+        }
         p.u4fv("waterRippleOptions", rippleOptionsVec)
         p.u4fv("waterRippleDetail", rippleDetailVec)
         p.u4fv("wake[0]", zeroVec4)
         p.u4f("wakeBounds", 0f, 0f, 0f, 0f)
-        p.u4f("casterFoot", 0f, 0f, 0f, 0f)
-        p.u4f("casterAspectAndFlip", 1f, 0f, 0f, 0f)
+        val gc = ghostCompanion
+        if (gc != null && gc.casterAspectVec[2] > 0.005f) {
+            p.u4fv("casterFoot", gc.casterFootVec)
+            p.u4fv("casterAspectAndFlip", gc.casterAspectVec)
+            envState.solarShadows[1] = 0.65f
+            p.u4fv("solarShadows", envState.solarShadows)
+        } else {
+            p.u4f("casterFoot", 0f, 0f, 0f, 0f)
+            p.u4f("casterAspectAndFlip", 1f, 0f, 0f, 0f)
+        }
     }
 
     private fun bindEnvTextures(auroraTexId: Int, reflectionTexId: Int = blackFallbackTex) {
@@ -1008,8 +1129,9 @@ class StarryGlRenderer(private val context: Context? = null) {
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, auroraTexId)
         GLES30.glActiveTexture(GLES30.GL_TEXTURE3)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, if (waterRipple.isActive) waterRipple.activeTextureId else blackFallbackTex)
+        val shadowTex = ghostCompanion?.shadowTextureId?.takeIf { it != 0 } ?: blackFallbackTex
         GLES30.glActiveTexture(GLES30.GL_TEXTURE4)
-        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, blackFallbackTex)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, shadowTex)
     }
 
     private fun bindCommonFgUniforms(
@@ -1371,8 +1493,8 @@ class StarryGlRenderer(private val context: Context? = null) {
             StarQualityLevel.SAVER -> 0.55f
         }
         val reflScale = when (qualityLevel) {
-            StarQualityLevel.ULTRA -> 0.42f
-            StarQualityLevel.BALANCED -> 0.36f
+            StarQualityLevel.ULTRA -> 0.50f
+            StarQualityLevel.BALANCED -> 0.40f
             StarQualityLevel.SAVER -> 0.30f
         }
         val auroraScale = when (qualityLevel) {
@@ -1548,6 +1670,7 @@ class StarryGlRenderer(private val context: Context? = null) {
         deleteFbos()
         waterRipple.release()
         planetRenderer.release()
+        ghostCompanion?.release()
         intArrayOf(auroraNoiseTex, blackFallbackTex, m45PlateTex, bgSpriteTex, focusSpriteTex, scatterSpriteTex, activeLegendTex)
             .filter { it != 0 }
             .forEach { GLES30.glDeleteTextures(1, intArrayOf(it), 0) }

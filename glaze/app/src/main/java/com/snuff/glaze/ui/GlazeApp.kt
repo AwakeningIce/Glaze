@@ -1,11 +1,14 @@
 package com.snuff.glaze.ui
 
 import android.Manifest
+import android.app.Activity
 import android.os.Build
+import androidx.core.view.WindowCompat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -36,6 +39,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -214,8 +218,8 @@ private data class TimerShellState(
     val isFullscreenVisible: Boolean = false,
 )
 
-// 统一使用库内置 folmeSpring 弹簧工厂（对齐 AGENT.md §2.6）
-private val pageSpring = folmeSpring<Float>(damping = 1.0f, response = 0.38f)
+// 统一使用轻快高刚度弹簧，切页干脆跟手
+private val pageSpring = spring<Float>(dampingRatio = 0.94f, stiffness = 620f)
 
 private fun GlazeMainTab.iconVector() = when (this) {
     GlazeMainTab.TODO -> NexioIcons.Home
@@ -529,7 +533,13 @@ fun GlazeApp(
                     meSearchQuery = ""
                 }
                 scope.launch {
-                    if (pagerState.currentPage != idx || pagerState.currentPageOffsetFraction != 0f) {
+                    val dist = kotlin.math.abs(idx - pagerState.currentPage)
+                    if (dist > 1) {
+                        // 跨多 Tab 切换直接瞬达，避免一路滑过中间的星空 OpenGL 页，并单次补录玻璃采样
+                        pagerState.scrollToPage(idx)
+                        tabSettleTick++
+                    } else if (pagerState.currentPage != idx || pagerState.currentPageOffsetFraction != 0f) {
+                        // 相邻切换由 LaunchedEffect(pagerState) 落地后统一触发唯一 1 次采样
                         pagerState.animateScrollToPage(page = idx, animationSpec = pageSpring)
                     }
                 }
@@ -991,6 +1001,21 @@ fun GlazeApp(
             val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             val showTimerOverlay = timerShell.isFullscreenVisible && timerShell.phase != TimerPhase.IDLE
             val showOnboarding = (settingsReady && !settings.hasCompletedOnboarding) || replayOnboarding
+            val forceWhiteStatusBar = (navStack.lastOrNull() is GlazeRoute.GemShowcase) ||
+                (navStack.isEmpty() && !showTimerOverlay && !showOnboarding && activeMainTab == GlazeMainTab.STAR)
+            val appActivityWindow = (context as? Activity)?.window
+            SideEffect {
+                appActivityWindow?.let { win ->
+                    WindowCompat.getInsetsController(win, win.decorView).isAppearanceLightStatusBars =
+                        !forceWhiteStatusBar && !isDark
+                }
+            }
+            LaunchedEffect(forceWhiteStatusBar, isDark) {
+                appActivityWindow?.let { win ->
+                    WindowCompat.getInsetsController(win, win.decorView).isAppearanceLightStatusBars =
+                        !forceWhiteStatusBar && !isDark
+                }
+            }
             val density = LocalDensity.current
 
             // 每次冷启动静默检查一次更新：有新版本主动弹窗，无更新或网络异常完全静默
@@ -1303,7 +1328,6 @@ fun GlazeApp(
                                     startPadding,
                                     scrollSettleTick,
                                     tabSettleTick,
-                                    activeMainTab,
                                     hasOverlayRoute,
                                     tabletSelectedTodoId,
                                     tabletSelectedMeRoute.key,
@@ -1352,7 +1376,6 @@ fun GlazeApp(
                                 {
                                     !hasOverlayRoute && !showTimerOverlay && !showOnboarding && (
                                         bgTransitionActive ||
-                                            pagerState.isScrollInProgress ||
                                             todayListState.isScrollInProgress ||
                                             todoListState.isScrollInProgress ||
                                             collectionListState.isScrollInProgress ||
@@ -1420,7 +1443,7 @@ fun GlazeApp(
                                         BoxWithConstraints(Modifier.fillMaxSize().clipToBounds()) {
                                             HorizontalPager(
                                                 state = pagerState,
-                                                beyondViewportPageCount = 1,
+                                                beyondViewportPageCount = (visibleTabs.size - 1).coerceAtLeast(1),
                                                 userScrollEnabled = false,
                                                 key = { idx -> visibleTabs.getOrNull(idx)?.name ?: idx.toString() },
                                                 modifier = Modifier.fillMaxSize(),
@@ -1600,6 +1623,7 @@ fun GlazeApp(
                                                                 activeCompanionId = settings.activeCompanionId,
                                                                 showCompanionOnStar = settings.showCompanionOnStar,
                                                                 isSceneActive = activeMainTab == GlazeMainTab.STAR &&
+                                                                    !pagerState.isScrollInProgress &&
                                                                     navStack.isEmpty() &&
                                                                     !showTimerOverlay &&
                                                                     !showOnboarding &&

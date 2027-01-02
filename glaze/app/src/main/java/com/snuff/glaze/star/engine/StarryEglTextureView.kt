@@ -7,20 +7,26 @@ import android.opengl.EGLConfig
 import android.opengl.EGLContext
 import android.opengl.EGLDisplay
 import android.opengl.EGLSurface
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.util.Log
 import android.view.Choreographer
 import android.view.MotionEvent
 import android.view.TextureView
 import com.snuff.glaze.data.model.StarQualityLevel
+import com.snuff.glaze.star.audio.StarChimeSynth
 import kotlin.math.abs
 
 /**
  * 独立 EGL14 + TextureView 渲染宿主。
- * 采用渲染线程原生 Choreographer VSync 精准节拍：
- * - 彻底消除无节流循环塞满 BufferQueue 导致的 3~4 帧输入排队延迟；
- * - 当 `sceneActive == false` 时立即卸载 FrameCallback，实现真正 0 FPS / 0 GPU 占用。
+ * - 采用渲染线程原生 Choreographer VSync 精准节拍（切后台或离屏立即卸载，严格 0 FPS）；
+ * - 移除主线程 `Thread.join(800)`，销毁 Surface 异步收口绝不阻塞界面切换；
+ * - 触摸优先命中湖畔活体动物（轻触切换动作+音符+涟漪，长按拎起拖动放下）。
  */
 class StarryEglTextureView(
     context: Context,
@@ -28,18 +34,26 @@ class StarryEglTextureView(
 
     val renderer = StarryGlRenderer(context.applicationContext)
 
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val density = resources.displayMetrics.density
     private var renderThread: StarryRenderThread? = null
     private var lastTouchX = 0f
     private var lastTouchY = 0f
     private var downTouchX = 0f
     private var downTouchY = 0f
+    private var downTimeMs = 0L
     private var isDragging = false
+    private var hitCompanionOnDown = false
+    private var isLiftingCompanion = false
+    private var tapSoundCounter = 0
+    private var liftRunnable: Runnable? = null
 
     @Volatile var interactive: Boolean = true
     @Volatile var sceneActive: Boolean = true
         set(value) {
             if (field != value) {
                 field = value
+                renderer.onSceneActiveChanged(value)
                 renderThread?.setActive(value)
             }
         }
@@ -47,6 +61,23 @@ class StarryEglTextureView(
     init {
         isOpaque = true
         surfaceTextureListener = this
+    }
+
+    private fun gentleHaptic() {
+        runCatching {
+            val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+            } ?: return
+            vibrator.vibrate(VibrationEffect.createOneShot(18L, 85))
+        }
+    }
+
+    private fun cancelLiftTimer() {
+        liftRunnable?.let { mainHandler.removeCallbacks(it) }
+        liftRunnable = null
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -57,23 +88,48 @@ class StarryEglTextureView(
                 lastTouchY = event.y
                 downTouchX = event.x
                 downTouchY = event.y
+                downTimeMs = SystemClock.uptimeMillis()
                 isDragging = false
+                isLiftingCompanion = false
+                cancelLiftTimer()
                 parent?.requestDisallowInterceptTouchEvent(true)
-                if (height > 0 && event.y > height * 0.56f && width > 0) {
-                    renderer.triggerRipple(event.x / width, event.y / height, 0.72f)
+
+                // 优先命中检测湖畔活体动物
+                hitCompanionOnDown = renderer.hitTestCompanion(event.x, event.y, density)
+                if (hitCompanionOnDown) {
+                    val r = Runnable {
+                        isLiftingCompanion = true
+                        gentleHaptic()
+                        renderer.beginLiftCompanion()
+                        renderer.updateLiftCompanion(lastTouchX, lastTouchY)
+                    }
+                    liftRunnable = r
+                    mainHandler.postDelayed(r, 240L)
+                } else if (height > 0 && event.y > height * 0.50f && width > 0) {
+                    renderer.triggerRipple(event.x / width, event.y / height, 0.85f)
                 }
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
                 val dx = event.x - lastTouchX
                 val dy = event.y - lastTouchY
-                if (!isDragging && (abs(event.x - downTouchX) > 10f || abs(event.y - downTouchY) > 10f)) {
+                if (isLiftingCompanion) {
+                    renderer.updateLiftCompanion(event.x, event.y)
+                    lastTouchX = event.x
+                    lastTouchY = event.y
+                    return true
+                }
+                if (!isDragging && (abs(event.x - downTouchX) > 10f * density || abs(event.y - downTouchY) > 10f * density)) {
                     isDragging = true
+                    if (hitCompanionOnDown) {
+                        cancelLiftTimer()
+                        hitCompanionOnDown = false
+                    }
                 }
                 if (isDragging) {
                     renderer.dragBy(dx, dy)
-                    if (height > 0 && event.y > height * 0.56f && width > 0) {
-                        renderer.triggerRipple(event.x / width, event.y / height, 0.36f)
+                    if (height > 0 && event.y > height * 0.50f && width > 0) {
+                        renderer.triggerRipple(event.x / width, event.y / height, 0.48f)
                     }
                 }
                 lastTouchX = event.x
@@ -81,9 +137,25 @@ class StarryEglTextureView(
                 return true
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                cancelLiftTimer()
                 parent?.requestDisallowInterceptTouchEvent(false)
-                if (!isDragging && height > 0 && width > 0 && event.y > height * 0.50f) {
-                    renderer.triggerRipple(event.x / width, event.y / height, 0.90f)
+                if (isLiftingCompanion) {
+                    isLiftingCompanion = false
+                    hitCompanionOnDown = false
+                    renderer.endLiftCompanion()
+                    return true
+                }
+                val duration = SystemClock.uptimeMillis() - downTimeMs
+                if (event.actionMasked == MotionEvent.ACTION_UP && hitCompanionOnDown && !isDragging && duration < 280L) {
+                    gentleHaptic()
+                    StarChimeSynth.playGemFacetTap(tapSoundCounter++)
+                    renderer.tapCompanion()
+                    hitCompanionOnDown = false
+                    return true
+                }
+                hitCompanionOnDown = false
+                if (!isDragging && height > 0 && width > 0 && event.y > height * 0.48f) {
+                    renderer.triggerRipple(event.x / width, event.y / height, 1.0f)
                 }
                 renderer.resetRippleStroke()
                 return true
@@ -93,7 +165,7 @@ class StarryEglTextureView(
     }
 
     override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
-        stopThread()
+        stopThreadAsync()
         renderThread = StarryRenderThread(surface, width, height, renderer, sceneActive).also {
             it.start()
         }
@@ -104,22 +176,28 @@ class StarryEglTextureView(
     }
 
     override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
-        stopThread()
+        // 由渲染线程在 releaseEgl() 之后安全释放 surfaceTexture，避免主线程 join() 卡顿
+        val t = renderThread
+        renderThread = null
+        if (t != null) {
+            t.requestStop(releaseSurfaceOnExit = true)
+            return false
+        }
         return true
     }
 
     override fun onSurfaceTextureUpdated(surface: SurfaceTexture) = Unit
 
     override fun onDetachedFromWindow() {
-        stopThread()
+        cancelLiftTimer()
+        stopThreadAsync()
         super.onDetachedFromWindow()
     }
 
-    private fun stopThread() {
+    private fun stopThreadAsync() {
         val t = renderThread ?: return
         renderThread = null
-        t.requestStop()
-        runCatching { t.join(800) }
+        t.requestStop(releaseSurfaceOnExit = false)
     }
 
     private class StarryRenderThread(
@@ -133,6 +211,7 @@ class StarryEglTextureView(
         @Volatile private var running = true
         @Volatile private var active = initialActive
         @Volatile private var sizeDirty = false
+        @Volatile private var shouldReleaseSurface = false
         @Volatile private var threadHandler: Handler? = null
 
         private var looper: Looper? = null
@@ -196,7 +275,8 @@ class StarryEglTextureView(
             sizeDirty = true
         }
 
-        fun requestStop() {
+        fun requestStop(releaseSurfaceOnExit: Boolean) {
+            if (releaseSurfaceOnExit) shouldReleaseSurface = true
             running = false
             val h = threadHandler
             if (h != null) {
@@ -208,7 +288,10 @@ class StarryEglTextureView(
         }
 
         override fun run() {
-            if (!initEgl()) return
+            if (!initEgl()) {
+                if (shouldReleaseSurface) runCatching { surfaceTexture.release() }
+                return
+            }
             try {
                 Looper.prepare()
                 val myLooper = Looper.myLooper() ?: return
@@ -235,6 +318,9 @@ class StarryEglTextureView(
                 runCatching { choreographer?.removeFrameCallback(frameCallback) }
                 runCatching { renderer.release() }
                 releaseEgl()
+                if (shouldReleaseSurface) {
+                    runCatching { surfaceTexture.release() }
+                }
             }
         }
 
