@@ -60,8 +60,10 @@ import com.haooz.nexioui.topappbar.topBarContentTopPadding
 import com.haooz.nexioui.window.isTabletWidth
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.snuff.glaze.audio.GlazeAudioManager
+import com.snuff.glaze.data.model.AudioPlayMode
 import com.snuff.glaze.data.prefs.GlazePreferences
 import com.snuff.glaze.data.prefs.GlazeSettings
+import com.snuff.glaze.ui.components.GlazeChoiceChip
 import com.snuff.glaze.ui.components.LocalEmbeddedInSplitPane
 import com.snuff.glaze.ui.components.rememberGlazeAuroraVersion
 import com.snuff.glaze.ui.components.rememberGlazeSampleBackdrop
@@ -287,11 +289,41 @@ fun AudioSettingsScreen(
                             modifier = Modifier.fillMaxWidth(),
                             insideMargin = PaddingValues(0.dp),
                         ) {
-                            SwitchPreference(
-                                checked = settings.vibrateOnFinish,
-                                onCheckedChange = { scope.launch { prefs.setVibrateOnFinish(it) } },
-                                title = "计时结束时震动提醒",
-                            )
+                            Column {
+                                SwitchPreference(
+                                    checked = settings.vibrateOnFinish,
+                                    onCheckedChange = { scope.launch { prefs.setVibrateOnFinish(it) } },
+                                    title = "计时结束时震动提醒",
+                                )
+                                SwitchPreference(
+                                    checked = settings.showFocusSpectrum,
+                                    onCheckedChange = { scope.launch { prefs.setShowFocusSpectrum(it) } },
+                                    title = "专注页离线频谱律动",
+                                    summary = "30fps 查表采样零 FFT 开销，暂停或沉浸自动停帧",
+                                )
+                                Column(
+                                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    NexioText(
+                                        text = "白噪音播放模式",
+                                        style = NexioTheme.textStyles.footnote1,
+                                        color = scheme.onSurfaceVariantSummary,
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        AudioPlayMode.entries.forEach { mode ->
+                                            GlazeChoiceChip(
+                                                label = mode.label,
+                                                selected = settings.bgmPlayMode == mode,
+                                                onClick = {
+                                                    audioManager.setPlayMode(mode)
+                                                    scope.launch { prefs.setBgmPlayMode(mode) }
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                         Spacer(Modifier.height(8.dp))
                     }

@@ -198,6 +198,61 @@ object GlazeWidgetThemeHelper {
         return bitmap
     }
 
+    /** 绘制星座 7 星连线与已点亮星芒光晕位图（用于 4×2 星座进度桌面小组件）。 */
+    fun renderConstellationBitmap(
+        widthPx: Int = 224,
+        heightPx: Int = 176,
+        litCount: Int,
+        accentColor: Int,
+        isDark: Boolean,
+    ): Bitmap {
+        val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val w = widthPx.toFloat()
+        val h = heightPx.toFloat()
+
+        // 7 颗星优雅弧形布局
+        val pts = listOf(
+            w * 0.12f to h * 0.62f,
+            w * 0.25f to h * 0.36f,
+            w * 0.40f to h * 0.50f,
+            w * 0.54f to h * 0.28f,
+            w * 0.68f to h * 0.54f,
+            w * 0.80f to h * 0.30f,
+            w * 0.90f to h * 0.62f,
+        )
+        val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 2.6f
+            strokeCap = Paint.Cap.ROUND
+            color = if (isDark) Color.argb(95, 160, 210, 255) else Color.argb(90, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor))
+        }
+        val path = Path().apply {
+            pts.forEachIndexed { idx, (x, y) ->
+                if (idx == 0) moveTo(x, y) else lineTo(x, y)
+            }
+        }
+        canvas.drawPath(path, linePaint)
+
+        val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        pts.forEachIndexed { idx, (x, y) ->
+            val lit = idx < litCount
+            if (lit) {
+                glowPaint.color = Color.argb(95, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor))
+                canvas.drawCircle(x, y, 16f, glowPaint)
+                glowPaint.color = Color.argb(140, 255, 255, 255)
+                canvas.drawCircle(x, y, 9f, glowPaint)
+                dotPaint.color = if (isDark) Color.WHITE else accentColor
+                canvas.drawCircle(x, y, 5.2f, dotPaint)
+            } else {
+                dotPaint.color = if (isDark) Color.argb(85, 255, 255, 255) else Color.argb(75, 15, 23, 42)
+                canvas.drawCircle(x, y, 4.0f, dotPaint)
+            }
+        }
+        return bitmap
+    }
+
     private fun lightenColor(color: Int, factor: Float): Int {
         val r = (Color.red(color) + (255 - Color.red(color)) * factor).toInt().coerceIn(0, 255)
         val g = (Color.green(color) + (255 - Color.green(color)) * factor).toInt().coerceIn(0, 255)

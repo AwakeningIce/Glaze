@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -13,6 +14,15 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <uses-permission android:name="android.permission.SET_WALLPAPER" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission
+        android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
+    <uses-permission
+        android:name="android.permission.QUERY_ALL_PACKAGES"
+        tools:ignore="QueryAllPackagesPermission" />
     <uses-permission android:name="com.android.launcher.permission.INSTALL_SHORTCUT" />
 
     <application
@@ -49,6 +59,94 @@
         <service
             android:name=".overlay.FloatingTimerService"
             android:exported="false" />
+
+        <service
+            android:name=".guard.AppMonitorService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-configured app usage guard and mindful pause shield" />
+        </service>
+
+        <activity
+            android:name=".ui.intercept.InterceptActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:theme="@style/Theme.Glaze"
+            android:windowSoftInputMode="adjustResize" />
+
+        <receiver
+            android:name=".guard.GuardUnlockActionReceiver"
+            android:exported="false" />
+
+        <!-- V5-M2 深度守护：浏览器网址域名拦截无障碍服务 -->
+        <service
+            android:name=".guard.HomeActionAccessibilityService"
+            android:exported="false"
+            android:label="Glaze 网址守护"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/guard_accessibility_service" />
+        </service>
+
+        <!-- V5-M2 深度守护：受限应用后台/小窗媒体暂停与驱离 -->
+        <service
+            android:name=".guard.MediaSessionGuardListenerService"
+            android:exported="false"
+            android:label="Glaze 小窗媒体守护"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <activity
+            android:name=".ui.intercept.PipDisplaceActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!-- V5-M2 深度守护：防误卸载设备管理器（零锁屏/零抹除策略） -->
+        <receiver
+            android:name=".guard.UninstallProtectionAdminReceiver"
+            android:description="@string/guard_device_admin_desc"
+            android:exported="true"
+            android:label="Glaze 防卸载保护"
+            android:permission="android.permission.BIND_DEVICE_ADMIN">
+            <meta-data
+                android:name="android.app.device_admin"
+                android:resource="@xml/guard_device_admin" />
+            <intent-filter>
+                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- V5-M2 深度守护：原生 JobScheduler 周期权限健康自检 -->
+        <service
+            android:name=".guard.GuardPermissionHealthJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <!-- V5-M3 专注星空：OpenGL ES 3.0 实时动态壁纸 -->
+        <service
+            android:name=".star.wallpaper.StarryWallpaperService"
+            android:exported="true"
+            android:label="@string/starry_wallpaper_label"
+            android:permission="android.permission.BIND_WALLPAPER">
+            <intent-filter>
+                <action android:name="android.service.wallpaper.WallpaperService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.wallpaper"
+                android:resource="@xml/starry_wallpaper" />
+        </service>
 
         <receiver
             android:name=".reminder.ReminderReceiver"
@@ -160,6 +258,60 @@
         <receiver
             android:name=".widget.WidgetPinResultReceiver"
             android:exported="false" />
+
+        <!-- 桌面小组件：星座点亮进度（4×2） -->
+        <receiver
+            android:name=".widget.StarConstellationWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_star_const_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="miui.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.snuff.glaze.widget.ACTION_REFRESH_ALL" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_star_constellation_info" />
+            <meta-data
+                android:name="miuiWidget"
+                android:value="true" />
+            <meta-data
+                android:name="miuiWidgetRefresh"
+                android:value="exposure" />
+            <meta-data
+                android:name="miuiWidgetRefreshMinInterval"
+                android:value="15000" />
+            <meta-data
+                android:name="miuiAutoScale"
+                android:value="false" />
+        </receiver>
+
+        <!-- 桌面小组件：星光收集总数（2×2） -->
+        <receiver
+            android:name=".widget.StarCountWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_star_count_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="miui.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.snuff.glaze.widget.ACTION_REFRESH_ALL" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_star_count_info" />
+            <meta-data
+                android:name="miuiWidget"
+                android:value="true" />
+            <meta-data
+                android:name="miuiWidgetRefresh"
+                android:value="exposure" />
+            <meta-data
+                android:name="miuiWidgetRefreshMinInterval"
+                android:value="15000" />
+            <meta-data
+                android:name="miuiAutoScale"
+                android:value="false" />
+        </receiver>
 
         <service
             android:name=".widget.TodoWidgetRemoteViewsService"

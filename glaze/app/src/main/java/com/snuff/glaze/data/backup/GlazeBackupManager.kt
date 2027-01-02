@@ -1,12 +1,21 @@
 package com.snuff.glaze.data.backup
 
 import android.content.Context
+import com.snuff.glaze.data.model.AudioSpectrumCache
 import com.snuff.glaze.data.model.ClockOnRecord
 import com.snuff.glaze.data.model.ClockOnType
 import com.snuff.glaze.data.model.FocusSession
 import com.snuff.glaze.data.model.FutureCountdown
+import com.snuff.glaze.data.model.GuardAppRule
+import com.snuff.glaze.data.model.GuardShieldPreset
+import com.snuff.glaze.data.model.GuardSuggestedApp
+import com.snuff.glaze.data.model.GuardTimedSchedule
+import com.snuff.glaze.data.model.GuardUnlockLog
+import com.snuff.glaze.data.model.GuardWebsiteRule
 import com.snuff.glaze.data.model.HabitCheckIn
 import com.snuff.glaze.data.model.MottoItem
+import com.snuff.glaze.data.model.StarCollectionRecord
+import com.snuff.glaze.data.model.StarMilestoneState
 import com.snuff.glaze.data.model.TodoCollection
 import com.snuff.glaze.data.model.TodoItem
 import com.snuff.glaze.data.model.TodoReminder
@@ -15,6 +24,7 @@ import com.snuff.glaze.data.model.TodoTag
 import com.snuff.glaze.data.model.parseIsoDateOrNull
 import com.snuff.glaze.data.prefs.GlazePreferences
 import com.snuff.glaze.data.repository.GlazeRepository
+import com.snuff.glaze.data.repository.GuardStarRepository
 import com.snuff.glaze.reminder.ReminderScheduler
 import com.snuff.glaze.sync.PreferenceSyncPayload
 import kotlinx.coroutines.Dispatchers
@@ -33,7 +43,7 @@ import java.util.Locale
 
 @Serializable
 data class GlazeBackupSnapshot(
-    val schemaVersion: Int = 1,
+    val schemaVersion: Int = 2,
     val appVersion: String = "",
     val exportedAt: Long = 0L,
     val collections: List<TodoCollection> = emptyList(),
@@ -46,6 +56,16 @@ data class GlazeBackupSnapshot(
     val mottos: List<MottoItem> = emptyList(),
     val subtasks: List<TodoSubtask> = emptyList(),
     val tags: List<TodoTag> = emptyList(),
+    // V5-M5 新增 9 张守护与星空同步表（默认值兼容旧版 v1 备份）
+    val guardAppRules: List<GuardAppRule> = emptyList(),
+    val guardSuggestedApps: List<GuardSuggestedApp> = emptyList(),
+    val guardTimedSchedules: List<GuardTimedSchedule> = emptyList(),
+    val guardWebsiteRules: List<GuardWebsiteRule> = emptyList(),
+    val guardShieldPresets: List<GuardShieldPreset> = emptyList(),
+    val guardUnlockLogs: List<GuardUnlockLog> = emptyList(),
+    val starCollectionRecords: List<StarCollectionRecord> = emptyList(),
+    val starMilestoneStates: List<StarMilestoneState> = emptyList(),
+    val audioSpectrumCaches: List<AudioSpectrumCache> = emptyList(),
     val preferences: PreferenceSyncPayload? = null,
 )
 
@@ -69,6 +89,7 @@ data class LocalStorageStats(
 class GlazeBackupManager(
     private val context: Context,
     private val repository: GlazeRepository,
+    private val guardStarRepository: GuardStarRepository,
     private val preferences: GlazePreferences,
 ) {
     private val json = Json {
@@ -79,12 +100,49 @@ class GlazeBackupManager(
 
     private val timeFmt = DateTimeFormatter.ofPattern("HH:mm:ss")
 
+    suspend fun readFullSnapshot19(): GlazeBackupSnapshot = withContext(Dispatchers.IO) {
+        val base = repository.readAllRawSnapshot()
+        val g = guardStarRepository.readAllRawData()
+        base.copy(
+            schemaVersion = 2,
+            guardAppRules = g.appRules,
+            guardSuggestedApps = g.suggestedApps,
+            guardTimedSchedules = g.timedSchedules,
+            guardWebsiteRules = g.websiteRules,
+            guardShieldPresets = g.shieldPresets,
+            guardUnlockLogs = g.unlockLogs,
+            starCollectionRecords = g.starRecords,
+            starMilestoneStates = g.milestoneStates,
+            audioSpectrumCaches = g.spectrumCaches,
+        )
+    }
+
+    suspend fun applyFullSnapshot19(snapshot: GlazeBackupSnapshot, mergeMode: Boolean): Int =
+        withContext(Dispatchers.IO) {
+            val appliedBase = repository.applySnapshot(snapshot, mergeMode = mergeMode)
+            val appliedGuard = guardStarRepository.applyRawData(
+                GuardStarRepository.RawSyncPayload(
+                    appRules = snapshot.guardAppRules,
+                    suggestedApps = snapshot.guardSuggestedApps,
+                    timedSchedules = snapshot.guardTimedSchedules,
+                    websiteRules = snapshot.guardWebsiteRules,
+                    shieldPresets = snapshot.guardShieldPresets,
+                    unlockLogs = snapshot.guardUnlockLogs,
+                    starRecords = snapshot.starCollectionRecords,
+                    milestoneStates = snapshot.starMilestoneStates,
+                    spectrumCaches = snapshot.audioSpectrumCaches,
+                ),
+                mergeMode = mergeMode,
+            )
+            appliedBase + appliedGuard
+        }
+
     suspend fun exportJson(
         outputStream: OutputStream,
         includePreferences: Boolean = false,
     ): Result<Int> = withContext(Dispatchers.IO) {
         runCatching {
-            val baseSnapshot = repository.readAllRawSnapshot()
+            val baseSnapshot = readFullSnapshot19()
             val snapshot = if (includePreferences) {
                 baseSnapshot.copy(preferences = preferences.exportPreferencePayload(includeDevice = true))
             } else {
@@ -109,7 +167,7 @@ class GlazeBackupManager(
             val raw = inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
             require(raw.isNotBlank()) { "备份文件内容为空" }
             val snapshot = json.decodeFromString<GlazeBackupSnapshot>(raw)
-            val applied = repository.applySnapshot(snapshot, mergeMode = mergeMode)
+            val applied = applyFullSnapshot19(snapshot, mergeMode = mergeMode)
             var restoredPrefs = false
             if (restorePreferences && snapshot.preferences != null) {
                 preferences.applyPreferencePayload(
@@ -246,7 +304,9 @@ class GlazeBackupManager(
                 ?.sumOf { it.length() }
                 .orZero()
 
-        val deletedCount = runCatching { repository.countSoftDeletedRecords() }.getOrDefault(0)
+        val deletedCount = runCatching {
+            repository.countSoftDeletedRecords() + guardStarRepository.countSoftDeletedRecords()
+        }.getOrDefault(0)
         LocalStorageStats(
             dbSizeBytes = dbBytes,
             cacheBytes = cacheBytes,
@@ -272,7 +332,8 @@ class GlazeBackupManager(
     }
 
     suspend fun purgeOldSoftDeleted(olderThanDays: Int = 30): Int =
-        repository.purgeOldSoftDeletedRecords(olderThanDays)
+        repository.purgeOldSoftDeletedRecords(olderThanDays) +
+            guardStarRepository.purgeOldSoftDeletedRecords(olderThanDays)
 
     private fun dirSizeBytes(dir: File): Long {
         if (!dir.exists()) return 0L
@@ -294,7 +355,10 @@ class GlazeBackupManager(
     private fun GlazeBackupSnapshot.totalCount(): Int =
         collections.size + todos.size + habitCheckIns.size + futureCountdowns.size +
             focusSessions.size + clockOnRecords.size + reminders.size + mottos.size +
-            subtasks.size + tags.size
+            subtasks.size + tags.size +
+            guardAppRules.size + guardSuggestedApps.size + guardTimedSchedules.size +
+            guardWebsiteRules.size + guardShieldPresets.size + guardUnlockLogs.size +
+            starCollectionRecords.size + starMilestoneStates.size + audioSpectrumCaches.size
 }
 
 fun formatStorageSize(bytes: Long): String = when {

@@ -103,6 +103,9 @@ class FocusTimerEngine(
     @Volatile
     private var appInForeground: Boolean = true
 
+    /** V5 星星联动回调：专注完成（>= 60 秒）时点亮星星。 */
+    var onFocusCompletedStarHook: ((title: String, durationSeconds: Int) -> Unit)? = null
+
     fun updateSettings(settings: GlazeSettings) {
         latestSettings = settings
         audioManager.setBgmVolume(settings.bgmVolume)
@@ -492,6 +495,9 @@ class FocusTimerEngine(
                     midnightMode = latestSettings.midnightMode,
                 )
             } else null
+            if (durationSeconds >= 60 && status == FocusStatus.COMPLETED) {
+                onFocusCompletedStarHook?.invoke(todo.title, durationSeconds)
+            }
 
             if (moreCycles) {
                 val breakSec = (todo.shortBreakMinutes * 60).coerceAtLeast(60)

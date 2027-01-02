@@ -13,6 +13,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.snuff.glaze.data.model.AppMaterialLevel
+import com.snuff.glaze.data.model.AudioPlayMode
 import com.snuff.glaze.data.model.ClockColorModule
 import com.snuff.glaze.data.model.ClockDiyConfig
 import com.snuff.glaze.data.model.ClockFontModule
@@ -21,6 +22,7 @@ import com.snuff.glaze.data.model.ClockLayoutModule
 import com.snuff.glaze.data.model.ClockProgressModule
 import com.snuff.glaze.data.model.ClockStyle
 import com.snuff.glaze.data.model.GlazeMainTab
+import com.snuff.glaze.data.model.StarQualityLevel
 import com.snuff.glaze.data.model.StatsModuleId
 import com.snuff.glaze.data.model.ThemeMode
 import com.snuff.glaze.data.model.TimerGestureAction
@@ -51,6 +53,7 @@ enum class TimerBgMode(val label: String) {
     DYNAMIC("动态流光"),
     SOLID("纯色"),
     PHOTO("相册图片"),
+    STARRY_TRAIL("3D 星空星轨"),
 }
 
 @Immutable
@@ -131,6 +134,22 @@ data class GlazeSettings(
     val timerShowFloatingBtn: Boolean = true,
     val timerSingleTapAction: TimerGestureAction = TimerGestureAction.NONE,
     val timerDoubleTapAction: TimerGestureAction = TimerGestureAction.TOGGLE_PAUSE,
+    // V5 守护与专注星空偏好
+    val guardGlobalEnabled: Boolean = true,
+    val guardDelaySeconds: Int = 5,
+    val guardDeleteCooldownSeconds: Int = 10,
+    val guardExtraGrantMinutes: Int = 10,
+    val starEarnFromTodoHabit: Boolean = true,
+    val starDailyTodoLimit: Int = 5,
+    val starQualityLevel: StarQualityLevel = StarQualityLevel.ULTRA,
+    val starSyncRealLocation: Boolean = false,
+    val activeCompanionId: String = "cat",
+    val showCompanionOnStar: Boolean = true,
+    // V5-M2 专注期屏蔽联动与音频频谱
+    val focusAutoShieldLimited: Boolean = true,
+    val focusExtraShieldPackages: Set<String> = emptySet(),
+    val bgmPlayMode: AudioPlayMode = AudioPlayMode.REPEAT_ONE,
+    val showFocusSpectrum: Boolean = true,
 ) {
     /** 规范化后的可见主导航 Tab（TODO 与 ME 强制始终保留）。 */
     val visibleMainTabs: List<GlazeMainTab>
@@ -153,6 +172,17 @@ data class GlazeSettings(
 
 private fun normalizeMainTabOrder(raw: List<GlazeMainTab>): List<GlazeMainTab> {
     val result = raw.distinct().toMutableList()
+    // 兼容旧版 4 Tab：缺失 GUARD / STAR 时按默认顺序插入到 TODO 之后、STATS 之前
+    if (GlazeMainTab.GUARD !in result) {
+        val insertAt = result.indexOf(GlazeMainTab.STATS).takeIf { it >= 0 }
+            ?: (result.indexOf(GlazeMainTab.TODO).takeIf { it >= 0 }?.plus(1) ?: 0)
+        result.add(insertAt, GlazeMainTab.GUARD)
+    }
+    if (GlazeMainTab.STAR !in result) {
+        val insertAt = result.indexOf(GlazeMainTab.GUARD).takeIf { it >= 0 }?.plus(1)
+            ?: (result.indexOf(GlazeMainTab.STATS).takeIf { it >= 0 } ?: result.size)
+        result.add(insertAt, GlazeMainTab.STAR)
+    }
     GlazeMainTab.entries.forEach { if (it !in result) result.add(it) }
     return result
 }
@@ -297,6 +327,28 @@ class GlazePreferences(private val context: Context) {
             timerDoubleTapAction = p[Keys.TIMER_DOUBLE_TAP_ACTION]?.let {
                 runCatching { TimerGestureAction.valueOf(it) }.getOrNull()
             } ?: TimerGestureAction.TOGGLE_PAUSE,
+            guardGlobalEnabled = p[Keys.GUARD_GLOBAL_ENABLED] ?: true,
+            guardDelaySeconds = (p[Keys.GUARD_DELAY_SECONDS] ?: 5).coerceIn(3, 30),
+            guardDeleteCooldownSeconds = (p[Keys.GUARD_DELETE_COOLDOWN_SECONDS] ?: 10).coerceIn(0, 60),
+            guardExtraGrantMinutes = (p[Keys.GUARD_EXTRA_GRANT_MINUTES] ?: 10).coerceIn(5, 30),
+            starEarnFromTodoHabit = p[Keys.STAR_EARN_FROM_TODO_HABIT] ?: true,
+            starDailyTodoLimit = (p[Keys.STAR_DAILY_TODO_LIMIT] ?: 5).coerceIn(1, 30),
+            starQualityLevel = p[Keys.STAR_QUALITY_LEVEL]?.let {
+                runCatching { StarQualityLevel.valueOf(it) }.getOrNull()
+            } ?: StarQualityLevel.ULTRA,
+            starSyncRealLocation = p[Keys.STAR_SYNC_REAL_LOCATION] ?: false,
+            activeCompanionId = p[Keys.ACTIVE_COMPANION_ID] ?: "cat",
+            showCompanionOnStar = p[Keys.SHOW_COMPANION_ON_STAR] ?: true,
+            focusAutoShieldLimited = p[Keys.FOCUS_AUTO_SHIELD_LIMITED] ?: true,
+            focusExtraShieldPackages = p[Keys.FOCUS_EXTRA_SHIELD_PACKAGES]
+                ?.split(',')
+                ?.map { it.trim() }
+                ?.filter { it.isNotEmpty() }
+                ?.toSet() ?: emptySet(),
+            bgmPlayMode = p[Keys.BGM_PLAY_MODE]?.let {
+                runCatching { AudioPlayMode.valueOf(it) }.getOrNull()
+            } ?: AudioPlayMode.REPEAT_ONE,
+            showFocusSpectrum = p[Keys.SHOW_FOCUS_SPECTRUM] ?: true,
         )
     }.onEach { _cachedSettings.value = it }
 
@@ -624,6 +676,57 @@ class GlazePreferences(private val context: Context) {
     suspend fun setTimerDoubleTapAction(action: TimerGestureAction) =
         updateShared { it[Keys.TIMER_DOUBLE_TAP_ACTION] = action.name }
 
+    // V5 守护与专注星空设置
+    suspend fun setGuardGlobalEnabled(enabled: Boolean) =
+        updateDevice { it[Keys.GUARD_GLOBAL_ENABLED] = enabled }
+
+    suspend fun setGuardDelaySeconds(seconds: Int) =
+        updateShared { it[Keys.GUARD_DELAY_SECONDS] = seconds.coerceIn(3, 30) }
+
+    suspend fun setGuardDeleteCooldownSeconds(seconds: Int) =
+        updateShared { it[Keys.GUARD_DELETE_COOLDOWN_SECONDS] = seconds.coerceIn(0, 60) }
+
+    suspend fun setGuardExtraGrantMinutes(minutes: Int) =
+        updateShared { it[Keys.GUARD_EXTRA_GRANT_MINUTES] = minutes.coerceIn(5, 30) }
+
+    suspend fun setStarEarnFromTodoHabit(enabled: Boolean) =
+        updateShared { it[Keys.STAR_EARN_FROM_TODO_HABIT] = enabled }
+
+    suspend fun setStarDailyTodoLimit(limit: Int) =
+        updateShared { it[Keys.STAR_DAILY_TODO_LIMIT] = limit.coerceIn(1, 30) }
+
+    suspend fun setStarQualityLevel(level: StarQualityLevel) =
+        updateDevice { it[Keys.STAR_QUALITY_LEVEL] = level.name }
+
+    suspend fun setStarSyncRealLocation(enabled: Boolean) =
+        updateDevice { it[Keys.STAR_SYNC_REAL_LOCATION] = enabled }
+
+    suspend fun setActiveCompanionId(id: String) =
+        updateShared { it[Keys.ACTIVE_COMPANION_ID] = id }
+
+    suspend fun setShowCompanionOnStar(show: Boolean) =
+        updateShared { it[Keys.SHOW_COMPANION_ON_STAR] = show }
+
+    // V5-M2 专注期屏蔽联动与音频频谱
+    suspend fun setFocusAutoShieldLimited(enabled: Boolean) =
+        updateShared { it[Keys.FOCUS_AUTO_SHIELD_LIMITED] = enabled }
+
+    suspend fun setFocusExtraShieldPackages(packages: Set<String>) =
+        updateDevice { prefs ->
+            prefs[Keys.FOCUS_EXTRA_SHIELD_PACKAGES] = packages
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .distinct()
+                .sorted()
+                .joinToString(",")
+        }
+
+    suspend fun setBgmPlayMode(mode: AudioPlayMode) =
+        updateShared { it[Keys.BGM_PLAY_MODE] = mode.name }
+
+    suspend fun setShowFocusSpectrum(show: Boolean) =
+        updateShared { it[Keys.SHOW_FOCUS_SPECTRUM] = show }
+
     suspend fun resetAllInterfaceCustomization() = updateShared { prefs ->
         prefs[Keys.MAIN_TAB_ORDER] = encodeEnumList(GlazeMainTab.entries)
         prefs[Keys.HIDDEN_MAIN_TABS] = ""
@@ -736,5 +839,19 @@ class GlazePreferences(private val context: Context) {
         val TIMER_DOUBLE_TAP_ACTION = stringPreferencesKey("timer_double_tap_action")
         val SHARED_PREFS_UPDATED_AT = longPreferencesKey("shared_prefs_updated_at")
         val DEVICE_PREFS_UPDATED_AT = longPreferencesKey("device_prefs_updated_at")
+        val GUARD_GLOBAL_ENABLED = booleanPreferencesKey("guard_global_enabled")
+        val GUARD_DELAY_SECONDS = intPreferencesKey("guard_delay_seconds")
+        val GUARD_DELETE_COOLDOWN_SECONDS = intPreferencesKey("guard_delete_cooldown_seconds")
+        val GUARD_EXTRA_GRANT_MINUTES = intPreferencesKey("guard_extra_grant_minutes")
+        val STAR_EARN_FROM_TODO_HABIT = booleanPreferencesKey("star_earn_from_todo_habit")
+        val STAR_DAILY_TODO_LIMIT = intPreferencesKey("star_daily_todo_limit")
+        val STAR_QUALITY_LEVEL = stringPreferencesKey("star_quality_level")
+        val STAR_SYNC_REAL_LOCATION = booleanPreferencesKey("star_sync_real_location")
+        val ACTIVE_COMPANION_ID = stringPreferencesKey("active_companion_id")
+        val SHOW_COMPANION_ON_STAR = booleanPreferencesKey("show_companion_on_star")
+        val FOCUS_AUTO_SHIELD_LIMITED = booleanPreferencesKey("focus_auto_shield_limited")
+        val FOCUS_EXTRA_SHIELD_PACKAGES = stringPreferencesKey("focus_extra_shield_packages")
+        val BGM_PLAY_MODE = stringPreferencesKey("bgm_play_mode")
+        val SHOW_FOCUS_SPECTRUM = booleanPreferencesKey("show_focus_spectrum")
     }
 }

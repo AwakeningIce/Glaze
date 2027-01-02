@@ -21,5 +21,6 @@ object GlazeWidgetConstants {
     const val EXTRA_OPEN_TODO_DETAIL_ID = "widget_open_todo_detail_id"
     const val EXTRA_QUICK_ADD_TODO = "widget_quick_add_todo"
     const val EXTRA_OPEN_COUNTDOWNS = "widget_open_countdowns"
+    const val EXTRA_OPEN_STAR_TAB = "com.snuff.glaze.widget.EXTRA_OPEN_STAR_TAB"
     const val EXTRA_PIN_WIDGET_LABEL = "widget_pin_label"
 }

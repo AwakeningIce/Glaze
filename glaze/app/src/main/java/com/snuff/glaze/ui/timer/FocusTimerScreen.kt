@@ -76,6 +76,7 @@ import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.anim.folmeSpring
 import com.snuff.glaze.ui.components.GlazeSecondaryGlassButton
 import com.snuff.glaze.ui.components.GlazeStaticAuroraBackground
+import com.snuff.glaze.star.engine.StarryGlSurface
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.icon.NexioIcons
@@ -261,6 +262,10 @@ fun FocusTimerScreen(
     onSkipBreak: () -> Unit,
     onOpenBreathe: () -> Unit,
     onToggleBgmMute: () -> Unit,
+    onNextBgm: () -> Unit = {},
+    onCycleBgmPlayMode: () -> Unit = {},
+    sampleSpectrumBands: ((FloatArray) -> Boolean)? = null,
+    isBgmPlayingFlow: StateFlow<Boolean>? = null,
     onCycleClockStyle: () -> Unit,
     onSaveReflection: (sessionId: String, reflection: String) -> Unit,
     onAddCustomGoalProgress: (todoId: String, delta: Double) -> Unit,
@@ -378,6 +383,14 @@ fun FocusTimerScreen(
         }
     }
 
+    val isBgmPlaying by (isBgmPlayingFlow?.collectAsState() ?: remember { mutableStateOf(false) })
+    val spectrumVisible = settings.showFocusSpectrum &&
+        sampleSpectrumBands != null &&
+        isBgmPlaying &&
+        !timerState.bgmMutedTemp &&
+        !immersed &&
+        timerState.phase == TimerPhase.FOCUSING
+
     val clockStageTapModifier = if (
         settings.timerSingleTapAction == TimerGestureAction.NONE &&
         settings.timerDoubleTapAction == TimerGestureAction.NONE
@@ -464,14 +477,15 @@ fun FocusTimerScreen(
     }
 
     val isPhoto = settings.timerBgMode == TimerBgMode.PHOTO && photoBitmap != null
+    val isStarryTrail = settings.timerBgMode == TimerBgMode.STARRY_TRAIL
     val contentTextColor = if (immersed) {
         semantics.immersiveText.copy(alpha = 0.72f)
-    } else if (isPhoto) {
+    } else if (isPhoto || isStarryTrail) {
         semantics.immersiveText
     } else {
         scheme.onSurface
     }
-    val contentSubtleColor = if (immersed || isPhoto) semantics.immersiveText.copy(alpha = 0.55f) else scheme.onSurfaceVariant
+    val contentSubtleColor = if (immersed || isPhoto || isStarryTrail) semantics.immersiveText.copy(alpha = 0.55f) else scheme.onSurfaceVariant
 
     NavigationBackHandlerFor(
         enabled = handleSystemBack && !showAbandonDialog && !showOverlayPermDialog,
@@ -570,6 +584,16 @@ fun FocusTimerScreen(
                         )
                         Box(Modifier.fillMaxSize().background(semantics.immersiveScrim))
                     }
+                settings.timerBgMode == TimerBgMode.STARRY_TRAIL -> {
+                    StarryGlSurface(
+                        modifier = Modifier.fillMaxSize(),
+                        isActive = !immersed,
+                        interactive = false,
+                        qualityLevel = settings.starQualityLevel,
+                        syncRealLocation = settings.starSyncRealLocation,
+                        focusTrailMode = true,
+                    )
+                }
                 settings.timerBgMode == TimerBgMode.DYNAMIC -> {
                     GlazeStaticAuroraBackground(
                         isFullSize = true,
@@ -1015,8 +1039,30 @@ fun FocusTimerScreen(
                                 .align(Alignment.BottomCenter)
                                 .padding(bottom = if (immersed) 28.dp else 12.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
+                            if (spectrumVisible && sampleSpectrumBands != null) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    FocusSpectrumVisualizer(
+                                        isActive = true,
+                                        accentColor = if (isPhoto) semantics.immersiveText else scheme.primary,
+                                        sampleBands = sampleSpectrumBands,
+                                    )
+                                    GlazeChoiceChip(
+                                        label = settings.bgmPlayMode.label,
+                                        selected = false,
+                                        onClick = onCycleBgmPlayMode,
+                                    )
+                                    GlazeChoiceChip(
+                                        label = "切歌",
+                                        selected = false,
+                                        onClick = onNextBgm,
+                                    )
+                                }
+                            }
                             if (timerState.phase == TimerPhase.PAUSED && timerState.pauseLimitMinutes > 0) {
                                 LivePausedLimitHint(
                                     timerStateFlow = timerStateFlow,

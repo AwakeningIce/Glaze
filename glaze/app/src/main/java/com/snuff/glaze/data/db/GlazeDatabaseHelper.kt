@@ -174,6 +174,7 @@ class GlazeDatabaseHelper(context: Context) :
         createPerformanceIndexes(db)
         createV3TablesAndColumns(db)
         createV4Columns(db)
+        createV5GuardAndStarTables(db)
 
         seedBuiltInMottos(db)
     }
@@ -188,6 +189,202 @@ class GlazeDatabaseHelper(context: Context) :
         if (oldVersion < 4) {
             createV4Columns(db)
         }
+        if (oldVersion < 5) {
+            createV5GuardAndStarTables(db)
+        }
+    }
+
+    private fun createV5GuardAndStarTables(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS guard_app_rules (
+                id TEXT PRIMARY KEY NOT NULL,
+                package_name TEXT NOT NULL,
+                app_label TEXT NOT NULL,
+                daily_max_opens INTEGER NOT NULL DEFAULT 5,
+                daily_max_minutes INTEGER NOT NULL DEFAULT 30,
+                pending_max_opens INTEGER,
+                pending_max_minutes INTEGER,
+                pending_effective_date TEXT,
+                streak_days INTEGER NOT NULL DEFAULT 0,
+                last_settled_date TEXT,
+                enabled INTEGER NOT NULL DEFAULT 1,
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL,
+                deleted_at INTEGER
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS guard_suggested_apps (
+                id TEXT PRIMARY KEY NOT NULL,
+                package_name TEXT NOT NULL,
+                app_label TEXT NOT NULL,
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL,
+                deleted_at INTEGER
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS guard_timed_schedules (
+                id TEXT PRIMARY KEY NOT NULL,
+                name TEXT NOT NULL,
+                start_minute INTEGER NOT NULL,
+                end_minute INTEGER NOT NULL,
+                weekday_mask INTEGER NOT NULL DEFAULT 127,
+                enabled INTEGER NOT NULL DEFAULT 1,
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL,
+                deleted_at INTEGER
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS guard_website_rules (
+                id TEXT PRIMARY KEY NOT NULL,
+                domain TEXT NOT NULL,
+                daily_max_opens INTEGER NOT NULL DEFAULT 5,
+                daily_max_minutes INTEGER NOT NULL DEFAULT 20,
+                enabled INTEGER NOT NULL DEFAULT 1,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL,
+                deleted_at INTEGER
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS guard_shield_presets (
+                id TEXT PRIMARY KEY NOT NULL,
+                title TEXT NOT NULL,
+                subtitle TEXT NOT NULL,
+                theme_key TEXT NOT NULL DEFAULT 'aurora_night',
+                is_selected INTEGER NOT NULL DEFAULT 0,
+                is_built_in INTEGER NOT NULL DEFAULT 0,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL,
+                deleted_at INTEGER
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS guard_unlock_logs (
+                id TEXT PRIMARY KEY NOT NULL,
+                package_name TEXT NOT NULL,
+                app_label TEXT NOT NULL,
+                action_type TEXT NOT NULL,
+                purpose TEXT NOT NULL DEFAULT '',
+                grant_minutes INTEGER NOT NULL DEFAULT 0,
+                grant_expire_at INTEGER NOT NULL DEFAULT 0,
+                is_extra_grant INTEGER NOT NULL DEFAULT 0,
+                business_date TEXT NOT NULL,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL,
+                deleted_at INTEGER
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS star_collection_records (
+                id TEXT PRIMARY KEY NOT NULL,
+                ordinal INTEGER NOT NULL,
+                source_type TEXT NOT NULL,
+                source_label TEXT NOT NULL,
+                constellation_index INTEGER NOT NULL,
+                constellation_name TEXT NOT NULL,
+                slot_index INTEGER NOT NULL,
+                rare_gem_type TEXT,
+                business_date TEXT NOT NULL,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL,
+                deleted_at INTEGER
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS star_milestone_state (
+                id TEXT PRIMARY KEY NOT NULL,
+                current_streak_days INTEGER NOT NULL DEFAULT 0,
+                best_streak_days INTEGER NOT NULL DEFAULT 0,
+                is_frozen INTEGER NOT NULL DEFAULT 0,
+                frozen_date TEXT,
+                last_evaluated_date TEXT,
+                unlocked_badges_json TEXT NOT NULL DEFAULT '["DAY_0"]',
+                unlocked_planets_json TEXT NOT NULL DEFAULT '[]',
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL,
+                deleted_at INTEGER
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS audio_spectrum_cache (
+                id TEXT PRIMARY KEY NOT NULL,
+                audio_key TEXT NOT NULL,
+                source_uri TEXT NOT NULL,
+                fps INTEGER NOT NULL DEFAULT 30,
+                band_count INTEGER NOT NULL DEFAULT 6,
+                duration_ms INTEGER NOT NULL DEFAULT 0,
+                spectrum_blob_path TEXT NOT NULL,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL,
+                deleted_at INTEGER
+            )
+            """.trimIndent(),
+        )
+
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_guard_rules_pkg ON guard_app_rules(deleted_at, package_name)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_guard_suggested_sort ON guard_suggested_apps(deleted_at, sort_order)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_guard_schedules_deleted ON guard_timed_schedules(deleted_at, enabled)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_guard_unlock_date_pkg ON guard_unlock_logs(deleted_at, business_date, package_name)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_star_records_date ON star_collection_records(deleted_at, business_date)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_star_records_ordinal ON star_collection_records(deleted_at, ordinal)")
+
+        // 幂等写入内置拦截盾牌文案预设与里程碑单例行
+        var hasShieldPreset = false
+        db.rawQuery("SELECT COUNT(*) FROM guard_shield_presets WHERE deleted_at IS NULL", null).use { c ->
+            if (c.moveToFirst()) hasShieldPreset = c.getInt(0) > 0
+        }
+        if (!hasShieldPreset) {
+            val now = nowMillis()
+            BUILT_IN_SHIELD_PRESETS.forEachIndexed { idx, (title, subtitle, themeKey) ->
+                val v = ContentValues().apply {
+                    put("id", "shield_builtin_$idx")
+                    put("title", title)
+                    put("subtitle", subtitle)
+                    put("theme_key", themeKey)
+                    put("is_selected", if (idx == 0) 1 else 0)
+                    put("is_built_in", 1)
+                    put("created_at", now + idx)
+                    put("updated_at", now + idx)
+                }
+                db.insertWithOnConflict("guard_shield_presets", null, v, SQLiteDatabase.CONFLICT_IGNORE)
+            }
+        }
+
+        val now = nowMillis()
+        val milestone = ContentValues().apply {
+            put("id", "glaze_star_milestone_singleton")
+            put("current_streak_days", 0)
+            put("best_streak_days", 0)
+            put("is_frozen", 0)
+            put("unlocked_badges_json", "[\"DAY_0\"]")
+            put("unlocked_planets_json", "[]")
+            put("created_at", now)
+            put("updated_at", now)
+        }
+        db.insertWithOnConflict("star_milestone_state", null, milestone, SQLiteDatabase.CONFLICT_IGNORE)
     }
 
     private fun createV4Columns(db: SQLiteDatabase) {
@@ -280,7 +477,14 @@ class GlazeDatabaseHelper(context: Context) :
 
     companion object {
         const val DB_NAME = "glaze.db"
-        const val DB_VERSION = 4
+        const val DB_VERSION = 5
+
+        val BUILT_IN_SHIELD_PRESETS = listOf(
+            Triple("这一次打开，是你真正想要的吗？", "深呼吸，把注意力留给当下更重要的事。", "aurora_night"),
+            Triple("先停顿五秒钟", "如果只是无意识划过，不如退回桌面点亮一颗星。", "deep_space"),
+            Triple("未来的你会感谢此刻的克制", "每一份不被刷走的时间，都在替你攒下星光。", "nebula_calm"),
+            Triple("只看真正需要的内容", "确认有明确目的后，再申请临时使用。", "frost_glass"),
+        )
 
         val BUILT_IN_MOTTOS = listOf(
             "千里之行，始于足下。",

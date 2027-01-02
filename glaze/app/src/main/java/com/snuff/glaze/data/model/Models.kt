@@ -1,7 +1,13 @@
 package com.snuff.glaze.data.model
 
 import androidx.compose.runtime.Immutable
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
 import java.time.LocalDate
 import java.util.UUID
 
@@ -561,13 +567,30 @@ enum class TodoDefaultSegment(val label: String) {
     ALL("待办"),
 }
 
-/** 顶层主导航 Tab（TODO 与 ME 为核心必留页）。 */
-@Serializable
+/** 顶层主导航 Tab（TODO 与 ME 为核心必留页；0.5 版升级为 5 Tab，时间轴并入统计分段）。 */
+@Serializable(with = GlazeMainTabSerializer::class)
 enum class GlazeMainTab(val label: String, val required: Boolean) {
     TODO("待办", true),
-    TIMELINE("时间轴", false),
+    GUARD("守护", false),
+    STAR("星空", false),
     STATS("统计", false),
     ME("我的", true),
+}
+
+/** 兼容旧版备份/云同步中的 "TIMELINE" 及未知值，统一安全映射到 STATS。 */
+object GlazeMainTabSerializer : KSerializer<GlazeMainTab> {
+    override val descriptor: SerialDescriptor =
+        PrimitiveSerialDescriptor("GlazeMainTab", PrimitiveKind.STRING)
+
+    override fun serialize(encoder: Encoder, value: GlazeMainTab) {
+        encoder.encodeString(value.name)
+    }
+
+    override fun deserialize(decoder: Decoder): GlazeMainTab {
+        val raw = decoder.decodeString()
+        if (raw == "TIMELINE") return GlazeMainTab.STATS
+        return GlazeMainTab.entries.firstOrNull { it.name == raw } ?: GlazeMainTab.STATS
+    }
 }
 
 /** 统计页可独立排序/显隐的图表模块。 */

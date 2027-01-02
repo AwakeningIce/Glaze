@@ -101,6 +101,8 @@ fun rememberMeSettingEntries(
     onOpenAbout: () -> Unit,
     onOpenCloudSync: () -> Unit = {},
     onOpenWidgets: () -> Unit = {},
+    onOpenPermissionCenter: () -> Unit = {},
+    onOpenShieldSettings: () -> Unit = {},
 ): List<MeSettingEntry> {
     val scheme = NexioTheme.colorScheme
     val semantics = glazeSemanticColors()
@@ -130,6 +132,8 @@ fun rememberMeSettingEntries(
         onOpenAbout,
         onOpenCloudSync,
         onOpenWidgets,
+        onOpenPermissionCenter,
+        onOpenShieldSettings,
     ) {
         listOf(
             // 搜索直达入口：账号与云同步（主页展示于第一张卡片顶行）
@@ -193,6 +197,24 @@ fun rememberMeSettingEntries(
                 group = 0,
                 routeKey = "audio_settings",
                 onClick = onOpenAudioSettings,
+            ),
+            MeSettingEntry(
+                title = "守护权限中心",
+                summary = "使用统计、悬浮窗、通知与电池优化按需授权",
+                keywords = "权限 守护 拦截 使用统计 悬浮窗 电池 后台 无障碍 通知监听",
+                iconRes = R.drawable.ic_me_todo,
+                group = 1,
+                routeKey = "guard_permission_center",
+                onClick = onOpenPermissionCenter,
+            ),
+            MeSettingEntry(
+                title = "拦截盾牌与文案",
+                summary = "自定义深呼吸读秒、盾牌文案与待办星星上限",
+                keywords = "盾牌 拦截 文案 读秒 冷静期 星星 防刷 守护",
+                iconRes = R.drawable.ic_me_motto,
+                group = 1,
+                routeKey = "guard_shield_settings",
+                onClick = onOpenShieldSettings,
             ),
             // 分组 1：待办与日程
             MeSettingEntry(

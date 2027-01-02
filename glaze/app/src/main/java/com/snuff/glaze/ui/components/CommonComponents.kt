@@ -661,6 +661,9 @@ fun GlazeEmptyCard(
     title: String,
     subtitle: String,
     modifier: Modifier = Modifier,
+    summary: String? = null,
+    actionText: String? = null,
+    onAction: (() -> Unit)? = null,
 ) {
     val scheme = NexioTheme.colorScheme
     Card(
@@ -692,10 +695,17 @@ fun GlazeEmptyCard(
                 color = scheme.onSurface,
             )
             NexioText(
-                text = subtitle,
+                text = summary ?: subtitle,
                 style = NexioTheme.textStyles.footnote1,
                 color = scheme.onSurfaceVariantSummary,
             )
+            if (!actionText.isNullOrBlank() && onAction != null) {
+                Spacer(Modifier.height(4.dp))
+                com.haooz.nexioui.button.FlatTextButton(
+                    text = actionText,
+                    onClick = onAction,
+                )
+            }
         }
     }
 }

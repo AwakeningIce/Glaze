@@ -6,4 +6,12 @@
     <string name="widget_focus_desc">一览今日累计专注时长与目标进度，一键启动专注</string>
     <string name="widget_countdown_label">未来倒数日</string>
     <string name="widget_countdown_desc">聚焦最近的重要日程，一眼掌握剩余天数</string>
+    <string name="guard_accessibility_desc">仅在主流浏览器中识别你配置的受限网站域名，用于在访问时弹出温和的停顿盾牌提醒。</string>
+    <string name="guard_device_admin_desc">仅用于在专注或定时屏蔽时段内防止 Glaze 被误卸载，不包含锁屏、修改密码或抹除数据等权限。</string>
+    <string name="starry_wallpaper_label">Glaze 专注星空</string>
+    <string name="starry_wallpaper_desc">实时 OpenGL ES 3.0 星空、银河、湖面涟漪与真实日月星相动态壁纸。</string>
+    <string name="widget_star_const_label">星座点亮进度</string>
+    <string name="widget_star_const_desc">展示当前正在点亮的星座连线与完成座数，点击直达星空</string>
+    <string name="widget_star_count_label">星光收集总数</string>
+    <string name="widget_star_count_desc">一览累计点亮的星星总数、总连胜与稀有宝石进度</string>
 </resources>

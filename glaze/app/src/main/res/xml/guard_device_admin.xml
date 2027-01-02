@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<device-admin>
+    <!-- 仅用于专注/限制时段内防误卸载，绝不申请锁屏、密码或抹除数据等高危策略 -->
+    <uses-policies />
+</device-admin>

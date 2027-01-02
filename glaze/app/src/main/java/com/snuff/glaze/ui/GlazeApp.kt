@@ -168,6 +168,24 @@ import com.snuff.glaze.ui.settings.TodoPreferencesScreen
 import com.snuff.glaze.ui.settings.UpdateScreen
 import com.snuff.glaze.ui.settings.WidgetSettingsScreen
 import com.snuff.glaze.ui.settings.rememberMeSettingEntries
+import com.snuff.glaze.guard.AppMonitorService
+import com.snuff.glaze.guard.GuardPermissionHealthJobService
+import com.snuff.glaze.guard.GuardRuleEngine
+import com.snuff.glaze.data.model.AudioPlayMode
+import com.snuff.glaze.ui.guard.GuardAppPickerScreen
+import com.snuff.glaze.ui.guard.GuardMainTab
+import com.snuff.glaze.ui.guard.GuardPermissionCenterScreen
+import com.snuff.glaze.ui.guard.GuardShieldSettingsScreen
+import com.snuff.glaze.ui.guard.GuardVendorGuideScreen
+import com.snuff.glaze.ui.star.BadgeShowcaseScreen
+import com.snuff.glaze.ui.star.CompanionPickerScreen
+import com.snuff.glaze.ui.star.GemShowcaseScreen
+import com.snuff.glaze.ui.star.PlanetArchiveScreen
+import com.snuff.glaze.ui.star.StarArchiveScreen
+import com.snuff.glaze.ui.star.StarExpansionPackScreen
+import com.snuff.glaze.ui.star.StarMainTab
+import com.snuff.glaze.ui.star.StarRewardOverlay
+import com.snuff.glaze.ui.stats.ScreenTrendSection
 import com.snuff.glaze.ui.stats.StatsMainTab
 import com.snuff.glaze.ui.theme.GlazeTheme
 import com.snuff.glaze.ui.theme.readScreenCornerRadiiPx
@@ -201,7 +219,8 @@ private val pageSpring = folmeSpring<Float>(damping = 1.0f, response = 0.38f)
 
 private fun GlazeMainTab.iconVector() = when (this) {
     GlazeMainTab.TODO -> NexioIcons.Home
-    GlazeMainTab.TIMELINE -> NexioIcons.Recent
+    GlazeMainTab.GUARD -> GlazeNavIcons.GuardFilled
+    GlazeMainTab.STAR -> GlazeNavIcons.StarFilled
     GlazeMainTab.STATS -> GlazeNavIcons.StatsFilled
     GlazeMainTab.ME -> GlazeNavIcons.SettingsFilled
 }
@@ -219,6 +238,8 @@ fun GlazeApp(
     onConsumeQuickAddTodo: () -> Unit = {},
     pendingOpenCountdowns: Boolean = false,
     onConsumeOpenCountdowns: () -> Unit = {},
+    pendingOpenStarTab: Boolean = false,
+    onConsumeOpenStarTab: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -370,8 +391,57 @@ fun GlazeApp(
             var activeMainTab by remember { mutableStateOf(GlazeMainTab.TODO) }
             var startupTabApplied by remember { mutableStateOf(false) }
             val mountedTabs = remember { mutableStateListOf(GlazeMainTab.TODO) }
+            val guardRepo = container.guardStarRepository
+            val guardRules by guardRepo.appRules.collectAsState()
+            val guardWebsiteRules by guardRepo.websiteRules.collectAsState()
+            val guardSuggested by guardRepo.suggestedApps.collectAsState()
+            val guardSchedules by guardRepo.timedSchedules.collectAsState()
+            val guardShieldPresets by guardRepo.shieldPresets.collectAsState()
+            val guardUnlockLogs by guardRepo.unlockLogs.collectAsState()
+            val starRecords by guardRepo.starRecords.collectAsState()
+            val starMilestone by guardRepo.milestoneState.collectAsState()
+            val recentAwardedStar by guardRepo.recentAwardedStar.collectAsState()
+            var pendingFocusConstellationIdx by remember { mutableStateOf(-1) }
+            var pendingPreviewPlanetId by remember { mutableStateOf<String?>(null) }
+            var rewardStarOverlay by remember { mutableStateOf<com.snuff.glaze.data.model.StarCollectionRecord?>(null) }
+
+            LaunchedEffect(settings.bgmPlayMode) {
+                container.audioManager.setPlayMode(settings.bgmPlayMode)
+            }
+
+            LaunchedEffect(recentAwardedStar) {
+                recentAwardedStar?.let { star ->
+                    rewardStarOverlay = star
+                    guardRepo.consumeRecentAwardedStar()
+                }
+            }
+
+            LaunchedEffect(
+                settings.guardGlobalEnabled,
+                guardRules,
+                timerShell.isActive,
+                settings.focusAutoShieldLimited,
+                settings.focusExtraShieldPackages,
+            ) {
+                val hasEnabledRules = guardRules.any { it.enabled }
+                val forceFocus = timerShell.isActive &&
+                    (settings.focusExtraShieldPackages.isNotEmpty() || (settings.focusAutoShieldLimited && hasEnabledRules))
+                AppMonitorService.syncState(
+                    context = context,
+                    enabled = settings.guardGlobalEnabled,
+                    hasEnabledRules = hasEnabledRules,
+                    forceActiveForFocus = forceFocus,
+                )
+                GuardPermissionHealthJobService.syncSchedule(
+                    context = context,
+                    enabled = settings.guardGlobalEnabled,
+                    hasRules = hasEnabledRules,
+                )
+            }
+
             var todoSegment by remember { mutableIntStateOf(0) }
-            var timelineSegment by remember { mutableIntStateOf(0) }
+            var guardSegment by remember { mutableIntStateOf(0) }
+            var statsSegment by remember { mutableIntStateOf(0) }
             var timelineSelectedDate by remember { mutableStateOf(LocalDate.now()) }
             var timelineReverseOrder by remember { mutableStateOf(true) }
             var tabletSelectedTodoId by remember { mutableStateOf<String?>(null) }
@@ -424,19 +494,25 @@ fun GlazeApp(
             val todoListState = rememberLazyListState()
             val collectionListState = rememberLazyListState()
             val countdownListState = rememberLazyListState()
+            val guardListState = rememberLazyListState()
+            val starListState = rememberLazyListState()
             val timelineListState = rememberLazyListState()
             val weekListState = rememberLazyListState()
+            val trendListState = rememberLazyListState()
             val statsListState = rememberLazyListState()
             val meListState = rememberLazyListState()
 
             val todoScrollBehavior = rememberSharedScrollBehavior()
+            val guardScrollBehavior = rememberSharedScrollBehavior()
+            val starScrollBehavior = rememberSharedScrollBehavior()
             val timelineScrollBehavior = rememberSharedScrollBehavior()
             val statsScrollBehavior = rememberSharedScrollBehavior()
             val meScrollBehavior = rememberSharedScrollBehavior()
             val currentScrollBehavior = when (activeMainTab) {
                 GlazeMainTab.TODO -> todoScrollBehavior
-                GlazeMainTab.TIMELINE -> timelineScrollBehavior
-                GlazeMainTab.STATS -> statsScrollBehavior
+                GlazeMainTab.GUARD -> guardScrollBehavior
+                GlazeMainTab.STAR -> starScrollBehavior
+                GlazeMainTab.STATS -> if (statsSegment == 1 || statsSegment == 2) timelineScrollBehavior else statsScrollBehavior
                 GlazeMainTab.ME -> meScrollBehavior
             }
 
@@ -530,6 +606,12 @@ fun GlazeApp(
                     onConsumeOpenCountdowns()
                 }
             }
+            LaunchedEffect(pendingOpenStarTab) {
+                if (pendingOpenStarTab) {
+                    selectTab(GlazeMainTab.STAR)
+                    onConsumeOpenStarTab()
+                }
+            }
 
             fun openSettingRoute(route: GlazeRoute) {
                 if (currentWideMode.value) tabletSelectedMeRoute = route else pushRoute(route)
@@ -583,6 +665,9 @@ fun GlazeApp(
                         settings = settings,
                         prefs = container.preferences,
                         scope = scope,
+                        onOpenFocusExtraShieldPicker = {
+                            pushRoute(GlazeRoute.GuardAppPicker("focus_extra"))
+                        },
                         onBack = { popRoute() },
                     )
 
@@ -685,6 +770,96 @@ fun GlazeApp(
                         onBack = { popRoute() },
                         updateChannel = settings.updateChannel,
                         giteeReleaseRepo = settings.giteeReleaseRepo,
+                    )
+
+                    is GlazeRoute.GuardAppPicker -> GuardAppPickerScreen(
+                        mode = route.mode,
+                        repo = guardRepo,
+                        existingRules = guardRules,
+                        existingSuggested = guardSuggested,
+                        existingFocusExtraPackages = settings.focusExtraShieldPackages,
+                        onSaveFocusExtraPackages = { pkgs ->
+                            scope.launch { container.preferences.setFocusExtraShieldPackages(pkgs) }
+                        },
+                        useDynamicBg = settings.useDynamicBg,
+                        scope = scope,
+                        onBack = { popRoute() },
+                    )
+
+                    GlazeRoute.GuardShieldSettings -> GuardShieldSettingsScreen(
+                        settings = settings,
+                        prefs = container.preferences,
+                        repo = guardRepo,
+                        presets = guardShieldPresets,
+                        scope = scope,
+                        onBack = { popRoute() },
+                    )
+
+                    GlazeRoute.GuardPermissionCenter -> GuardPermissionCenterScreen(
+                        useDynamicBg = settings.useDynamicBg,
+                        isProtectionWindowActive = timerShell.isActive ||
+                            guardSchedules.any { it.enabled && GuardRuleEngine.isScheduleActive(it, java.time.LocalDateTime.now()) },
+                        onOpenVendorGuide = { pushRoute(GlazeRoute.GuardVendorGuide) },
+                        onBack = { popRoute() },
+                    )
+
+                    GlazeRoute.GuardVendorGuide -> GuardVendorGuideScreen(
+                        useDynamicBg = settings.useDynamicBg,
+                        onBack = { popRoute() },
+                    )
+
+                    GlazeRoute.StarArchive -> StarArchiveScreen(
+                        starRecords = starRecords,
+                        useDynamicBg = settings.useDynamicBg,
+                        onFocusInSky = { idx ->
+                            pendingFocusConstellationIdx = idx
+                            popRoute()
+                            selectTab(GlazeMainTab.STAR)
+                        },
+                        onBack = { popRoute() },
+                    )
+
+                    GlazeRoute.PlanetArchive -> PlanetArchiveScreen(
+                        totalStars = starRecords.size,
+                        useDynamicBg = settings.useDynamicBg,
+                        onPreviewPlanet = { planetId ->
+                            pendingPreviewPlanetId = planetId
+                            popRoute()
+                            selectTab(GlazeMainTab.STAR)
+                        },
+                        onBack = { popRoute() },
+                    )
+
+                    is GlazeRoute.GemShowcase -> GemShowcaseScreen(
+                        starRecords = starRecords,
+                        initialGemName = route.initialGem,
+                        qualityLevel = settings.starQualityLevel,
+                        onBack = { popRoute() },
+                    )
+
+                    GlazeRoute.BadgeShowcase -> BadgeShowcaseScreen(
+                        milestoneState = starMilestone,
+                        useDynamicBg = settings.useDynamicBg,
+                        onBack = { popRoute() },
+                    )
+
+                    GlazeRoute.CompanionPicker -> CompanionPickerScreen(
+                        activeCompanionId = settings.activeCompanionId,
+                        showOnStar = settings.showCompanionOnStar,
+                        useDynamicBg = settings.useDynamicBg,
+                        onSelectCompanion = { id ->
+                            scope.launch { container.preferences.setActiveCompanionId(id) }
+                        },
+                        onToggleShowOnStar = { show ->
+                            scope.launch { container.preferences.setShowCompanionOnStar(show) }
+                        },
+                        onOpenExpansionPacks = { pushRoute(GlazeRoute.StarExpansionPacks) },
+                        onBack = { popRoute() },
+                    )
+
+                    GlazeRoute.StarExpansionPacks -> StarExpansionPackScreen(
+                        useDynamicBg = settings.useDynamicBg,
+                        onBack = { popRoute() },
                     )
 
                     else -> Box(Modifier.fillMaxSize().background(scheme.surface))
@@ -797,6 +972,8 @@ fun GlazeApp(
                 onOpenAbout = { openSettingRoute(GlazeRoute.About) },
                 onOpenCloudSync = { openSettingRoute(GlazeRoute.CloudSync) },
                 onOpenWidgets = { openSettingRoute(GlazeRoute.Widgets) },
+                onOpenPermissionCenter = { openSettingRoute(GlazeRoute.GuardPermissionCenter) },
+                onOpenShieldSettings = { openSettingRoute(GlazeRoute.GuardShieldSettings) },
             )
 
             val bottomItems = remember(visibleTabs) {
@@ -1018,19 +1195,20 @@ fun GlazeApp(
                             } else 0.dp
                             // 全部主 Tab 的 topPadding 改用静止常量（大标题展开差值由 Stats/Me 内 collapsibleTopInset 在 layout 期无重组补齐）
                             val todoTopPadding = statusBarTop + CollapsibleTopAppBarDefaults.CollapsedHeight + 8.dp + baseTopInset + animatedTodoExtraTop
+                            val guardTopPadding = statusBarTop + CollapsibleTopAppBarDefaults.CollapsedHeight + 8.dp + baseTopInset + 56.dp
+                            val starTopPadding = statusBarTop + CollapsibleTopAppBarDefaults.CollapsedHeight + 8.dp + baseTopInset
                             val timelineTopPadding = statusBarTop + CollapsibleTopAppBarDefaults.CollapsedHeight + 8.dp + baseTopInset + 56.dp
-                            val statsTopPadding = statusBarTop + CollapsibleTopAppBarDefaults.CollapsedHeight + 8.dp + baseTopInset
+                            val statsTopPadding = statusBarTop + CollapsibleTopAppBarDefaults.CollapsedHeight + 8.dp + baseTopInset + 56.dp
                             val meTopPadding = statusBarTop + CollapsibleTopAppBarDefaults.CollapsedHeight + 8.dp + baseTopInset + 8.dp
-                            val activeHasLargeTitle = (activeMainTab == GlazeMainTab.STATS || activeMainTab == GlazeMainTab.ME) && !wide
+                            val activeHasLargeTitle = activeMainTab == GlazeMainTab.ME && !wide
                             val activeBarHeight = when {
-                                activeMainTab == GlazeMainTab.TODO || activeMainTab == GlazeMainTab.TIMELINE ->
-                                    CollapsibleTopAppBarDefaults.CollapsedHeight
                                 activeHasLargeTitle -> 96.dp
                                 else -> CollapsibleTopAppBarDefaults.CollapsedHeight
                             }
                             val activeExtraTop = when (activeMainTab) {
                                 GlazeMainTab.TODO -> animatedTodoExtraTop
-                                GlazeMainTab.TIMELINE -> 56.dp
+                                GlazeMainTab.GUARD -> 56.dp
+                                GlazeMainTab.STATS -> 56.dp
                                 else -> 0.dp
                             }
                             val extraMiniBarSpace = if (timerShell.isActive) 88.dp else 0.dp
@@ -1044,8 +1222,11 @@ fun GlazeApp(
                                 todoListState,
                                 collectionListState,
                                 countdownListState,
+                                guardListState,
+                                starListState,
                                 timelineListState,
                                 weekListState,
+                                trendListState,
                                 statsListState,
                                 meListState,
                             )
@@ -1054,7 +1235,8 @@ fun GlazeApp(
                             val mainRecordKey = remember(
                                 visibleTabs,
                                 todoSegment,
-                                timelineSegment,
+                                guardSegment,
+                                statsSegment,
                                 timelineSelectedDate,
                                 timelineReverseOrder,
                                 searchVisible,
@@ -1091,7 +1273,8 @@ fun GlazeApp(
                                 listOf(
                                     visibleTabs,
                                     todoSegment,
-                                    timelineSegment,
+                                    guardSegment,
+                                    statsSegment,
                                     timelineSelectedDate,
                                     timelineReverseOrder,
                                     searchVisible,
@@ -1147,11 +1330,16 @@ fun GlazeApp(
                                 todoListState,
                                 collectionListState,
                                 countdownListState,
+                                guardListState,
+                                starListState,
                                 timelineListState,
                                 weekListState,
+                                trendListState,
                                 statsListState,
                                 meListState,
                                 todoScrollBehavior,
+                                guardScrollBehavior,
+                                starScrollBehavior,
                                 timelineScrollBehavior,
                                 statsScrollBehavior,
                                 meScrollBehavior,
@@ -1169,11 +1357,16 @@ fun GlazeApp(
                                             todoListState.isScrollInProgress ||
                                             collectionListState.isScrollInProgress ||
                                             countdownListState.isScrollInProgress ||
+                                            guardListState.isScrollInProgress ||
+                                            starListState.isScrollInProgress ||
                                             timelineListState.isScrollInProgress ||
                                             weekListState.isScrollInProgress ||
+                                            trendListState.isScrollInProgress ||
                                             statsListState.isScrollInProgress ||
                                             meListState.isScrollInProgress ||
                                             todoScrollBehavior.edge.overScrollPx != 0f ||
+                                            guardScrollBehavior.edge.overScrollPx != 0f ||
+                                            starScrollBehavior.edge.overScrollPx != 0f ||
                                             timelineScrollBehavior.edge.overScrollPx != 0f ||
                                             statsScrollBehavior.edge.overScrollPx != 0f ||
                                             meScrollBehavior.edge.overScrollPx != 0f ||
@@ -1372,73 +1565,152 @@ fun GlazeApp(
                                                                 dataLoaded = dataLoaded,
                                                             )
 
-                                                            GlazeMainTab.TIMELINE -> TimelineMainTab(
-                                                                segmentIndex = timelineSegment,
-                                                                selectedDate = timelineSelectedDate,
-                                                                onSelectDate = { timelineSelectedDate = it },
-                                                                reverseOrder = timelineReverseOrder,
-                                                                focusSessions = focusSessions,
-                                                                clockOnRecords = clockOnRecords,
-                                                                todos = todos,
-                                                                collections = collections,
-                                                                topPadding = timelineTopPadding,
+                                                            GlazeMainTab.GUARD -> GuardMainTab(
+                                                                segment = guardSegment,
+                                                                settings = settings,
+                                                                repo = guardRepo,
+                                                                rules = guardRules,
+                                                                websiteRules = guardWebsiteRules,
+                                                                suggestedApps = guardSuggested,
+                                                                timedSchedules = guardSchedules,
+                                                                unlockLogs = guardUnlockLogs,
+                                                                starRecords = starRecords,
+                                                                milestoneState = starMilestone,
+                                                                topPadding = guardTopPadding,
                                                                 bottomPadding = contentBottomPadding,
                                                                 startPadding = startPadding,
                                                                 endPadding = endPadding,
-                                                                onOpenManualAdd = { dialogs.showManualSessionDialog = true },
-                                                                onEditSession = {
-                                                                    dialogs.editingSession = it
-                                                                    dialogs.showSessionEditDialog = true
+                                                                listState = guardListState,
+                                                                scrollBehavior = guardScrollBehavior,
+                                                                dialogBackdrop = pageBackdrop,
+                                                                scope = scope,
+                                                                onToggleGlobalEnabled = { enabled ->
+                                                                    scope.launch { container.preferences.setGuardGlobalEnabled(enabled) }
                                                                 },
-                                                                onEditClockOn = { rec ->
-                                                                    dialogs.openClockOnBackfill(rec.type, rec)
-                                                                },
-                                                                onBackfillClockOn = { type ->
-                                                                    dialogs.openClockOnBackfill(type, null)
-                                                                },
-                                                                isWide = wide,
-                                                                listState = timelineListState,
-                                                                weekListState = weekListState,
-                                                                scrollBehavior = timelineScrollBehavior,
+                                                                onOpenAppPicker = { mode -> pushRoute(GlazeRoute.GuardAppPicker(mode)) },
+                                                                onOpenPermissionCenter = { pushRoute(GlazeRoute.GuardPermissionCenter) },
+                                                                onOpenShieldSettings = { pushRoute(GlazeRoute.GuardShieldSettings) },
                                                             )
 
-                                                            GlazeMainTab.STATS -> StatsMainTab(
-                                                                focusSessions = focusSessions,
-                                                                clockOnRecords = clockOnRecords,
-                                                                todos = todos,
-                                                                collections = collections,
-                                                                settings = settings,
-                                                                topPadding = statsTopPadding,
+                                                            GlazeMainTab.STAR -> StarMainTab(
+                                                                starRecords = starRecords,
+                                                                milestoneState = starMilestone,
+                                                                qualityLevel = settings.starQualityLevel,
+                                                                syncRealLocation = settings.starSyncRealLocation,
+                                                                activeCompanionId = settings.activeCompanionId,
+                                                                showCompanionOnStar = settings.showCompanionOnStar,
+                                                                isSceneActive = activeMainTab == GlazeMainTab.STAR &&
+                                                                    navStack.isEmpty() &&
+                                                                    !showTimerOverlay &&
+                                                                    !showOnboarding &&
+                                                                    rewardStarOverlay == null,
+                                                                topPadding = starTopPadding,
                                                                 bottomPadding = contentBottomPadding,
                                                                 startPadding = startPadding,
                                                                 endPadding = endPadding,
-                                                                onChangeTrendRange = { days ->
-                                                                    scope.launch { container.preferences.setStatsTrendRangeDays(days) }
+                                                                listState = starListState,
+                                                                scrollBehavior = starScrollBehavior,
+                                                                dialogBackdrop = pageBackdrop,
+                                                                pendingFocusConstellationIdx = pendingFocusConstellationIdx,
+                                                                onConsumeFocusConstellation = { pendingFocusConstellationIdx = -1 },
+                                                                pendingPreviewPlanetId = pendingPreviewPlanetId,
+                                                                onConsumePreviewPlanet = { pendingPreviewPlanetId = null },
+                                                                onQualityChange = { lv ->
+                                                                    scope.launch { container.preferences.setStarQualityLevel(lv) }
                                                                 },
-                                                                onToggleTrendCurved = { curved ->
-                                                                    scope.launch { container.preferences.setStatsTrendCurved(curved) }
+                                                                onSyncRealLocationChange = { enabled ->
+                                                                    scope.launch { container.preferences.setStarSyncRealLocation(enabled) }
                                                                 },
-                                                                onToggleStatsUnitHours = { useHours ->
-                                                                    scope.launch { container.preferences.setStatsUnitHours(useHours) }
+                                                                onOpenArchive = { pushRoute(GlazeRoute.StarArchive) },
+                                                                onOpenPlanetArchive = { pushRoute(GlazeRoute.PlanetArchive) },
+                                                                onOpenGemShowcase = { gem ->
+                                                                    pushRoute(GlazeRoute.GemShowcase(gem?.name.orEmpty()))
                                                                 },
-                                                                onOpenClockOnBackfill = { type ->
-                                                                    dialogs.openClockOnBackfill(type, null)
-                                                                },
-                                                                onJumpWeekOverview = {
-                                                                    timelineSegment = 1
-                                                                    selectTab(GlazeMainTab.TIMELINE)
-                                                                },
-                                                                onOpenRankingDrillDown = { target ->
-                                                                    dialogs.activeRankingTarget = target
-                                                                    dialogs.showRankingDrillDown = true
-                                                                },
-                                                                onOpenInterfaceCustomization = {
-                                                                    openSettingRoute(GlazeRoute.InterfaceCustomization)
-                                                                },
-                                                                isWide = wide,
-                                                                listState = statsListState,
-                                                                scrollBehavior = statsScrollBehavior,
+                                                                onOpenBadgeShowcase = { pushRoute(GlazeRoute.BadgeShowcase) },
+                                                                onOpenCompanionPicker = { pushRoute(GlazeRoute.CompanionPicker) },
+                                                                onOpenExpansionPacks = { pushRoute(GlazeRoute.StarExpansionPacks) },
                                                             )
+
+                                                            GlazeMainTab.STATS -> when (statsSegment) {
+                                                                1, 2 -> TimelineMainTab(
+                                                                    segmentIndex = statsSegment - 1,
+                                                                    selectedDate = timelineSelectedDate,
+                                                                    onSelectDate = { timelineSelectedDate = it },
+                                                                    reverseOrder = timelineReverseOrder,
+                                                                    focusSessions = focusSessions,
+                                                                    clockOnRecords = clockOnRecords,
+                                                                    todos = todos,
+                                                                    collections = collections,
+                                                                    topPadding = timelineTopPadding,
+                                                                    bottomPadding = contentBottomPadding,
+                                                                    startPadding = startPadding,
+                                                                    endPadding = endPadding,
+                                                                    onOpenManualAdd = { dialogs.showManualSessionDialog = true },
+                                                                    onEditSession = {
+                                                                        dialogs.editingSession = it
+                                                                        dialogs.showSessionEditDialog = true
+                                                                    },
+                                                                    onEditClockOn = { rec ->
+                                                                        dialogs.openClockOnBackfill(rec.type, rec)
+                                                                    },
+                                                                    onBackfillClockOn = { type ->
+                                                                        dialogs.openClockOnBackfill(type, null)
+                                                                    },
+                                                                    isWide = wide,
+                                                                    listState = timelineListState,
+                                                                    weekListState = weekListState,
+                                                                    scrollBehavior = timelineScrollBehavior,
+                                                                )
+                                                                3 -> ScreenTrendSection(
+                                                                    rules = guardRules,
+                                                                    unlockLogs = guardUnlockLogs,
+                                                                    starRecords = starRecords,
+                                                                    todaySettlement = guardRepo.currentSettlementDate(),
+                                                                    topPadding = statsTopPadding,
+                                                                    bottomPadding = contentBottomPadding,
+                                                                    startPadding = startPadding,
+                                                                    endPadding = endPadding,
+                                                                    listState = trendListState,
+                                                                    scrollBehavior = statsScrollBehavior,
+                                                                )
+                                                                else -> StatsMainTab(
+                                                                    focusSessions = focusSessions,
+                                                                    clockOnRecords = clockOnRecords,
+                                                                    todos = todos,
+                                                                    collections = collections,
+                                                                    settings = settings,
+                                                                    topPadding = statsTopPadding,
+                                                                    bottomPadding = contentBottomPadding,
+                                                                    startPadding = startPadding,
+                                                                    endPadding = endPadding,
+                                                                    onChangeTrendRange = { days ->
+                                                                        scope.launch { container.preferences.setStatsTrendRangeDays(days) }
+                                                                    },
+                                                                    onToggleTrendCurved = { curved ->
+                                                                        scope.launch { container.preferences.setStatsTrendCurved(curved) }
+                                                                    },
+                                                                    onToggleStatsUnitHours = { useHours ->
+                                                                        scope.launch { container.preferences.setStatsUnitHours(useHours) }
+                                                                    },
+                                                                    onOpenClockOnBackfill = { type ->
+                                                                        dialogs.openClockOnBackfill(type, null)
+                                                                    },
+                                                                    onJumpWeekOverview = {
+                                                                        statsSegment = 2
+                                                                        selectTab(GlazeMainTab.STATS)
+                                                                    },
+                                                                    onOpenRankingDrillDown = { target ->
+                                                                        dialogs.activeRankingTarget = target
+                                                                        dialogs.showRankingDrillDown = true
+                                                                    },
+                                                                    onOpenInterfaceCustomization = {
+                                                                        openSettingRoute(GlazeRoute.InterfaceCustomization)
+                                                                    },
+                                                                    isWide = wide,
+                                                                    listState = statsListState,
+                                                                    scrollBehavior = statsScrollBehavior,
+                                                                )
+                                                            }
 
                                                             GlazeMainTab.ME -> MeMainTab(
                                                                 entries = meEntries,
@@ -1505,10 +1777,24 @@ fun GlazeApp(
                                 meScrollBehavior = meScrollBehavior,
                                 todoSegment = todoSegment,
                                 onTodoSegmentChange = { todoSegment = it },
-                                timelineSegment = timelineSegment,
-                                onTimelineSegmentChange = { timelineSegment = it },
+                                guardSegment = guardSegment,
+                                onGuardSegmentChange = { guardSegment = it },
+                                statsSegment = statsSegment,
+                                onStatsSegmentChange = { statsSegment = it },
+                                guardScrollBehavior = guardScrollBehavior,
+                                starScrollBehavior = starScrollBehavior,
                                 onToggleTimelineReverse = { timelineReverseOrder = !timelineReverseOrder },
                                 onTimelineToday = { timelineSelectedDate = it },
+                                onOpenPermissionCenter = { pushRoute(GlazeRoute.GuardPermissionCenter) },
+                                onOpenShieldSettings = { pushRoute(GlazeRoute.GuardShieldSettings) },
+                                onAddGuardItem = {
+                                    val mode = when (guardSegment) {
+                                        2 -> "suggested"
+                                        else -> "limit"
+                                    }
+                                    pushRoute(GlazeRoute.GuardAppPicker(mode))
+                                },
+                                onOpenStarArchive = { pushRoute(GlazeRoute.StarArchive) },
                                 searchVisible = searchVisible,
                                 onSearchVisibleChange = { searchVisible = it },
                                 searchExpanded = searchExpanded,
@@ -1587,6 +1873,7 @@ fun GlazeApp(
                                     )
                                 } else {
                                     val tabWidthFraction = when (visibleTabs.size) {
+                                        5 -> 0.184f
                                         4 -> 0.221f
                                         3 -> 0.29f
                                         else -> 0.42f
@@ -1715,6 +2002,18 @@ fun GlazeApp(
                                     }
                                 },
                                 onToggleBgmMute = { container.timerEngine.toggleBgmTempMute() },
+                                onNextBgm = {
+                                    val nextKey = container.audioManager.nextBgm(settings.customBgmUri, settings.bgmVolume)
+                                    scope.launch { container.preferences.setSelectedBgmKey(nextKey) }
+                                },
+                                onCycleBgmPlayMode = {
+                                    val list = AudioPlayMode.entries
+                                    val next = list[(list.indexOf(settings.bgmPlayMode) + 1) % list.size]
+                                    container.audioManager.setPlayMode(next)
+                                    scope.launch { container.preferences.setBgmPlayMode(next) }
+                                },
+                                sampleSpectrumBands = { out -> container.audioManager.sampleSpectrumBands(out) },
+                                isBgmPlayingFlow = container.audioManager.isBgmPlaying,
                                 onCycleClockStyle = {
                                     val styles = ClockStyle.entries
                                     val next = styles[(styles.indexOf(settings.clockStyle) + 1) % styles.size]
@@ -1896,6 +2195,16 @@ fun GlazeApp(
                             }
                         }
                     }
+                    // === 10. V5-M4 飞星入空奖励仪式覆盖层 ===
+                    StarRewardOverlay(
+                        star = rewardStarOverlay,
+                        qualityLevel = settings.starQualityLevel,
+                        onDismiss = { rewardStarOverlay = null },
+                        onOpenGemShowcase = { gem ->
+                            rewardStarOverlay = null
+                            pushRoute(GlazeRoute.GemShowcase(gem.name))
+                        },
+                    )
                 }
             }
         }

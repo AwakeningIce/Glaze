@@ -118,6 +118,7 @@ fun TimerSettingsScreen(
     settings: GlazeSettings,
     prefs: GlazePreferences,
     scope: CoroutineScope,
+    onOpenFocusExtraShieldPicker: () -> Unit = {},
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -253,6 +254,7 @@ fun TimerSettingsScreen(
     }
 
     val previewUsesAurora = settings.timerBgMode == TimerBgMode.DYNAMIC
+    val previewUsesStarry = settings.timerBgMode == TimerBgMode.STARRY_TRAIL
     val isPhotoPreview = settings.timerBgMode == TimerBgMode.PHOTO && previewPhotoBitmap != null
 
     Scaffold(
@@ -283,7 +285,13 @@ fun TimerSettingsScreen(
             Box(
                 Modifier
                     .fillMaxSize()
-                    .background(if (previewUsesAurora) scheme.surface else scheme.surfaceContainer)
+                    .background(
+                        when {
+                            previewUsesStarry -> Color(0xFF060E24)
+                            previewUsesAurora -> scheme.surface
+                            else -> scheme.surfaceContainer
+                        }
+                    )
                     .layerBackdrop(
                         backdrop = stageBgBackdrop,
                         recordKey = stageBgRecordKey,
@@ -297,6 +305,8 @@ fun TimerSettingsScreen(
                         effectBackground = true,
                         modifier = Modifier.fillMaxSize(),
                     ) {}
+                } else if (previewUsesStarry) {
+                    Box(Modifier.fillMaxSize().background(Color(0xFF060E24)))
                 } else {
                     Box(Modifier.fillMaxSize().background(scheme.surfaceContainer))
                 }
@@ -783,6 +793,37 @@ fun TimerSettingsScreen(
                                             modifier = Modifier.fillMaxWidth(),
                                         )
                                     }
+                                }
+                            }
+                        }
+
+                        // V5-M2 专注期应用屏蔽联动
+                        item(key = "focus_shield_link") {
+                            Column(Modifier.fillMaxWidth()) {
+                                SmallTitle("专注期应用屏蔽联动")
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    insideMargin = PaddingValues(0.dp),
+                                ) {
+                                    SwitchPreference(
+                                        checked = settings.focusAutoShieldLimited,
+                                        onCheckedChange = { scope.launch { prefs.setFocusAutoShieldLimited(it) } },
+                                        title = "专注时自动包含想少用列表",
+                                        summary = "开启后进入专注会话时自动屏蔽「守护」中的受限应用",
+                                    )
+                                    ArrowPreference(
+                                        title = "额外屏蔽应用",
+                                        summary = "仅在专注计时期间生效，不影响平时使用",
+                                        endActions = {
+                                            NexioText(
+                                                text = if (settings.focusExtraShieldPackages.isEmpty()) "未添加"
+                                                else "已选 ${settings.focusExtraShieldPackages.size} 个",
+                                                style = NexioTheme.textStyles.footnote1,
+                                                color = scheme.onSurfaceVariantActions,
+                                            )
+                                        },
+                                        onClick = onOpenFocusExtraShieldPicker,
+                                    )
                                 }
                             }
                         }

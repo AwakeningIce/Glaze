@@ -96,6 +96,10 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
     private val _dataChangeTick = MutableStateFlow(0L)
     val dataChangeTick: StateFlow<Long> = _dataChangeTick.asStateFlow()
 
+    /** V5 星星联动回调：待办完成或习惯打卡时通知外层按偏好防刷规则点亮星星。 */
+    var onTodoCompletedStarHook: ((title: String) -> Unit)? = null
+    var onHabitCheckInStarHook: ((todoId: String) -> Unit)? = null
+
     private val _snapshot = MutableStateFlow(GlazeDataSnapshot())
     val snapshot: StateFlow<GlazeDataSnapshot> = _snapshot.asStateFlow()
 
@@ -317,6 +321,9 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
         dbHelper.writableDatabase.update("todo_items", cv, "id = ?", arrayOf(id))
         _todos.value = queryTodos()
         markLocalDataChanged()
+        if (nextDone) {
+            onTodoCompletedStarHook?.invoke(item.title)
+        }
     }
 
     suspend fun moveTodoToCollection(todoId: String, collectionId: String?) = withContext(Dispatchers.IO) {
@@ -600,6 +607,7 @@ class GlazeRepository(private val dbHelper: GlazeDatabaseHelper) {
             dbHelper.writableDatabase.insert("habit_check_ins", null, cv)
             _habitCheckIns.value = queryHabitCheckIns()
             markLocalDataChanged()
+            onHabitCheckInStarHook?.invoke(todoId)
         }
 
     suspend fun toggleHabitCheckInForDate(todoId: String, date: LocalDate = LocalDate.now()) =

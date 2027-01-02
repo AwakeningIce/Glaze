@@ -100,6 +100,8 @@ import com.snuff.glaze.widget.CountdownWidgetProvider
 import com.snuff.glaze.widget.FocusOverviewWidgetProvider
 import com.snuff.glaze.widget.GlazeWidgetPinHelper
 import com.snuff.glaze.widget.GlazeWidgetUpdater
+import com.snuff.glaze.widget.StarConstellationWidgetProvider
+import com.snuff.glaze.widget.StarCountWidgetProvider
 import com.snuff.glaze.widget.TodoListWidgetProvider
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -160,6 +162,16 @@ fun WidgetSettingsScreen(
     val cdPinCount = remember(manager, settleTick) {
         runCatching {
             manager.getAppWidgetIds(ComponentName(context, CountdownWidgetProvider::class.java)).size
+        }.getOrDefault(0)
+    }
+    val starConstPinCount = remember(manager, settleTick) {
+        runCatching {
+            manager.getAppWidgetIds(ComponentName(context, StarConstellationWidgetProvider::class.java)).size
+        }.getOrDefault(0)
+    }
+    val starCountPinCount = remember(manager, settleTick) {
+        runCatching {
+            manager.getAppWidgetIds(ComponentName(context, StarCountWidgetProvider::class.java)).size
         }.getOrDefault(0)
     }
 
@@ -796,6 +808,109 @@ fun WidgetSettingsScreen(
                                                     color = if (isDark) Color(0xFF94A3B8) else Color(0xFF6B7280),
                                                 )
                                             }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // 预览 4：星座点亮进度 (4×2)
+                    item(key = "preview_star_constellation") {
+                        WidgetPreviewCard(
+                            title = "星座点亮进度",
+                            sizeTag = "4 × 2",
+                            pinnedCount = starConstPinCount,
+                            description = "展示当前正在点亮的星座连线与完成座数，点击直达专注星空舞台。",
+                            onAddClick = { requestPin(StarConstellationWidgetProvider::class.java, "星座点亮进度") },
+                        ) {
+                            WidgetWallpaperStage(isDark = isDark, accent = scheme.primary) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(ContinuousRoundedRectangle(22.dp))
+                                        .background(cardBgColor)
+                                        .border(1.dp, cardBorderColor, ContinuousRoundedRectangle(22.dp))
+                                        .padding(16.dp),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            NexioText("专注星空", style = NexioTheme.textStyles.footnote2, color = scheme.primary)
+                                            NexioText(
+                                                "仙女座",
+                                                fontSize = 20.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (isDark) Color(0xFFF3F4F6) else Color(0xFF111827),
+                                            )
+                                            NexioText(
+                                                "已点亮 3/7 · 完成 0/88 座",
+                                                style = NexioTheme.textStyles.footnote2,
+                                                color = if (isDark) Color(0xFF94A3B8) else Color(0xFF6B7280),
+                                            )
+                                        }
+                                        NexioText(
+                                            "✦ ─ ✦ ─ ✧",
+                                            fontSize = 18.sp,
+                                            color = scheme.primary,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // 预览 5：星光收集总数 (2×2)
+                    item(key = "preview_star_count") {
+                        WidgetPreviewCard(
+                            title = "星光收集总数",
+                            sizeTag = "2 × 2",
+                            pinnedCount = starCountPinCount,
+                            description = "一览累计点亮的星星总数、总连胜天数与稀有宝石收集进度。",
+                            onAddClick = { requestPin(StarCountWidgetProvider::class.java, "星光收集总数") },
+                        ) {
+                            WidgetWallpaperStage(isDark = isDark, accent = scheme.primary) {
+                                Box(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .width(152.dp)
+                                            .height(132.dp)
+                                            .clip(ContinuousRoundedRectangle(22.dp))
+                                            .background(cardBgColor)
+                                            .border(1.dp, cardBorderColor, ContinuousRoundedRectangle(22.dp))
+                                            .padding(14.dp),
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.fillMaxSize(),
+                                            verticalArrangement = Arrangement.SpaceBetween,
+                                        ) {
+                                            NexioText("星光收藏", style = NexioTheme.textStyles.footnote2, color = scheme.primary)
+                                            Row(verticalAlignment = Alignment.Bottom) {
+                                                NexioText(
+                                                    "42",
+                                                    fontSize = 34.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (isDark) Color(0xFFF3F4F6) else Color(0xFF111827),
+                                                )
+                                                Spacer(Modifier.width(4.dp))
+                                                NexioText(
+                                                    "颗",
+                                                    style = NexioTheme.textStyles.footnote1,
+                                                    color = if (isDark) Color(0xFF94A3B8) else Color(0xFF6B7280),
+                                                    modifier = Modifier.padding(bottom = 5.dp),
+                                                )
+                                            }
+                                            NexioText(
+                                                "连胜 7 天 · 宝石 2/5",
+                                                style = NexioTheme.textStyles.footnote2,
+                                                color = if (isDark) Color(0xFF94A3B8) else Color(0xFF6B7280),
+                                            )
                                         }
                                     }
                                 }

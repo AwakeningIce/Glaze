@@ -292,4 +292,77 @@ object GlazeNavIcons {
             }
         }.build()
     }
+
+    /** 守护页实心圆角盾牌图标（与 StatsFilled / SettingsFilled 视觉重量一致）。 */
+    val GuardFilled: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "Glaze.GuardFilled",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        ).apply {
+            addPath(
+                pathData = listOf(
+                    PathNode.MoveTo(12f, 2.3f),
+                    PathNode.CurveTo(12.4f, 2.3f, 12.8f, 2.4f, 13.1f, 2.5f),
+                    PathNode.LineTo(18.6f, 4.7f),
+                    PathNode.CurveTo(19.6f, 5.1f, 20.3f, 6.0f, 20.3f, 7.1f),
+                    PathNode.LineTo(20.3f, 11.4f),
+                    PathNode.CurveTo(20.3f, 16.3f, 16.9f, 20.1f, 12.6f, 21.6f),
+                    PathNode.CurveTo(12.2f, 21.7f, 11.8f, 21.7f, 11.4f, 21.6f),
+                    PathNode.CurveTo(7.1f, 20.1f, 3.7f, 16.3f, 3.7f, 11.4f),
+                    PathNode.LineTo(3.7f, 7.1f),
+                    PathNode.CurveTo(3.7f, 6.0f, 4.4f, 5.1f, 5.4f, 4.7f),
+                    PathNode.LineTo(10.9f, 2.5f),
+                    PathNode.CurveTo(11.2f, 2.4f, 11.6f, 2.3f, 12f, 2.3f),
+                    PathNode.Close,
+                ),
+                fill = SolidColor(Color.Black),
+                fillAlpha = 1f,
+                pathFillType = PathFillType.NonZero,
+            )
+        }.build()
+    }
+
+    /** 星空页实心四角星芒图标（与底部导航圆润饱满语言统一）。 */
+    val StarFilled: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "Glaze.StarFilled",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        ).apply {
+            addPath(
+                pathData = listOf(
+                    PathNode.MoveTo(12f, 2.2f),
+                    PathNode.CurveTo(12.5f, 2.2f, 12.9f, 2.5f, 13.1f, 3.0f),
+                    PathNode.LineTo(15.0f, 8.2f),
+                    PathNode.CurveTo(15.1f, 8.6f, 15.4f, 8.9f, 15.8f, 9.0f),
+                    PathNode.LineTo(21.0f, 10.9f),
+                    PathNode.CurveTo(21.5f, 11.1f, 21.8f, 11.5f, 21.8f, 12.0f),
+                    PathNode.CurveTo(21.8f, 12.5f, 21.5f, 12.9f, 21.0f, 13.1f),
+                    PathNode.LineTo(15.8f, 15.0f),
+                    PathNode.CurveTo(15.4f, 15.1f, 15.1f, 15.4f, 15.0f, 15.8f),
+                    PathNode.LineTo(13.1f, 21.0f),
+                    PathNode.CurveTo(12.9f, 21.5f, 12.5f, 21.8f, 12.0f, 21.8f),
+                    PathNode.CurveTo(11.5f, 21.8f, 11.1f, 21.5f, 10.9f, 21.0f),
+                    PathNode.LineTo(9.0f, 15.8f),
+                    PathNode.CurveTo(8.9f, 15.4f, 8.6f, 15.1f, 8.2f, 15.0f),
+                    PathNode.LineTo(3.0f, 13.1f),
+                    PathNode.CurveTo(2.5f, 12.9f, 2.2f, 12.5f, 2.2f, 12.0f),
+                    PathNode.CurveTo(2.2f, 11.5f, 2.5f, 11.1f, 3.0f, 10.9f),
+                    PathNode.LineTo(8.2f, 9.0f),
+                    PathNode.CurveTo(8.6f, 8.9f, 8.9f, 8.6f, 9.0f, 8.2f),
+                    PathNode.LineTo(10.9f, 3.0f),
+                    PathNode.CurveTo(11.1f, 2.5f, 11.5f, 2.2f, 12.0f, 2.2f),
+                    PathNode.Close,
+                ),
+                fill = SolidColor(Color.Black),
+                fillAlpha = 1f,
+                pathFillType = PathFillType.NonZero,
+            )
+        }.build()
+    }
 }

@@ -19,6 +19,7 @@ class MainActivity : ComponentActivity() {
     private val pendingOpenTodoDetailId = mutableStateOf<String?>(null)
     private val pendingQuickAddTodo = mutableStateOf(false)
     private val pendingOpenCountdowns = mutableStateOf(false)
+    private val pendingOpenStarTab = mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -39,6 +40,8 @@ class MainActivity : ComponentActivity() {
                 onConsumeQuickAddTodo = { pendingQuickAddTodo.value = false },
                 pendingOpenCountdowns = pendingOpenCountdowns.value,
                 onConsumeOpenCountdowns = { pendingOpenCountdowns.value = false },
+                pendingOpenStarTab = pendingOpenStarTab.value,
+                onConsumeOpenStarTab = { pendingOpenStarTab.value = false },
             )
         }
     }
@@ -91,6 +94,9 @@ class MainActivity : ComponentActivity() {
         }
         if (intent.getBooleanExtra(GlazeWidgetConstants.EXTRA_OPEN_COUNTDOWNS, false)) {
             pendingOpenCountdowns.value = true
+        }
+        if (intent.getBooleanExtra(GlazeWidgetConstants.EXTRA_OPEN_STAR_TAB, false)) {
+            pendingOpenStarTab.value = true
         }
     }
 }

@@ -88,10 +88,18 @@ internal fun BoxScope.GlazeMainTopBar(
     meScrollBehavior: SharedScrollBehavior,
     todoSegment: Int,
     onTodoSegmentChange: (Int) -> Unit,
-    timelineSegment: Int,
-    onTimelineSegmentChange: (Int) -> Unit,
+    guardSegment: Int,
+    onGuardSegmentChange: (Int) -> Unit,
+    statsSegment: Int,
+    onStatsSegmentChange: (Int) -> Unit,
+    guardScrollBehavior: SharedScrollBehavior,
+    starScrollBehavior: SharedScrollBehavior,
     onToggleTimelineReverse: () -> Unit,
     onTimelineToday: (LocalDate) -> Unit,
+    onOpenPermissionCenter: () -> Unit,
+    onOpenShieldSettings: () -> Unit,
+    onAddGuardItem: () -> Unit,
+    onOpenStarArchive: () -> Unit,
     searchVisible: Boolean,
     onSearchVisibleChange: (Boolean) -> Unit,
     searchExpanded: Boolean,
@@ -127,8 +135,9 @@ internal fun BoxScope.GlazeMainTopBar(
                 if (isVisibleForBar) {
                     val tabScrollBehavior = when (tab) {
                         GlazeMainTab.TODO -> todoScrollBehavior
-                        GlazeMainTab.TIMELINE -> timelineScrollBehavior
-                        GlazeMainTab.STATS -> statsScrollBehavior
+                        GlazeMainTab.GUARD -> guardScrollBehavior
+                        GlazeMainTab.STAR -> starScrollBehavior
+                        GlazeMainTab.STATS -> if (statsSegment == 1 || statsSegment == 2) timelineScrollBehavior else statsScrollBehavior
                         GlazeMainTab.ME -> meScrollBehavior
                     }
                     val tabSplitLeftFraction = when {
@@ -136,19 +145,18 @@ internal fun BoxScope.GlazeMainTopBar(
                         wide && tab == GlazeMainTab.ME -> 0.38f
                         else -> 1f
                     }
-                    val tabHasLargeTitle = (tab == GlazeMainTab.STATS || tab == GlazeMainTab.ME) && !wide
+                    val tabHasLargeTitle = tab == GlazeMainTab.ME && !wide
                     val tabBarHeight = when {
-                        tab == GlazeMainTab.TODO || tab == GlazeMainTab.TIMELINE ->
-                            CollapsibleTopAppBarDefaults.CollapsedHeight
                         tabHasLargeTitle -> 96.dp
                         else -> CollapsibleTopAppBarDefaults.CollapsedHeight
                     }
                     val tabExtraTop = when (tab) {
                         GlazeMainTab.TODO -> animatedTodoExtraTop
-                        GlazeMainTab.TIMELINE -> 56.dp
+                        GlazeMainTab.GUARD -> 56.dp
+                        GlazeMainTab.STATS -> 56.dp
                         else -> 0.dp
                     }
-                    val isFixedHeaderTab = tab == GlazeMainTab.TODO || tab == GlazeMainTab.TIMELINE
+                    val isFixedHeaderTab = tab != GlazeMainTab.ME
                     val targetTopBlurHeight = statusBarTop + tabBarHeight + baseTopInset + tabExtraTop +
                         if (isFixedHeaderTab) 8.dp else 0.dp
                     val animatedTopBlurHeight by animateDpAsState(
@@ -170,8 +178,10 @@ internal fun BoxScope.GlazeMainTopBar(
                                 IntOffset(((index - currentPos) * pageWidthPx).roundToInt(), 0)
                             },
                     ) {
-                        // 每页独立渐进模糊条，随顶栏与页面同步平移
-                        if (wide && tabSplitLeftFraction < 1f) {
+                        // 每页独立渐进模糊条，随顶栏与页面同步平移（星空主舞台保持完全通透）
+                        if (tab == GlazeMainTab.STAR) {
+                            // 全屏星空不叠加厚重模糊底条
+                        } else if (wide && tabSplitLeftFraction < 1f) {
                             Row(
                                 modifier = Modifier
                                     .align(Alignment.TopCenter)
@@ -335,7 +345,7 @@ internal fun BoxScope.GlazeMainTopBar(
                                             }
                                         }
 
-                                        GlazeMainTab.TIMELINE -> {
+                                        GlazeMainTab.GUARD -> {
                                             Row(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
@@ -346,19 +356,18 @@ internal fun BoxScope.GlazeMainTopBar(
                                                 horizontalArrangement = Arrangement.SpaceBetween,
                                             ) {
                                                 NexioText(
-                                                    text = "时间轴",
+                                                    text = "守护",
                                                     fontSize = 30.sp,
                                                     fontWeight = FontWeight.Normal,
                                                     color = scheme.onSurface,
                                                     maxLines = 1,
                                                 )
-                                                TimelineTopBarActions(
-                                                    showTimelineControls = timelineSegment == 0,
+                                                GuardTopBarActions(
                                                     pageBackdrop = pageBackdrop,
                                                     alphaProvider = topBarMaterial.alpha,
-                                                    onTimelineToday = { onTimelineToday(LocalDate.now()) },
-                                                    onToggleTimelineReverse = onToggleTimelineReverse,
-                                                    onOpenManualSession = onOpenManualSession,
+                                                    onOpenPermissionCenter = onOpenPermissionCenter,
+                                                    onOpenShieldSettings = onOpenShieldSettings,
+                                                    onAddGuardItem = onAddGuardItem,
                                                 )
                                             }
                                             Column(
@@ -367,28 +376,81 @@ internal fun BoxScope.GlazeMainTopBar(
                                                     .padding(start = startPadding, end = endPadding, top = 4.dp),
                                             ) {
                                                 SegmentedControl(
-                                                    options = listOf("时间轴", "周纵览"),
-                                                    selectedIndex = timelineSegment,
-                                                    onSelect = onTimelineSegmentChange,
+                                                    options = listOf("想少用", "网址", "想多用", "定时"),
+                                                    selectedIndex = guardSegment,
+                                                    onSelect = onGuardSegmentChange,
                                                     backdrop = pageBackdrop,
                                                     modifier = Modifier.fillMaxWidth(),
                                                 )
                                             }
                                         }
 
+                                        GlazeMainTab.STAR -> {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top))
+                                                    .height(CollapsibleTopAppBarDefaults.CollapsedHeight)
+                                                    .padding(start = startPadding, end = endPadding),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                            ) {
+                                                NexioText(
+                                                    text = "星空",
+                                                    fontSize = 30.sp,
+                                                    fontWeight = FontWeight.Normal,
+                                                    color = androidx.compose.ui.graphics.Color.White,
+                                                    maxLines = 1,
+                                                )
+                                                StarTopBarActions(
+                                                    pageBackdrop = pageBackdrop,
+                                                    alphaProvider = topBarMaterial.alpha,
+                                                    onOpenStarArchive = onOpenStarArchive,
+                                                )
+                                            }
+                                        }
+
                                         GlazeMainTab.STATS -> {
-                                            CollapsibleTopAppBar(
-                                                title = "统计",
-                                                largeTitle = "统计",
-                                                showLargeTitle = !wide,
-                                                titleStartAligned = wide,
-                                                titleModifier = if (wide && !topBarMode) {
-                                                    Modifier.padding(start = navRailInset)
-                                                } else {
-                                                    Modifier
-                                                },
-                                                scrollBehavior = statsScrollBehavior,
-                                            )
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top))
+                                                    .height(CollapsibleTopAppBarDefaults.CollapsedHeight)
+                                                    .padding(start = startPadding, end = endPadding),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                            ) {
+                                                NexioText(
+                                                    text = "统计",
+                                                    fontSize = 30.sp,
+                                                    fontWeight = FontWeight.Normal,
+                                                    color = scheme.onSurface,
+                                                    maxLines = 1,
+                                                )
+                                                if (statsSegment == 1) {
+                                                    TimelineTopBarActions(
+                                                        showTimelineControls = true,
+                                                        pageBackdrop = pageBackdrop,
+                                                        alphaProvider = topBarMaterial.alpha,
+                                                        onTimelineToday = { onTimelineToday(LocalDate.now()) },
+                                                        onToggleTimelineReverse = onToggleTimelineReverse,
+                                                        onOpenManualSession = onOpenManualSession,
+                                                    )
+                                                }
+                                            }
+                                            Column(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(start = startPadding, end = endPadding, top = 4.dp),
+                                            ) {
+                                                SegmentedControl(
+                                                    options = listOf("概览", "时间轴", "周纵览", "屏幕趋势"),
+                                                    selectedIndex = statsSegment,
+                                                    onSelect = onStatsSegmentChange,
+                                                    backdrop = pageBackdrop,
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                )
+                                            }
                                         }
 
                                         GlazeMainTab.ME -> {
@@ -520,6 +582,68 @@ private fun TimelineTopBarActions(
             backdrop = pageBackdrop,
             icon = NexioIcons.Add,
             contentDescription = "补录专注",
+            backdropAlpha = btnAlpha,
+            shadowAlpha = btnAlpha,
+        )
+    }
+}
+
+@Composable
+private fun GuardTopBarActions(
+    pageBackdrop: GlassBackdrop,
+    alphaProvider: () -> Float,
+    onOpenPermissionCenter: () -> Unit,
+    onOpenShieldSettings: () -> Unit,
+    onAddGuardItem: () -> Unit,
+) {
+    val btnAlpha = alphaProvider()
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(
+            onClick = onOpenPermissionCenter,
+            backdrop = pageBackdrop,
+            icon = NexioIcons.Alarm,
+            contentDescription = "权限中心",
+            backdropAlpha = btnAlpha,
+            shadowAlpha = btnAlpha,
+        )
+        IconButton(
+            onClick = onOpenShieldSettings,
+            backdrop = pageBackdrop,
+            icon = NexioIcons.Sort,
+            contentDescription = "盾牌设置",
+            backdropAlpha = btnAlpha,
+            shadowAlpha = btnAlpha,
+        )
+        IconButton(
+            onClick = onAddGuardItem,
+            backdrop = pageBackdrop,
+            icon = NexioIcons.Add,
+            contentDescription = "添加规则",
+            backdropAlpha = btnAlpha,
+            shadowAlpha = btnAlpha,
+        )
+    }
+}
+
+@Composable
+private fun StarTopBarActions(
+    pageBackdrop: GlassBackdrop,
+    alphaProvider: () -> Float,
+    onOpenStarArchive: () -> Unit,
+) {
+    val btnAlpha = alphaProvider()
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(
+            onClick = onOpenStarArchive,
+            backdrop = pageBackdrop,
+            icon = NexioIcons.Sort,
+            contentDescription = "88 星座档案",
             backdropAlpha = btnAlpha,
             shadowAlpha = btnAlpha,
         )

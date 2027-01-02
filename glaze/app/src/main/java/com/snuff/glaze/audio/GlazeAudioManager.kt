@@ -9,6 +9,15 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import com.snuff.glaze.R
+import com.snuff.glaze.audio.spectrum.OfflineSpectrumExtractor
+import com.snuff.glaze.data.model.AudioPlayMode
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 
 data class AudioPreset(
     val key: String,
@@ -17,66 +26,184 @@ data class AudioPreset(
 )
 
 /**
- * 离线音频管理器：白噪音循环播放 + 完成提示音/试听 + 震动反馈。
- * 所有 MediaPlayer 操作均用 runCatching 保护，确保模拟器/缺失解码器下零崩溃。
+ * 离线音频管理器（V5-M2 升级版）：
+ * - 支持单曲循环 / 列表循环 / 随机播放与上/下一首；
+ * - 接入 [OfflineSpectrumExtractor] 离线 30fps × 6 频段频谱缓存，播放期查表零 FFT CPU 开销；
+ * - 所有 MediaPlayer 操作均用 runCatching 保护，确保模拟器/缺失解码器下零崩溃。
  */
 class GlazeAudioManager(private val context: Context) {
 
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var bgmPlayer: MediaPlayer? = null
     private var ringPlayer: MediaPlayer? = null
+    private var currentBgmCompositeKey: String = "none"
     private var currentBgmKey: String = "none"
+    private var currentCustomUri: String = ""
     private var currentVolume: Float = 0.6f
+    private var playMode: AudioPlayMode = AudioPlayMode.REPEAT_ONE
+
+    private val _isBgmPlaying = MutableStateFlow(false)
+    val isBgmPlaying: StateFlow<Boolean> = _isBgmPlaying.asStateFlow()
+
+    private val _activeBgmKey = MutableStateFlow("none")
+    val activeBgmKey: StateFlow<String> = _activeBgmKey.asStateFlow()
+
+    private val _activePlayMode = MutableStateFlow(AudioPlayMode.REPEAT_ONE)
+    val activePlayMode: StateFlow<AudioPlayMode> = _activePlayMode.asStateFlow()
+
+    @Volatile
+    private var activeSpectrum: OfflineSpectrumExtractor.SpectrumData? = null
+    private val smoothBands = FloatArray(OfflineSpectrumExtractor.BAND_COUNT)
+
+    fun setPlayMode(mode: AudioPlayMode) {
+        playMode = mode
+        _activePlayMode.value = mode
+        runCatching { bgmPlayer?.isLooping = (mode == AudioPlayMode.REPEAT_ONE) }
+    }
 
     fun startBgm(key: String, customUri: String, volume: Float) {
         currentVolume = volume.coerceIn(0f, 1f)
+        currentCustomUri = customUri
         if (key == "none") {
             stopBgm()
             return
         }
         val effectiveKey = "$key|$customUri"
-        if (bgmPlayer != null && currentBgmKey == effectiveKey) {
+        if (bgmPlayer != null && currentBgmCompositeKey == effectiveKey) {
             setBgmVolume(currentVolume)
-            runCatching { if (bgmPlayer?.isPlaying == false) bgmPlayer?.start() }.getOrNull()
+            runCatching {
+                if (bgmPlayer?.isPlaying == false) bgmPlayer?.start()
+                _isBgmPlaying.value = bgmPlayer?.isPlaying == true
+            }
             return
         }
         stopBgm()
-        currentBgmKey = effectiveKey
+        currentBgmCompositeKey = effectiveKey
+        currentBgmKey = key
+        _activeBgmKey.value = key
+
+        val presetResId = BGM_PRESETS.firstOrNull { it.key == key }?.resId
+        loadSpectrumAsync(effectiveKey, presetResId, if (key == "custom") customUri else "")
+
         runCatching {
             val player = createPlayer(
-                resId = BGM_PRESETS.firstOrNull { it.key == key }?.resId,
+                resId = presetResId,
                 uriStr = if (key == "custom") customUri else "",
-                looping = true,
+                looping = (playMode == AudioPlayMode.REPEAT_ONE),
             ) ?: return
             player.setVolume(currentVolume, currentVolume)
+            player.setOnCompletionListener {
+                if (playMode != AudioPlayMode.REPEAT_ONE) {
+                    nextBgm(currentCustomUri, currentVolume)
+                }
+            }
             player.start()
             bgmPlayer = player
-        }.getOrNull()
+            _isBgmPlaying.value = true
+        }.onFailure {
+            _isBgmPlaying.value = false
+        }
+    }
+
+    /** 切换下一首白噪音（遵守当前播放模式：随机/顺序）。 */
+    fun nextBgm(customUri: String, volume: Float): String {
+        val pool = playableTrackKeys(customUri)
+        if (pool.isEmpty()) return "none"
+        val nextKey = when {
+            playMode == AudioPlayMode.SHUFFLE && pool.size > 1 ->
+                pool.filterNot { it == currentBgmKey }.random()
+            else -> {
+                val curIdx = pool.indexOf(currentBgmKey)
+                pool[(curIdx + 1) % pool.size]
+            }
+        }
+        startBgm(nextKey, customUri, volume)
+        return nextKey
+    }
+
+    /** 切换上一首白噪音。 */
+    fun previousBgm(customUri: String, volume: Float): String {
+        val pool = playableTrackKeys(customUri)
+        if (pool.isEmpty()) return "none"
+        val curIdx = pool.indexOf(currentBgmKey).coerceAtLeast(0)
+        val prevKey = pool[(curIdx - 1 + pool.size) % pool.size]
+        startBgm(prevKey, customUri, volume)
+        return prevKey
+    }
+
+    private fun playableTrackKeys(customUri: String): List<String> = buildList {
+        BGM_PRESETS.filter { it.key != "none" }.forEach { add(it.key) }
+        if (customUri.isNotBlank()) add("custom")
     }
 
     fun pauseBgm() {
         runCatching {
             if (bgmPlayer?.isPlaying == true) bgmPlayer?.pause()
-        }.getOrNull()
+        }
+        _isBgmPlaying.value = false
     }
 
     fun resumeBgm() {
         runCatching {
-            if (bgmPlayer != null && bgmPlayer?.isPlaying == false) bgmPlayer?.start()
-        }.getOrNull()
+            if (bgmPlayer != null && bgmPlayer?.isPlaying == false) {
+                bgmPlayer?.start()
+                _isBgmPlaying.value = true
+            }
+        }
     }
 
     fun stopBgm() {
+        currentBgmCompositeKey = "none"
         currentBgmKey = "none"
+        _activeBgmKey.value = "none"
+        _isBgmPlaying.value = false
+        activeSpectrum = null
+        smoothBands.fill(0f)
         runCatching {
             bgmPlayer?.stop()
             bgmPlayer?.release()
-        }.getOrNull()
+        }
         bgmPlayer = null
     }
 
     fun setBgmVolume(volume: Float) {
         currentVolume = volume.coerceIn(0f, 1f)
-        runCatching { bgmPlayer?.setVolume(currentVolume, currentVolume) }.getOrNull()
+        runCatching { bgmPlayer?.setVolume(currentVolume, currentVolume) }
+    }
+
+    /**
+     * 零分配采样当前播放位置对应的 6 频段频谱（带柔和攻/释阻尼）。
+     * 返回 true 表示有有效音频正在驱动频谱。
+     */
+    fun sampleSpectrumBands(out: FloatArray): Boolean {
+        val player = bgmPlayer ?: return false
+        val sp = activeSpectrum ?: return false
+        if (out.size < OfflineSpectrumExtractor.BAND_COUNT || sp.frameCount <= 0) return false
+        val playing = runCatching { player.isPlaying }.getOrDefault(false)
+        if (!playing) return false
+        val posMs = runCatching { player.currentPosition.toLong() }.getOrDefault(0L)
+        val frameIdx = (((posMs * sp.fps) / 1000L) % sp.frameCount).toInt().coerceIn(0, sp.frameCount - 1)
+        val baseOffset = frameIdx * sp.bandCount
+        val bytes = sp.bytes
+        for (b in 0 until OfflineSpectrumExtractor.BAND_COUNT) {
+            val raw = (bytes[baseOffset + b].toInt() and 0xFF) / 255f
+            val prev = smoothBands[b]
+            val factor = if (raw > prev) 0.42f else 0.16f
+            val next = prev + (raw - prev) * factor
+            smoothBands[b] = next
+            out[b] = next
+        }
+        return true
+    }
+
+    private fun loadSpectrumAsync(audioKey: String, resId: Int?, uriStr: String) {
+        activeSpectrum = null
+        scope.launch {
+            val data = OfflineSpectrumExtractor.loadOrExtract(context, audioKey, resId, uriStr)
+            if (currentBgmCompositeKey == audioKey) {
+                activeSpectrum = data
+            }
+        }
     }
 
     fun playFinishAlert(ringKey: String, customUri: String, vibrate: Boolean) {
@@ -94,19 +221,19 @@ class GlazeAudioManager(private val context: Context) {
                 looping = false,
             ) ?: return
             player.setOnCompletionListener { mp ->
-                runCatching { mp.release() }.getOrNull()
+                runCatching { mp.release() }
                 if (ringPlayer === mp) ringPlayer = null
             }
             player.start()
             ringPlayer = player
-        }.getOrNull()
+        }
     }
 
     fun stopRing() {
         runCatching {
             ringPlayer?.stop()
             ringPlayer?.release()
-        }.getOrNull()
+        }
         ringPlayer = null
     }
 
@@ -116,7 +243,7 @@ class GlazeAudioManager(private val context: Context) {
             .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
             .build()
 
-        val player = when {
+        return when {
             resId != null && resId != 0 -> {
                 val afd = context.resources.openRawResourceFd(resId) ?: return null
                 MediaPlayer().apply {
@@ -134,9 +261,8 @@ class GlazeAudioManager(private val context: Context) {
                     prepare()
                 }
             }
-            else -> return null
+            else -> null
         }
-        return player
     }
 
     private fun vibratePulse() {
@@ -150,7 +276,7 @@ class GlazeAudioManager(private val context: Context) {
             } ?: return
             val pattern = longArrayOf(0, 220, 120, 220)
             vibrator.vibrate(VibrationEffect.createWaveform(pattern, -1))
-        }.getOrNull()
+        }
     }
 
     companion object {

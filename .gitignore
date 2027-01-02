@@ -14,9 +14,23 @@ captures/
 glaze/keystore/
 glaze/keystore.properties
 glaze/sync.properties
+glaze-windows/sync.properties
 sync.properties
 *.jks
 *.keystore
+
+# Windows / WinUI 3 builds & vendored binary NuGet packages
+third_party/winui3-packages/**/*.nupkg
+third_party/winui3-packages/*.nupkg
+glaze-windows/**/bin/
+glaze-windows/**/obj/
+glaze-windows/**/.vs/
+glaze-windows/**/AppPackages/
+glaze-windows/**/BundleArtifacts/
+glaze-windows/artifacts/
+glaze-windows/.smoke_tmp/
+*.user
+*.suo
 
 # OS / Misc
 .DS_Store
@@ -27,3 +41,4 @@ Thumbs.db
 # Local-only analysis drafts & planning
 base-apk-*.md
 planning/
+StarPause/

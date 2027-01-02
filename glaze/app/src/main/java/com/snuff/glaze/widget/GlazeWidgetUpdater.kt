@@ -14,6 +14,7 @@ import com.snuff.glaze.MainActivity
 import com.snuff.glaze.R
 import com.snuff.glaze.data.model.FocusStatus
 import com.snuff.glaze.data.model.FutureCountdown
+import com.snuff.glaze.data.model.StarConstellationCatalog
 import com.snuff.glaze.data.model.TimerMode
 import com.snuff.glaze.data.model.TodoItem
 import com.snuff.glaze.data.model.TodoType
@@ -36,11 +37,18 @@ object GlazeWidgetUpdater {
         val todoIds = manager.getAppWidgetIds(ComponentName(appContext, TodoListWidgetProvider::class.java))
         val focusIds = manager.getAppWidgetIds(ComponentName(appContext, FocusOverviewWidgetProvider::class.java))
         val countdownIds = manager.getAppWidgetIds(ComponentName(appContext, CountdownWidgetProvider::class.java))
-        if (todoIds.isEmpty() && focusIds.isEmpty() && countdownIds.isEmpty()) return@withContext
+        val starConstIds = manager.getAppWidgetIds(ComponentName(appContext, StarConstellationWidgetProvider::class.java))
+        val starCountIds = manager.getAppWidgetIds(ComponentName(appContext, StarCountWidgetProvider::class.java))
+        if (todoIds.isEmpty() && focusIds.isEmpty() && countdownIds.isEmpty() &&
+            starConstIds.isEmpty() && starCountIds.isEmpty()
+        ) return@withContext
 
         val container = (appContext as GlazeApplication).container
         if (!container.repository.isLoaded.value) {
             runCatching { container.repository.reloadAll() }.getOrNull()
+        }
+        if (!container.guardStarRepository.isLoaded.value) {
+            runCatching { container.guardStarRepository.reloadAll() }.getOrNull()
         }
         val settings = runCatching { container.preferences.settingsFlow.first() }.getOrDefault(GlazeSettings())
 
@@ -52,6 +60,12 @@ object GlazeWidgetUpdater {
         }
         if (countdownIds.isNotEmpty()) {
             updateCountdownWidgets(appContext, manager, countdownIds, settings)
+        }
+        if (starConstIds.isNotEmpty()) {
+            updateStarConstellationWidgets(appContext, manager, starConstIds, settings)
+        }
+        if (starCountIds.isNotEmpty()) {
+            updateStarCountWidgets(appContext, manager, starCountIds, settings)
         }
     }
 
@@ -459,6 +473,136 @@ object GlazeWidgetUpdater {
             }
 
             views.setOnClickPendingIntent(R.id.widget_cd_root, openPi)
+            manager.updateAppWidget(widgetId, views)
+        }
+    }
+
+    suspend fun updateStarConstellationWidgetsOnly(
+        context: Context,
+        targetIds: IntArray? = null,
+    ) = withContext(Dispatchers.IO) {
+        val appContext = context.applicationContext
+        val manager = AppWidgetManager.getInstance(appContext)
+        val ids = targetIds?.takeIf { it.isNotEmpty() }
+            ?: manager.getAppWidgetIds(ComponentName(appContext, StarConstellationWidgetProvider::class.java))
+        if (ids.isEmpty()) return@withContext
+
+        val container = (appContext as GlazeApplication).container
+        if (!container.guardStarRepository.isLoaded.value) {
+            runCatching { container.guardStarRepository.reloadAll() }.getOrNull()
+        }
+        val settings = runCatching { container.preferences.settingsFlow.first() }.getOrDefault(GlazeSettings())
+        updateStarConstellationWidgets(appContext, manager, ids, settings)
+    }
+
+    suspend fun updateStarCountWidgetsOnly(
+        context: Context,
+        targetIds: IntArray? = null,
+    ) = withContext(Dispatchers.IO) {
+        val appContext = context.applicationContext
+        val manager = AppWidgetManager.getInstance(appContext)
+        val ids = targetIds?.takeIf { it.isNotEmpty() }
+            ?: manager.getAppWidgetIds(ComponentName(appContext, StarCountWidgetProvider::class.java))
+        if (ids.isEmpty()) return@withContext
+
+        val container = (appContext as GlazeApplication).container
+        if (!container.guardStarRepository.isLoaded.value) {
+            runCatching { container.guardStarRepository.reloadAll() }.getOrNull()
+        }
+        val settings = runCatching { container.preferences.settingsFlow.first() }.getOrDefault(GlazeSettings())
+        updateStarCountWidgets(appContext, manager, ids, settings)
+    }
+
+    private fun updateStarConstellationWidgets(
+        context: Context,
+        manager: AppWidgetManager,
+        ids: IntArray,
+        settings: GlazeSettings,
+    ) {
+        val container = (context.applicationContext as GlazeApplication).container
+        val palette = GlazeWidgetThemeHelper.resolvePalette(context, settings)
+        val total = container.guardStarRepository.starRecords.value.size
+        val constIdx = StarConstellationCatalog.constellationIndexForOrdinal(total + 1)
+        val constName = StarConstellationCatalog.nameAt(constIdx)
+        val lit = total % StarConstellationCatalog.STARS_PER_CONSTELLATION
+        val completed = total / StarConstellationCatalog.STARS_PER_CONSTELLATION
+        val ratio = lit.toFloat() / StarConstellationCatalog.STARS_PER_CONSTELLATION
+
+        val art = GlazeWidgetThemeHelper.renderConstellationBitmap(
+            litCount = if (lit == 0 && total > 0) StarConstellationCatalog.STARS_PER_CONSTELLATION else lit,
+            accentColor = palette.accentColor,
+            isDark = palette.isDark,
+        )
+        val bar = GlazeWidgetThemeHelper.renderFocusProgressBar(
+            ratio = ratio,
+            accentColor = palette.accentColor,
+            isDark = palette.isDark,
+        )
+        val immutableFlags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        val openStarPi = PendingIntent.getActivity(
+            context,
+            1401,
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra(GlazeWidgetConstants.EXTRA_OPEN_STAR_TAB, true)
+            },
+            immutableFlags,
+        )
+
+        ids.forEach { widgetId ->
+            val views = RemoteViews(context.packageName, R.layout.widget_star_constellation)
+            views.setInt(R.id.widget_star_const_root, "setBackgroundResource", palette.bgDrawableRes)
+            views.setInt(R.id.widget_star_const_badge, "setBackgroundResource", palette.pillBgDrawableRes)
+            views.setTextColor(R.id.widget_star_const_badge, palette.accentColor)
+            views.setTextColor(R.id.widget_star_const_name, palette.titleColor)
+            views.setTextViewText(R.id.widget_star_const_name, constName)
+            views.setTextColor(R.id.widget_star_const_sub, palette.subtitleColor)
+            views.setTextViewText(
+                R.id.widget_star_const_sub,
+                "已点亮 $lit/${StarConstellationCatalog.STARS_PER_CONSTELLATION} · 完成 $completed/88 座",
+            )
+            views.setImageViewBitmap(R.id.widget_star_const_bar, bar)
+            views.setImageViewBitmap(R.id.widget_star_const_art, art)
+            views.setOnClickPendingIntent(R.id.widget_star_const_root, openStarPi)
+            manager.updateAppWidget(widgetId, views)
+        }
+    }
+
+    private fun updateStarCountWidgets(
+        context: Context,
+        manager: AppWidgetManager,
+        ids: IntArray,
+        settings: GlazeSettings,
+    ) {
+        val container = (context.applicationContext as GlazeApplication).container
+        val palette = GlazeWidgetThemeHelper.resolvePalette(context, settings)
+        val records = container.guardStarRepository.starRecords.value
+        val total = records.size
+        val gems = records.mapNotNull { it.rareGemType }.toSet().size
+        val streak = container.guardStarRepository.milestoneState.value.currentStreakDays
+
+        val immutableFlags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        val openStarPi = PendingIntent.getActivity(
+            context,
+            1402,
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra(GlazeWidgetConstants.EXTRA_OPEN_STAR_TAB, true)
+            },
+            immutableFlags,
+        )
+
+        ids.forEach { widgetId ->
+            val views = RemoteViews(context.packageName, R.layout.widget_star_count)
+            views.setInt(R.id.widget_star_count_root, "setBackgroundResource", palette.bgDrawableRes)
+            views.setInt(R.id.widget_star_count_badge, "setBackgroundResource", palette.pillBgDrawableRes)
+            views.setTextColor(R.id.widget_star_count_badge, palette.accentColor)
+            views.setTextColor(R.id.widget_star_count_value, palette.titleColor)
+            views.setTextViewText(R.id.widget_star_count_value, total.toString())
+            views.setTextColor(R.id.widget_star_count_unit, palette.subtitleColor)
+            views.setTextColor(R.id.widget_star_count_streak, palette.mutedColor)
+            views.setTextViewText(R.id.widget_star_count_streak, "连胜 $streak 天 · 宝石 $gems/5")
+            views.setOnClickPendingIntent(R.id.widget_star_count_root, openStarPi)
             manager.updateAppWidget(widgetId, views)
         }
     }

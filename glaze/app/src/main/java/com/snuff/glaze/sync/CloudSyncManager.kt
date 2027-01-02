@@ -21,6 +21,7 @@ import com.snuff.glaze.data.backup.GlazeBackupSnapshot
 import com.snuff.glaze.data.model.nowMillis
 import com.snuff.glaze.data.prefs.GlazePreferences
 import com.snuff.glaze.data.repository.GlazeRepository
+import com.snuff.glaze.data.repository.GuardStarRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -52,6 +53,7 @@ private val Context.glazeSyncDataStore: DataStore<Preferences> by preferencesDat
 class CloudSyncManager(
     private val context: Context,
     private val repository: GlazeRepository,
+    private val guardStarRepository: GuardStarRepository,
     private val backupManager: GlazeBackupManager,
     private val preferences: GlazePreferences,
 ) {
@@ -108,6 +110,18 @@ class CloudSyncManager(
             repository.dataChangeTick
                 .drop(1)
                 .debounce(5_000L)
+                .collect {
+                    val state = _uiState.value
+                    if (state.loggedIn && state.autoSyncEnabled && !state.syncing && isNetworkAllowed(state.wifiOnlyAutoSync)) {
+                        syncNow(SyncMode.MERGE, silent = true)
+                    }
+                }
+        }
+        scope.launch {
+            ensureLoaded()
+            guardStarRepository.dataChangeTick
+                .drop(1)
+                .debounce(6_000L)
                 .collect {
                     val state = _uiState.value
                     if (state.loggedIn && state.autoSyncEnabled && !state.syncing && isNetworkAllowed(state.wifiOnlyAutoSync)) {
@@ -773,17 +787,17 @@ class CloudSyncManager(
                     when (mode) {
                         SyncMode.MERGE -> {
                             if (remoteSnap != null) {
-                                appliedLocal = repository.applySnapshot(remoteSnap, mergeMode = true)
+                                appliedLocal = backupManager.applyFullSnapshot19(remoteSnap, mergeMode = true)
                                 backupManager.rescheduleAllReminders()
                             }
-                            val mergedSnap = repository.readAllRawSnapshot()
+                            val mergedSnap = backupManager.readFullSnapshot19()
                             val needUpload = remoteSnap == null || !snapshotsDataEqual(remoteSnap, mergedSnap)
                             if (needUpload) {
                                 adapter.writeFile(
                                     relativePath = syncDataPath(username),
                                     content = json.encodeToString(mergedSnap),
                                     expectedRevision = remoteDataFile?.revision,
-                                    commitMessage = "sync: merge data for $username",
+                                    commitMessage = "sync: merge 19-table data for $username",
                                 )
                                 uploadedRemote = true
                             }
@@ -791,7 +805,7 @@ class CloudSyncManager(
                         }
 
                         SyncMode.FORCE_PUSH_LOCAL -> {
-                            val localSnap = repository.readAllRawSnapshot()
+                            val localSnap = backupManager.readFullSnapshot19()
                             adapter.writeFile(
                                 relativePath = syncDataPath(username),
                                 content = json.encodeToString(localSnap),
@@ -804,7 +818,7 @@ class CloudSyncManager(
 
                         SyncMode.FORCE_PULL_REMOTE -> {
                             require(remoteSnap != null) { "云端暂无可拉取的数据备份" }
-                            appliedLocal = repository.applySnapshot(remoteSnap, mergeMode = false)
+                            appliedLocal = backupManager.applyFullSnapshot19(remoteSnap, mergeMode = false)
                             backupManager.rescheduleAllReminders()
                             finalSnap = remoteSnap
                         }
@@ -938,7 +952,10 @@ class CloudSyncManager(
     private fun GlazeBackupSnapshot.recordCount(): Int =
         collections.size + todos.size + habitCheckIns.size + futureCountdowns.size +
             focusSessions.size + clockOnRecords.size + reminders.size + mottos.size +
-            subtasks.size + tags.size
+            subtasks.size + tags.size +
+            guardAppRules.size + guardSuggestedApps.size + guardTimedSchedules.size +
+            guardWebsiteRules.size + guardShieldPresets.size + guardUnlockLogs.size +
+            starCollectionRecords.size + starMilestoneStates.size + audioSpectrumCaches.size
 
     companion object {
         /** 将用户选择的图片居中裁剪并压缩为 160×160 JPEG Base64（约 10–25KB）。 */
