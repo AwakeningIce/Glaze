@@ -42,9 +42,11 @@ import com.haooz.nexioui.icon.basic.Close
 import com.haooz.nexioui.icon.extended.Add
 import com.haooz.nexioui.icon.extended.Alarm
 import com.haooz.nexioui.icon.extended.Reset
+import com.haooz.nexioui.icon.extended.ScreenMirroring
 import com.haooz.nexioui.icon.extended.Search
 import com.haooz.nexioui.icon.extended.Sort
 import com.haooz.nexioui.icon.extended.Stopwatch
+import com.haooz.nexioui.icon.extended.Tune
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
 import com.haooz.nexioui.searchbar.InputField
@@ -101,6 +103,9 @@ internal fun BoxScope.GlazeMainTopBar(
     onOpenShieldSettings: () -> Unit,
     onAddGuardItem: () -> Unit,
     onOpenStarArchive: () -> Unit,
+    starHideChrome: Boolean,
+    onOpenStarControlSheet: () -> Unit,
+    onToggleStarHideChrome: () -> Unit,
     searchVisible: Boolean,
     onSearchVisibleChange: (Boolean) -> Unit,
     searchExpanded: Boolean,
@@ -400,18 +405,31 @@ internal fun BoxScope.GlazeMainTopBar(
                                                     verticalAlignment = Alignment.CenterVertically,
                                                     horizontalArrangement = Arrangement.SpaceBetween,
                                                 ) {
-                                                    NexioText(
-                                                        text = "星空",
-                                                        fontSize = 30.sp,
-                                                        fontWeight = FontWeight.Normal,
-                                                        color = androidx.compose.ui.graphics.Color.White,
-                                                        maxLines = 1,
-                                                    )
-                                                    StarTopBarActions(
-                                                        pageBackdrop = pageBackdrop,
-                                                        alphaProvider = topBarMaterial.alpha,
-                                                        onOpenStarArchive = onOpenStarArchive,
-                                                    )
+                                                    if (starHideChrome) {
+                                                        Spacer(Modifier.height(1.dp))
+                                                        IconButton(
+                                                            onClick = onToggleStarHideChrome,
+                                                            backdrop = pageBackdrop,
+                                                            icon = NexioIcons.ScreenMirroring,
+                                                            contentDescription = "退出纯享模式",
+                                                            backdropAlpha = 1f,
+                                                            shadowAlpha = 0.6f,
+                                                        )
+                                                    } else {
+                                                        NexioText(
+                                                            text = "星空",
+                                                            fontSize = 30.sp,
+                                                            fontWeight = FontWeight.Normal,
+                                                            color = androidx.compose.ui.graphics.Color.White,
+                                                            maxLines = 1,
+                                                        )
+                                                        StarTopBarActions(
+                                                            pageBackdrop = pageBackdrop,
+                                                            onOpenStarControlSheet = onOpenStarControlSheet,
+                                                            onOpenStarArchive = onOpenStarArchive,
+                                                            onToggleStarHideChrome = onToggleStarHideChrome,
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
@@ -637,21 +655,37 @@ private fun GuardTopBarActions(
 @Composable
 private fun StarTopBarActions(
     pageBackdrop: GlassBackdrop,
-    alphaProvider: () -> Float,
+    onOpenStarControlSheet: () -> Unit,
     onOpenStarArchive: () -> Unit,
+    onToggleStarHideChrome: () -> Unit,
 ) {
-    val btnAlpha = alphaProvider()
     Row(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(
+            onClick = onOpenStarControlSheet,
+            backdrop = pageBackdrop,
+            icon = NexioIcons.Tune,
+            contentDescription = "星海控制台",
+            backdropAlpha = 1f,
+            shadowAlpha = 0.6f,
+        )
+        IconButton(
             onClick = onOpenStarArchive,
             backdrop = pageBackdrop,
             icon = NexioIcons.Sort,
             contentDescription = "88 星座档案",
-            backdropAlpha = btnAlpha,
-            shadowAlpha = btnAlpha,
+            backdropAlpha = 1f,
+            shadowAlpha = 0.6f,
+        )
+        IconButton(
+            onClick = onToggleStarHideChrome,
+            backdrop = pageBackdrop,
+            icon = NexioIcons.ScreenMirroring,
+            contentDescription = "纯享模式",
+            backdropAlpha = 1f,
+            shadowAlpha = 0.6f,
         )
     }
 }

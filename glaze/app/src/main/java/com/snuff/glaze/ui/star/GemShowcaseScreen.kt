@@ -34,6 +34,8 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
+import com.haooz.nexioui.button.Button
+import com.haooz.nexioui.button.ButtonDefaults
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.card.CardDefaults
 import com.haooz.nexioui.icon.NexioIcons
@@ -53,7 +55,6 @@ import com.snuff.glaze.data.model.StarCollectionRecord
 import com.snuff.glaze.data.model.StarQualityLevel
 import com.snuff.glaze.star.audio.StarChimeSynth
 import com.snuff.glaze.star.crystal.CrystalShowcaseSurface
-import com.snuff.glaze.ui.components.GlazeDarkGlassPill
 import com.snuff.glaze.ui.components.rememberGlazeSampleBackdrop
 
 /** 5 颗稀有宝石星 3D 物理折射展示台（6 次内部全内反射 + RGB 色散 + 点击火彩音阶）。 */
@@ -152,36 +153,56 @@ fun GemShowcaseScreen(
                     ),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                NexioTheme(
+                    isDark = true,
+                    colorScheme = NexioDarkColorScheme.copy(primary = scheme.primary),
                 ) {
-                    RareGemType.entries.forEach { gem ->
-                        val selected = gem == activeGem
-                        val owned = gem in ownedGems
-                        GlazeDarkGlassPill(
-                            onClick = { activeGem = gem },
-                            backdrop = pageBackdrop,
-                            selected = selected,
-                            accentTint = Color(gem.colorArgb),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(9.dp)
-                                    .continuousBackground(
-                                        color = if (owned) Color(gem.colorArgb) else Color.White.copy(alpha = 0.42f),
-                                        cornerRadius = 999.dp,
-                                    ),
-                            )
-                            NexioText(
-                                text = gem.title,
-                                style = NexioTheme.textStyles.footnote1,
-                                fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-                                color = Color.White.copy(alpha = if (selected) 1f else 0.82f),
-                            )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        RareGemType.entries.forEach { gem ->
+                            val selected = gem == activeGem
+                            val owned = gem in ownedGems
+                            Button(
+                                onClick = { activeGem = gem },
+                                cornerRadius = 999.dp,
+                                minHeight = 36.dp,
+                                insideMargin = PaddingValues(horizontal = 14.dp, vertical = 7.dp),
+                                colors = if (selected) {
+                                    ButtonDefaults.buttonColors(
+                                        color = Color(gem.colorArgb).copy(alpha = 0.36f),
+                                        contentColor = Color.White,
+                                    )
+                                } else {
+                                    ButtonDefaults.buttonColors(
+                                        color = Color(0xCC121B36),
+                                        contentColor = Color.White.copy(alpha = 0.85f),
+                                    )
+                                },
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(9.dp)
+                                            .continuousBackground(
+                                                color = if (owned) Color(gem.colorArgb) else Color.White.copy(alpha = 0.42f),
+                                                cornerRadius = 999.dp,
+                                            ),
+                                    )
+                                    NexioText(
+                                        text = gem.title,
+                                        style = NexioTheme.textStyles.footnote1,
+                                        fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                                        color = Color.White.copy(alpha = if (selected) 1f else 0.85f),
+                                    )
+                                }
+                            }
                         }
                     }
                 }

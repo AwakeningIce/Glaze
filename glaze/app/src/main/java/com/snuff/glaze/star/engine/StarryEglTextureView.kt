@@ -315,11 +315,20 @@ class StarryEglTextureView(
                 renderer.onSurfaceCreated()
                 renderer.onSurfaceChanged(width.coerceAtLeast(1), height.coerceAtLeast(1))
 
+                if (running) {
+                    runCatching {
+                        renderer.drawFrame(0.016f)
+                        EGL14.eglSwapBuffers(eglDisplay, eglSurface)
+                    }.onFailure {
+                        Log.e("GlazeStarryEGL", "Initial frame render error", it)
+                    }
+                } else {
+                    return
+                }
+
                 if (running && active) {
                     lastDrawNanos = 0L
                     ch.postFrameCallback(frameCallback)
-                } else if (!running) {
-                    return
                 }
 
                 Looper.loop()
