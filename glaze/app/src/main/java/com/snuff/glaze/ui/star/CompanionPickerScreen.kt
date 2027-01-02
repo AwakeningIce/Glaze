@@ -40,13 +40,16 @@ import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
 import com.haooz.nexioui.topappbar.CollapsibleTopAppBarDefaults
 import com.haooz.nexioui.topappbar.rememberSharedScrollBehavior
+import com.haooz.nexioui.topappbar.topBarContentTopPadding
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.shape.continuousBackground
 import com.haooz.softglass.shape.continuousClip
 import com.snuff.glaze.star.companion.CompanionCatalog
 import com.snuff.glaze.star.companion.CompanionWaterCardSurface
 import com.snuff.glaze.ui.components.GlazeStaticAuroraBackground
+import com.snuff.glaze.ui.components.rememberGlazeAuroraVersion
 import com.snuff.glaze.ui.components.rememberGlazeSampleBackdrop
+import com.snuff.glaze.ui.components.rememberScrollSettleTick
 
 /** 5 只陪伴星灵选择器（实时 GPU 软抠像 + 水波镜像倒影卡片）。 */
 @Composable
@@ -61,9 +64,11 @@ fun CompanionPickerScreen(
 ) {
     val scheme = NexioTheme.colorScheme
     val isDark = NexioTheme.isDark
-    val pageBackdrop = rememberGlazeSampleBackdrop()
+    val pageBackdrop = rememberGlazeSampleBackdrop(recordScale = 0.35f)
     val scrollBehavior = rememberSharedScrollBehavior()
     val listState = rememberLazyListState()
+    val settleTick = rememberScrollSettleTick(listState)
+    val auroraVersion = rememberGlazeAuroraVersion()
     val activeSpec = CompanionCatalog.byId(activeCompanionId)
 
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -76,7 +81,11 @@ fun CompanionPickerScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(scheme.surface)
-                    .layerBackdrop(backdrop = pageBackdrop),
+                    .layerBackdrop(
+                        backdrop = pageBackdrop,
+                        recordKey = listOf(isDark, useDynamicBg, auroraVersion, activeCompanionId, showOnStar, settleTick),
+                        mustRecord = { listState.isScrollInProgress || scrollBehavior.edge.overScrollPx != 0f },
+                    ),
             ) {
                 GlazeStaticAuroraBackground(
                     isFullSize = true,
@@ -92,7 +101,7 @@ fun CompanionPickerScreen(
                             .scrollEdge(listState, scrollBehavior)
                             .scrollEndHaptic(),
                         contentPadding = PaddingValues(
-                            top = topBarH + 12.dp,
+                            top = topBarContentTopPadding(scrollBehavior),
                             start = 16.dp,
                             end = 16.dp,
                             bottom = navBottom + 28.dp,

@@ -459,12 +459,14 @@ private class CrystalGlRenderer {
         GLES30.glBindVertexArray(emptyVao)
         GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3)
 
-        // 相机与旋转矩阵
+        // 相机与旋转矩阵（竖屏宽高比自适应拉远并微移视觉中心，确保宝石完整居中不被左右/底尖裁切）
         val aspect = width.toFloat() / height.coerceAtLeast(1)
-        Matrix.perspectiveM(proj, 0, 36f, aspect, 0.2f, 20f)
-        val bobY = sin(time * 1.4f) * 0.05f
-        val camZ = if (useCutStar) 3.9f else 3.7f
-        Matrix.setLookAtM(view, 0, 0f, 0.12f, camZ, 0f, bobY, 0f, 0f, 1f, 0f)
+        Matrix.perspectiveM(proj, 0, 36f, aspect, 0.2f, 24f)
+        val bobY = sin(time * 1.4f) * 0.04f
+        val baseZ = if (useCutStar) 4.15f else 4.0f
+        val camZ = if (aspect < 0.85f) baseZ * (0.85f / aspect.coerceAtLeast(0.42f)) else baseZ
+        val lookY = if (useCutStar) 0f else -0.14f
+        Matrix.setLookAtM(view, 0, 0f, 0.26f + lookY, camZ, 0f, bobY + lookY, 0f, 0f, 1f, 0f)
         Matrix.setIdentityM(model, 0)
         Matrix.translateM(model, 0, 0f, bobY, 0f)
         Matrix.rotateM(model, 0, (rotPitch * 180f / PI.toFloat()), 1f, 0f, 0f)

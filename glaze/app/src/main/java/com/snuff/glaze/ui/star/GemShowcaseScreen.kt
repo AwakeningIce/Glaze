@@ -36,19 +36,23 @@ import com.haooz.nexioui.icon.extended.ChevronBackward
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.scaffold.Scaffold
 import com.haooz.nexioui.text.NexioText
+import com.haooz.nexioui.theme.NexioDarkColorScheme
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
 import com.haooz.nexioui.topappbar.CollapsibleTopAppBarDefaults
 import com.haooz.nexioui.topappbar.rememberSharedScrollBehavior
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.shape.continuousBackground
-import com.haooz.softglass.shape.continuousClip
 import com.snuff.glaze.data.model.RareGemType
 import com.snuff.glaze.data.model.StarCollectionRecord
 import com.snuff.glaze.data.model.StarQualityLevel
 import com.snuff.glaze.star.audio.StarChimeSynth
 import com.snuff.glaze.star.crystal.CrystalShowcaseSurface
+import com.snuff.glaze.ui.components.GlazeDarkGlassPill
 import com.snuff.glaze.ui.components.rememberGlazeSampleBackdrop
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.unit.DpOffset
+import kotlinx.coroutines.delay
 
 /** 5 颗稀有宝石星 3D 物理折射展示台（6 次内部全内反射 + RGB 色散 + 点击火彩音阶）。 */
 @Composable
@@ -58,7 +62,8 @@ fun GemShowcaseScreen(
     qualityLevel: StarQualityLevel,
     onBack: () -> Unit,
 ) {
-    val pageBackdrop = rememberGlazeSampleBackdrop()
+    val scheme = NexioTheme.colorScheme
+    val pageBackdrop = rememberGlazeSampleBackdrop(recordScale = 0.25f)
     val scrollBehavior = rememberSharedScrollBehavior()
     val ownedGems = remember(starRecords) { starRecords.mapNotNull { it.rareGemType }.toSet() }
 
@@ -67,10 +72,18 @@ fun GemShowcaseScreen(
     }
     var activeGem by remember { mutableStateOf(initialGem) }
     val unlocked = activeGem in ownedGems
+    var gemSampleTick by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(activeGem) {
+        gemSampleTick++
         if (unlocked) {
             StarChimeSynth.playRareGemFanfare(activeGem)
+        }
+    }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(400L)
+            gemSampleTick++
         }
     }
 
@@ -87,7 +100,10 @@ fun GemShowcaseScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(Color(0xFF060A18))
-                    .layerBackdrop(backdrop = pageBackdrop),
+                    .layerBackdrop(
+                        backdrop = pageBackdrop,
+                        recordKey = listOf(activeGem, unlocked, gemSampleTick),
+                    ),
             ) {
                 CrystalShowcaseSurface(
                     modifier = Modifier.fillMaxSize(),
@@ -100,25 +116,31 @@ fun GemShowcaseScreen(
                 )
             }
 
-            // 顶栏
-            CollapsibleTopAppBar(
-                title = "稀有宝石展台",
-                scrollBehavior = scrollBehavior,
-                startAction = { backdropAlpha, shadowAlpha ->
-                    IconButton(
-                        onClick = onBack,
-                        backdrop = pageBackdrop,
-                        icon = NexioIcons.ChevronBackward,
-                        contentDescription = "返回",
-                        backdropAlpha = backdropAlpha,
-                        shadowAlpha = shadowAlpha,
-                    )
-                },
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .padding(top = statusTop.coerceAtLeast(0.dp) - statusTop.coerceAtLeast(0.dp)),
-            )
+            // 顶栏（深色主题上下文确保深青绿宝石舞台上标题与返回箭头高对比度清晰）
+            NexioTheme(
+                isDark = true,
+                colorScheme = NexioDarkColorScheme.copy(primary = scheme.primary),
+            ) {
+                CollapsibleTopAppBar(
+                    title = "稀有宝石展台",
+                    showLargeTitle = false,
+                    scrollBehavior = scrollBehavior,
+                    startAction = { backdropAlpha, shadowAlpha ->
+                        IconButton(
+                            onClick = onBack,
+                            backdrop = pageBackdrop,
+                            icon = NexioIcons.ChevronBackward,
+                            contentDescription = "返回",
+                            iconOffset = DpOffset((-2).dp, 0.dp),
+                            backdropAlpha = backdropAlpha,
+                            shadowAlpha = shadowAlpha,
+                        )
+                    },
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth(),
+                )
+            }
 
             // 底部宝石信息卡与 5 颗宝石切换器
             Column(
@@ -141,35 +163,27 @@ fun GemShowcaseScreen(
                     RareGemType.entries.forEach { gem ->
                         val selected = gem == activeGem
                         val owned = gem in ownedGems
-                        Box(
-                            modifier = Modifier
-                                .continuousClip(999.dp)
-                                .continuousBackground(
-                                    color = if (selected) Color(gem.colorArgb).copy(alpha = 0.42f) else Color(0x88101A38),
-                                    cornerRadius = 999.dp,
-                                )
-                                .clickable { activeGem = gem }
-                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                        GlazeDarkGlassPill(
+                            onClick = { activeGem = gem },
+                            backdrop = pageBackdrop,
+                            selected = selected,
+                            accentTint = Color(gem.colorArgb),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(10.dp)
-                                        .continuousBackground(
-                                            color = if (owned) Color(gem.colorArgb) else Color.White.copy(alpha = 0.35f),
-                                            cornerRadius = 999.dp,
-                                        ),
-                                )
-                                NexioText(
-                                    text = gem.title,
-                                    style = NexioTheme.textStyles.footnote1,
-                                    fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-                                    color = Color.White.copy(alpha = if (selected) 1f else 0.78f),
-                                )
-                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(9.dp)
+                                    .continuousBackground(
+                                        color = if (owned) Color(gem.colorArgb) else Color.White.copy(alpha = 0.42f),
+                                        cornerRadius = 999.dp,
+                                    ),
+                            )
+                            NexioText(
+                                text = gem.title,
+                                style = NexioTheme.textStyles.footnote1,
+                                fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                                color = Color.White.copy(alpha = if (selected) 1f else 0.82f),
+                            )
                         }
                     }
                 }

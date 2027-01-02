@@ -51,6 +51,7 @@ import com.haooz.nexioui.searchbar.InputField
 import com.haooz.nexioui.searchbar.SearchBar
 import com.haooz.nexioui.segmentedcontrol.SegmentedControl
 import com.haooz.nexioui.text.NexioText
+import com.haooz.nexioui.theme.NexioDarkColorScheme
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
 import com.haooz.nexioui.topappbar.CollapsibleTopAppBarDefaults
@@ -386,27 +387,32 @@ internal fun BoxScope.GlazeMainTopBar(
                                         }
 
                                         GlazeMainTab.STAR -> {
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top))
-                                                    .height(CollapsibleTopAppBarDefaults.CollapsedHeight)
-                                                    .padding(start = startPadding, end = endPadding),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                            NexioTheme(
+                                                isDark = true,
+                                                colorScheme = NexioDarkColorScheme.copy(primary = scheme.primary),
                                             ) {
-                                                NexioText(
-                                                    text = "星空",
-                                                    fontSize = 30.sp,
-                                                    fontWeight = FontWeight.Normal,
-                                                    color = androidx.compose.ui.graphics.Color.White,
-                                                    maxLines = 1,
-                                                )
-                                                StarTopBarActions(
-                                                    pageBackdrop = pageBackdrop,
-                                                    alphaProvider = topBarMaterial.alpha,
-                                                    onOpenStarArchive = onOpenStarArchive,
-                                                )
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top))
+                                                        .height(CollapsibleTopAppBarDefaults.CollapsedHeight)
+                                                        .padding(start = startPadding, end = endPadding),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                ) {
+                                                    NexioText(
+                                                        text = "星空",
+                                                        fontSize = 30.sp,
+                                                        fontWeight = FontWeight.Normal,
+                                                        color = androidx.compose.ui.graphics.Color.White,
+                                                        maxLines = 1,
+                                                    )
+                                                    StarTopBarActions(
+                                                        pageBackdrop = pageBackdrop,
+                                                        alphaProvider = topBarMaterial.alpha,
+                                                        onOpenStarArchive = onOpenStarArchive,
+                                                    )
+                                                }
                                             }
                                         }
 

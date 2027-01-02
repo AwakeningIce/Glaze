@@ -47,6 +47,7 @@ import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
 import com.haooz.nexioui.topappbar.CollapsibleTopAppBarDefaults
 import com.haooz.nexioui.topappbar.rememberSharedScrollBehavior
+import com.haooz.nexioui.topappbar.topBarContentTopPadding
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.snuff.glaze.data.model.GuardShieldPreset
 import com.snuff.glaze.data.prefs.GlazePreferences
@@ -54,7 +55,9 @@ import com.snuff.glaze.data.prefs.GlazeSettings
 import com.snuff.glaze.data.repository.GuardStarRepository
 import com.snuff.glaze.ui.components.GlazeChoiceChip
 import com.snuff.glaze.ui.components.GlazeStaticAuroraBackground
+import com.snuff.glaze.ui.components.rememberGlazeAuroraVersion
 import com.snuff.glaze.ui.components.rememberGlazeSampleBackdrop
+import com.snuff.glaze.ui.components.rememberScrollSettleTick
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -70,10 +73,12 @@ fun GuardShieldSettingsScreen(
 ) {
     val scheme = NexioTheme.colorScheme
     val isDark = NexioTheme.isDark
-    val pageBackdrop = rememberGlazeSampleBackdrop()
+    val pageBackdrop = rememberGlazeSampleBackdrop(recordScale = 0.35f)
     val dialogBackdrop = overlayDialogBackdrop(pageBackdrop)
     val scrollBehavior = rememberSharedScrollBehavior()
     val listState = rememberLazyListState()
+    val settleTick = rememberScrollSettleTick(listState)
+    val auroraVersion = rememberGlazeAuroraVersion()
 
     var showAddPreset by remember { mutableStateOf(false) }
     var newTitle by remember { mutableStateOf("") }
@@ -92,7 +97,11 @@ fun GuardShieldSettingsScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(scheme.surface)
-                    .layerBackdrop(backdrop = pageBackdrop),
+                    .layerBackdrop(
+                        backdrop = pageBackdrop,
+                        recordKey = listOf(isDark, settings.useDynamicBg, auroraVersion, presets.size, settleTick),
+                        mustRecord = { listState.isScrollInProgress || scrollBehavior.edge.overScrollPx != 0f },
+                    ),
             ) {
                 GlazeStaticAuroraBackground(
                     isFullSize = true,
@@ -108,7 +117,7 @@ fun GuardShieldSettingsScreen(
                             .scrollEdge(listState, scrollBehavior)
                             .scrollEndHaptic(),
                         contentPadding = PaddingValues(
-                            top = topBarH + 12.dp,
+                            top = topBarContentTopPadding(scrollBehavior),
                             start = 16.dp,
                             end = 16.dp,
                             bottom = navBottom + 28.dp,

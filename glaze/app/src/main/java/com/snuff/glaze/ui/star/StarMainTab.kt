@@ -32,6 +32,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -59,6 +60,7 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
 import com.haooz.softglass.backdrop.GlassBackdrop
+import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.shape.continuousBackground
 import com.haooz.softglass.shape.continuousClip
 import com.snuff.glaze.data.model.BadgeMilestone
@@ -75,7 +77,9 @@ import com.snuff.glaze.star.wallpaper.StarryPhotoExporter
 import com.snuff.glaze.star.companion.CompanionCatalog
 import com.snuff.glaze.star.wallpaper.StarryWallpaperService
 import com.snuff.glaze.ui.components.GlazeChoiceChip
+import com.snuff.glaze.ui.components.GlazeDarkGlassPill
 import com.snuff.glaze.ui.components.GlazeEmptyCard
+import com.snuff.glaze.ui.components.rememberGlazeSampleBackdrop
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -119,6 +123,8 @@ fun StarMainTab(
     val scope = rememberCoroutineScope()
     val scheme = NexioTheme.colorScheme
     val controller = rememberStarrySceneController()
+    val starBackdrop = rememberGlazeSampleBackdrop(recordScale = 0.25f)
+    var starSampleTick by remember { mutableIntStateOf(0) }
 
     var hideChrome by remember { mutableStateOf(false) }
     var planetMode by remember { mutableStateOf(false) }
@@ -129,6 +135,15 @@ fun StarMainTab(
     var capturing by remember { mutableStateOf(false) }
     var companionGreeting by remember { mutableStateOf<String?>(null) }
     val activeCompanion = remember(activeCompanionId) { CompanionCatalog.byId(activeCompanionId) }
+
+    LaunchedEffect(isSceneActive, planetMode, activePlanetId) {
+        if (!isSceneActive) return@LaunchedEffect
+        starSampleTick++
+        while (true) {
+            delay(350L)
+            starSampleTick++
+        }
+    }
 
     LaunchedEffect(companionGreeting) {
         if (companionGreeting != null) {
@@ -179,20 +194,29 @@ fun StarMainTab(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // 1. 底层全屏实时 OpenGL ES 3.0 星空渲染表面
-        StarryGlSurface(
-            modifier = Modifier.fillMaxSize(),
-            controller = controller,
-            isActive = isSceneActive,
-            interactive = true,
-            qualityLevel = qualityLevel,
-            litStarTotal = totalStars,
-            syncRealLocation = syncRealLocation,
-            focusTrailMode = false,
-            planetMode = planetMode,
-            activePlanetId = activePlanetId,
-            focusedConstellationIdx = if (pendingFocusConstellationIdx >= 0) pendingFocusConstellationIdx else currentConstIdx,
-        )
+        // 1. 底层全屏实时 OpenGL ES 3.0 星空渲染表面（挂低分采样层供悬浮 SoftGlass 液态玻璃控件复用）
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .layerBackdrop(
+                    backdrop = starBackdrop,
+                    recordKey = listOf(starSampleTick, planetMode, activePlanetId, qualityLevel),
+                ),
+        ) {
+            StarryGlSurface(
+                modifier = Modifier.fillMaxSize(),
+                controller = controller,
+                isActive = isSceneActive,
+                interactive = true,
+                qualityLevel = qualityLevel,
+                litStarTotal = totalStars,
+                syncRealLocation = syncRealLocation,
+                focusTrailMode = false,
+                planetMode = planetMode,
+                activePlanetId = activePlanetId,
+                focusedConstellationIdx = if (pendingFocusConstellationIdx >= 0) pendingFocusConstellationIdx else currentConstIdx,
+            )
+        }
 
         // 顶部柔和暗渐变保障白色文字可读性（不阻挡触摸）
         if (!hideChrome) {
@@ -215,19 +239,18 @@ fun StarMainTab(
 
         // 2. 纯享隐藏 UI 模式提示：轻触右上恢复
         if (hideChrome) {
-            Box(
+            GlazeDarkGlassPill(
+                onClick = { hideChrome = false },
+                backdrop = starBackdrop,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(top = topPadding + 10.dp, end = endPadding)
-                    .continuousClip(999.dp)
-                    .continuousBackground(Color(0x660B1530), 999.dp)
-                    .clickable { hideChrome = false }
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                    .padding(top = topPadding + 10.dp, end = endPadding),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
             ) {
                 NexioText(
                     text = "显示控制",
                     style = NexioTheme.textStyles.footnote1,
-                    color = Color.White.copy(alpha = 0.92f),
+                    color = Color.White.copy(alpha = 0.94f),
                 )
             }
         }
@@ -283,6 +306,7 @@ fun StarMainTab(
                 ) {
                     StarFloatingPill(
                         label = if (planetMode) "回星空" else "看行星",
+                        backdrop = starBackdrop,
                         onClick = {
                             if (planetMode) {
                                 planetMode = false
@@ -295,6 +319,7 @@ fun StarMainTab(
                     )
                     StarFloatingPill(
                         label = if (capturing) "保存中…" else "拍星空",
+                        backdrop = starBackdrop,
                         onClick = {
                             if (capturing) return@StarFloatingPill
                             capturing = true
@@ -326,6 +351,7 @@ fun StarMainTab(
                     )
                     StarFloatingPill(
                         label = "分享",
+                        backdrop = starBackdrop,
                         onClick = {
                             controller.captureFrame { bmp ->
                                 if (bmp == null) {
@@ -345,10 +371,12 @@ fun StarMainTab(
                     )
                     StarFloatingPill(
                         label = "设壁纸",
+                        backdrop = starBackdrop,
                         onClick = { StarryWallpaperService.openLiveWallpaperChooser(context) },
                     )
                     StarFloatingPill(
                         label = if (syncRealLocation) "定位·开" else "定位·关",
+                        backdrop = starBackdrop,
                         onClick = {
                             if (syncRealLocation) {
                                 onSyncRealLocationChange(false)
@@ -361,6 +389,7 @@ fun StarMainTab(
                     )
                     StarFloatingPill(
                         label = "纯享",
+                        backdrop = starBackdrop,
                         onClick = { hideChrome = true },
                     )
                 }
@@ -383,35 +412,27 @@ fun StarMainTab(
                         ) {
                             SolarPlanetCatalog.PLANETS.forEach { planet ->
                                 val selected = planet.id == activePlanetId
-                                Box(
-                                    modifier = Modifier
-                                        .continuousClip(999.dp)
-                                        .continuousBackground(
-                                            color = if (selected) Color(planet.atmosphereColorArgb).copy(alpha = 0.36f) else Color(0x660B1530),
-                                            cornerRadius = 999.dp,
-                                        )
-                                        .clickable {
-                                            activePlanetId = planet.id
-                                            controller.switchPlanet(planet.id, triggerArrival = true)
-                                        }
-                                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                                GlazeDarkGlassPill(
+                                    onClick = {
+                                        activePlanetId = planet.id
+                                        controller.switchPlanet(planet.id, triggerArrival = true)
+                                    },
+                                    backdrop = starBackdrop,
+                                    selected = selected,
+                                    accentTint = Color(planet.atmosphereColorArgb),
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                                 ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(10.dp)
-                                                .continuousBackground(Color(planet.baseColorArgb), 999.dp),
-                                        )
-                                        NexioText(
-                                            text = planet.nameZh,
-                                            style = NexioTheme.textStyles.footnote1,
-                                            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-                                            color = Color.White.copy(alpha = if (selected) 1f else 0.78f),
-                                        )
-                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .size(9.dp)
+                                            .continuousBackground(Color(planet.baseColorArgb), 999.dp),
+                                    )
+                                    NexioText(
+                                        text = planet.nameZh,
+                                        style = NexioTheme.textStyles.footnote1,
+                                        fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                                        color = Color.White.copy(alpha = if (selected) 1f else 0.82f),
+                                    )
                                 }
                             }
                         }
@@ -438,31 +459,27 @@ fun StarMainTab(
                                     )
                                 }
                             }
-                            Row(
-                                modifier = Modifier
-                                    .continuousClip(999.dp)
-                                    .continuousBackground(Color(0x880B1633), 999.dp)
-                                    .clickable {
-                                        companionGreeting = if (companionGreeting == null) {
-                                            activeCompanion.greeting
-                                        } else {
-                                            activeCompanion.nightLine
-                                        }
-                                        controller.triggerRipple(0.22f, 0.78f, 0.85f)
+                            GlazeDarkGlassPill(
+                                onClick = {
+                                    companionGreeting = if (companionGreeting == null) {
+                                        activeCompanion.greeting
+                                    } else {
+                                        activeCompanion.nightLine
                                     }
-                                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    controller.triggerRipple(0.22f, 0.78f, 0.85f)
+                                },
+                                backdrop = starBackdrop,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(10.dp)
+                                        .size(9.dp)
                                         .continuousBackground(Color(activeCompanion.primaryArgb), 999.dp),
                                 )
                                 NexioText(
                                     text = activeCompanion.name,
                                     style = NexioTheme.textStyles.footnote2,
-                                    color = Color.White.copy(alpha = 0.90f),
+                                    color = Color.White.copy(alpha = 0.94f),
                                 )
                             }
                         }
@@ -476,22 +493,21 @@ fun StarMainTab(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .continuousClip(999.dp)
-                                .continuousBackground(Color(0x8A0D1836), 999.dp)
-                                .clickable { showDrawer = true }
-                                .padding(horizontal = 16.dp, vertical = 11.dp),
+                        GlazeDarkGlassPill(
+                            onClick = { showDrawer = true },
+                            backdrop = starBackdrop,
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                         ) {
                             NexioText(
                                 text = "星光图鉴 · 宝石 ${ownedGems.size}/5 · 徽章 ${milestoneState.unlockedBadges.size}/7",
                                 style = NexioTheme.textStyles.footnote1,
                                 color = Color.White.copy(alpha = 0.94f),
+                                maxLines = 1,
                             )
                         }
-                        StarFloatingPill(label = "宝石", onClick = { onOpenGemShowcase(null) })
-                        StarFloatingPill(label = "徽章", onClick = onOpenBadgeShowcase)
+                        StarFloatingPill(label = "宝石", backdrop = starBackdrop, onClick = { onOpenGemShowcase(null) })
+                        StarFloatingPill(label = "徽章", backdrop = starBackdrop, onClick = onOpenBadgeShowcase)
                     }
                 }
             }
@@ -879,19 +895,19 @@ fun StarMainTab(
 @Composable
 private fun StarFloatingPill(
     label: String,
+    backdrop: GlassBackdrop?,
     onClick: () -> Unit,
 ) {
-    Box(
-        modifier = Modifier
-            .continuousClip(999.dp)
-            .continuousBackground(color = Color(0x780B1530), cornerRadius = 999.dp)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 7.dp),
+    GlazeDarkGlassPill(
+        onClick = onClick,
+        backdrop = backdrop,
+        contentPadding = PaddingValues(horizontal = 13.dp, vertical = 8.dp),
     ) {
         NexioText(
             text = label,
             style = NexioTheme.textStyles.footnote2,
-            color = Color.White.copy(alpha = 0.92f),
+            color = Color.White.copy(alpha = 0.94f),
+            maxLines = 1,
         )
     }
 }

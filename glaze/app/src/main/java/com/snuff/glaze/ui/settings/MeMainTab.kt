@@ -171,10 +171,10 @@ fun rememberMeSettingEntries(
             ),
             MeSettingEntry(
                 title = "桌面小组件",
-                summary = "待办清单、专注概览与倒数日小组件预览及一键添加",
-                keywords = "小组件 桌面 widget hyperos 小米 卡片 倒数日 待办 专注 添加",
+                summary = "待办清单、专注概览、倒数日、星座进度与星星总数小组件预览及一键添加",
+                keywords = "小组件 桌面 widget hyperos 小米 卡片 倒数日 待办 专注 星座 星星 添加",
                 iconRes = R.drawable.ic_me_widgets,
-                trailingText = "3 款",
+                trailingText = "5 款",
                 group = 0,
                 routeKey = "widgets",
                 onClick = onOpenWidgets,

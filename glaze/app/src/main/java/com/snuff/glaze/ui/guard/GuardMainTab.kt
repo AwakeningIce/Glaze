@@ -25,7 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -256,8 +256,10 @@ fun GuardMainTab(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             SmallTitle("想少用的应用")
-                            FlatTextButton(
-                                text = "+ 批量添加",
+                            GlazeChoiceChip(
+                                label = "+ 批量添加",
+                                selected = false,
+                                elevated = true,
                                 onClick = { onOpenAppPicker("limit") },
                             )
                         }
@@ -357,8 +359,10 @@ fun GuardMainTab(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             SmallTitle("浏览器网址拦截")
-                            FlatTextButton(
-                                text = "+ 添加网站",
+                            GlazeChoiceChip(
+                                label = "+ 添加网站",
+                                selected = false,
+                                elevated = true,
                                 onClick = { showAddWebsite = true },
                             )
                         }
@@ -453,8 +457,10 @@ fun GuardMainTab(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             SmallTitle("想多用的正向应用")
-                            FlatTextButton(
-                                text = "+ 添加应用",
+                            GlazeChoiceChip(
+                                label = "+ 添加应用",
+                                selected = false,
+                                elevated = true,
                                 onClick = { onOpenAppPicker("suggested") },
                             )
                         }
@@ -515,8 +521,10 @@ fun GuardMainTab(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             SmallTitle("定时屏蔽时段")
-                            FlatTextButton(
-                                text = "+ 新建时段",
+                            GlazeChoiceChip(
+                                label = "+ 新建时段",
+                                selected = false,
+                                elevated = true,
                                 onClick = { showCreateSchedule = true },
                             )
                         }
