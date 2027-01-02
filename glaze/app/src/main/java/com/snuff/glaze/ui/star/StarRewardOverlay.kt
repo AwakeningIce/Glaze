@@ -93,7 +93,9 @@ fun StarRewardOverlay(
         when {
             gem != null -> StarChimeSynth.playRareGemFanfare(gem)
             record.ordinal % StarConstellationCatalog.STARS_PER_CONSTELLATION == 0 ->
-                StarChimeSynth.playConstellationCompleteChord()
+                StarChimeSynth.playConstellationCompleteChord(
+                    StarConstellationCatalog.constellationIndexForOrdinal(record.ordinal),
+                )
             else -> StarChimeSynth.playStarLitChime(record.ordinal)
         }
         launch {

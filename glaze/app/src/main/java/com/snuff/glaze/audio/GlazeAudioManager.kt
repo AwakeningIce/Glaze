@@ -11,6 +11,7 @@ import android.os.VibratorManager
 import com.snuff.glaze.R
 import com.snuff.glaze.audio.spectrum.OfflineSpectrumExtractor
 import com.snuff.glaze.data.model.AudioPlayMode
+import com.snuff.glaze.star.pack.StarPauseAssetLocator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -19,10 +20,16 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
+enum class AudioCategory { STAR_AMBIENT, CLASSIC }
+
 data class AudioPreset(
     val key: String,
     val label: String,
-    val resId: Int,
+    val resId: Int = 0,
+    val assetPath: String? = null,
+    val spectrumAssetPath: String? = null,
+    val subtitle: String = "",
+    val category: AudioCategory = AudioCategory.CLASSIC,
 )
 
 /**
@@ -82,12 +89,21 @@ class GlazeAudioManager(private val context: Context) {
         currentBgmKey = key
         _activeBgmKey.value = key
 
-        val presetResId = BGM_PRESETS.firstOrNull { it.key == key }?.resId
-        loadSpectrumAsync(effectiveKey, presetResId, if (key == "custom") customUri else "")
+        val preset = findPreset(key)
+        val presetResId = preset?.resId?.takeIf { it != 0 }
+        val presetAssetPath = preset?.assetPath
+        val presetSpectrumPath = preset?.spectrumAssetPath
+        loadSpectrumAsync(
+            audioKey = effectiveKey,
+            resId = presetResId,
+            uriStr = if (key == "custom") customUri else "",
+            precomputedAssetPath = presetSpectrumPath,
+        )
 
         runCatching {
             val player = createPlayer(
                 resId = presetResId,
+                assetPath = presetAssetPath,
                 uriStr = if (key == "custom") customUri else "",
                 looping = (playMode == AudioPlayMode.REPEAT_ONE),
             ) ?: return
@@ -132,7 +148,8 @@ class GlazeAudioManager(private val context: Context) {
     }
 
     private fun playableTrackKeys(customUri: String): List<String> = buildList {
-        BGM_PRESETS.filter { it.key != "none" }.forEach { add(it.key) }
+        CLASSIC_BGM_PRESETS.filter { it.key != "none" }.forEach { add(it.key) }
+        availableStarBgmPresets(context).forEach { add(it.key) }
         if (customUri.isNotBlank()) add("custom")
     }
 
@@ -196,10 +213,21 @@ class GlazeAudioManager(private val context: Context) {
         return true
     }
 
-    private fun loadSpectrumAsync(audioKey: String, resId: Int?, uriStr: String) {
+    private fun loadSpectrumAsync(
+        audioKey: String,
+        resId: Int?,
+        uriStr: String,
+        precomputedAssetPath: String? = null,
+    ) {
         activeSpectrum = null
         scope.launch {
-            val data = OfflineSpectrumExtractor.loadOrExtract(context, audioKey, resId, uriStr)
+            val data = OfflineSpectrumExtractor.loadOrExtract(
+                context = context,
+                audioKey = audioKey,
+                resId = resId,
+                uriStr = uriStr,
+                precomputedAssetPath = precomputedAssetPath,
+            )
             if (currentBgmCompositeKey == audioKey) {
                 activeSpectrum = data
             }
@@ -237,13 +265,31 @@ class GlazeAudioManager(private val context: Context) {
         ringPlayer = null
     }
 
-    private fun createPlayer(resId: Int?, uriStr: String, looping: Boolean): MediaPlayer? {
+    private fun createPlayer(
+        resId: Int?,
+        assetPath: String? = null,
+        uriStr: String,
+        looping: Boolean,
+    ): MediaPlayer? {
         val attrs = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_MEDIA)
             .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
             .build()
 
         return when {
+            !assetPath.isNullOrBlank() -> {
+                val player = MediaPlayer()
+                player.setAudioAttributes(attrs)
+                val ok = StarPauseAssetLocator.applyToMediaPlayer(context, assetPath, player)
+                if (!ok) {
+                    runCatching { player.release() }
+                    return null
+                }
+                player.apply {
+                    isLooping = looping
+                    prepare()
+                }
+            }
             resId != null && resId != 0 -> {
                 val afd = context.resources.openRawResourceFd(resId) ?: return null
                 MediaPlayer().apply {
@@ -280,7 +326,16 @@ class GlazeAudioManager(private val context: Context) {
     }
 
     companion object {
-        val BGM_PRESETS = listOf(
+        private fun starAmbientPreset(key: String, label: String, fileStem: String, subtitle: String) = AudioPreset(
+            key = key,
+            label = label,
+            assetPath = "focus_audio/$fileStem.ogg",
+            spectrumAssetPath = "focus_spectra/$fileStem.u8",
+            subtitle = subtitle,
+            category = AudioCategory.STAR_AMBIENT,
+        )
+
+        val CLASSIC_BGM_PRESETS = listOf(
             AudioPreset("none", "无声", 0),
             AudioPreset("bonfire", "河边篝火", R.raw.bgm_bonfire),
             AudioPreset("wind_leaf", "秋风落叶", R.raw.bgm_wind_leaf),
@@ -289,6 +344,35 @@ class GlazeAudioManager(private val context: Context) {
             AudioPreset("ticking", "时钟滴答", R.raw.bgm_ticking),
             AudioPreset("ticking_soft", "柔和秒针", R.raw.bgm_ticking_soft),
         )
+
+        val STAR_BGM_PRESETS = listOf(
+            starAmbientPreset("sp_dreamingPiano", "梦境钢琴", "focus_dreamingPiano", "柔和星夜琴音"),
+            starAmbientPreset("sp_ambientGuitar", "星空吉他", "focus_ambientGuitar", "舒缓环境原声"),
+            starAmbientPreset("sp_softRain", "细雨轻落", "focus_softRain", "绵密轻柔窗雨"),
+            starAmbientPreset("sp_rainThunder", "夜雨雷鸣", "focus_rainThunder", "远方低沉雨雷"),
+            starAmbientPreset("sp_calmRiver", "静谧溪流", "focus_calmRiver", "清澈缓缓水流"),
+            starAmbientPreset("sp_oceanWaves", "深海潮汐", "focus_oceanWaves", "绵长呼吸海浪"),
+            starAmbientPreset("sp_campfire", "暖夜篝火", "focus_campfire", "温暖木柴噼啪"),
+            starAmbientPreset("sp_silentNight", "寂静星夜", "focus_silentNight", "深夜空灵底噪"),
+            starAmbientPreset("sp_cityNight", "城市微夜", "focus_cityNight", "远处轻柔街灯"),
+            starAmbientPreset("sp_midnightTravel", "午夜漫游", "focus_midnightTravel", "沉浸低频氛围"),
+            starAmbientPreset("sp_rainyDayChillhop", "雨日节拍", "focus_rainyDayChillhop", "微雨松弛律动"),
+            starAmbientPreset("sp_nightNoir", "暗夜爵士", "focus_nightNoir", "复古夜幕氛围"),
+            starAmbientPreset("sp_chromaticWaves", "极光声浪", "focus_chromaticWaves", "色彩泛音涟漪"),
+            starAmbientPreset("sp_coolDown", "舒缓降噪", "focus_coolDown", "平静收敛心神"),
+            starAmbientPreset("sp_pureRelaxation", "纯粹松弛", "focus_pureRelaxation", "温润冥想铺底"),
+            starAmbientPreset("sp_redNoise", "深红噪音", "focus_redNoise", "厚实低频掩蔽"),
+        )
+
+        val BGM_PRESETS = CLASSIC_BGM_PRESETS + STAR_BGM_PRESETS
+
+        fun findPreset(key: String): AudioPreset? = BGM_PRESETS.firstOrNull { it.key == key }
+
+        fun availableStarBgmPresets(context: Context): List<AudioPreset> =
+            STAR_BGM_PRESETS.filter { preset ->
+                val p = preset.assetPath ?: return@filter false
+                StarPauseAssetLocator.exists(context, p)
+            }
 
         val RING_PRESETS = listOf(
             AudioPreset("mute", "静音", 0),

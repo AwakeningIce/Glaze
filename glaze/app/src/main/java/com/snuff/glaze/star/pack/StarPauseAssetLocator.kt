@@ -2,6 +2,8 @@ package com.snuff.glaze.star.pack
 
 import android.content.Context
 import android.content.res.AssetFileDescriptor
+import android.media.MediaPlayer
+import java.io.File
 import java.io.InputStream
 import java.util.concurrent.ConcurrentHashMap
 
@@ -78,6 +80,56 @@ object StarPauseAssetLocator {
     fun openFdOrNull(context: Context, relPath: String): AssetFileDescriptor? {
         val path = fullPath(relPath)
         return runCatching { context.assets.openFd(path) }.getOrNull()
+    }
+
+    /**
+     * 安全获取本地媒体文件：若资产存在，按需流式解压缓存至 `cacheDir/starpause_media/` 并复用。
+     * 缺失或拷贝失败返回 null。
+     */
+    fun resolveMediaFileOrNull(context: Context, relPath: String): File? {
+        val cleaned = relPath.trimStart('/', '\\').replace('\\', '/')
+            .removePrefix("$PACK_ROOT/")
+        if (!exists(context, cleaned)) return null
+        val target = File(context.cacheDir, "starpause_media/$cleaned")
+        if (target.exists() && target.length() > 0L) return target
+        return runCatching {
+            target.parentFile?.let { dir -> if (!dir.exists()) dir.mkdirs() }
+            val tmp = File(target.parentFile, "${target.name}.tmp")
+            openStreamOrNull(context, cleaned)?.use { input ->
+                tmp.outputStream().use { output -> input.copyTo(output, bufferSize = 32 * 1024) }
+            } ?: return null
+            if (tmp.length() <= 0L) {
+                tmp.delete()
+                return null
+            }
+            if (!tmp.renameTo(target)) {
+                tmp.copyTo(target, overwrite = true)
+                tmp.delete()
+            }
+            target
+        }.getOrNull()
+    }
+
+    /**
+     * 将 `starpause_pack` 中的音视频资产安全绑定到 `MediaPlayer` 数据源。
+     * 优先通过 `openFdOrNull` 零拷贝直读；若不可用则回退到 `cacheDir/starpause_media/` 缓存文件。
+     */
+    fun applyToMediaPlayer(context: Context, relPath: String, player: MediaPlayer): Boolean {
+        val cleaned = relPath.trimStart('/', '\\').replace('\\', '/')
+            .removePrefix("$PACK_ROOT/")
+        if (!exists(context, cleaned)) return false
+        val fdOk = runCatching {
+            openFdOrNull(context, cleaned)?.use { afd ->
+                player.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+                true
+            } ?: false
+        }.getOrDefault(false)
+        if (fdOk) return true
+        val file = resolveMediaFileOrNull(context, cleaned) ?: return false
+        return runCatching {
+            player.setDataSource(file.absolutePath)
+            true
+        }.getOrDefault(false)
     }
 
     /** 清理探测缓存（供热更新资源包后重新检测）。 */

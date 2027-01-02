@@ -3,6 +3,7 @@ package com.snuff.glaze
 import android.app.Application
 import android.content.ComponentCallbacks2
 import com.snuff.glaze.diag.GlazeDiagnostics
+import com.snuff.glaze.star.audio.StarChimeSynth
 import com.snuff.glaze.ui.components.clearGlazeAuroraCache
 
 class GlazeApplication : Application() {
@@ -12,6 +13,7 @@ class GlazeApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         GlazeDiagnostics.init(this)
+        StarChimeSynth.init(this)
         container = AppContainer(this).apply { preloadAsync() }
     }
 

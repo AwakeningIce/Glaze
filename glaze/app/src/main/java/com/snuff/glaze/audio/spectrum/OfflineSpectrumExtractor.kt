@@ -5,6 +5,7 @@ import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
+import com.snuff.glaze.star.pack.StarPauseAssetLocator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -47,13 +48,32 @@ object OfflineSpectrumExtractor {
         return File(spectrumDir(context), "sp_$safeHash.u8")
     }
 
-    /** 优先从磁盘缓存读取；若无则异步解码提取（失败自动生成柔和确定性回退曲线）。 */
+    /**
+     * 优先从 StarPause 预计算 `.u8` 频谱资产（30fps × 5 频段平滑重采样至 6 频段）直读，
+     * 否则从磁盘缓存读取；若无则异步解码提取（失败自动生成柔和确定性回退曲线）。
+     */
     suspend fun loadOrExtract(
         context: Context,
         audioKey: String,
         resId: Int?,
         uriStr: String,
+        precomputedAssetPath: String? = null,
     ): SpectrumData = withContext(Dispatchers.IO) {
+        if (!precomputedAssetPath.isNullOrBlank()) {
+            val raw5 = StarPauseAssetLocator.openBytesOrNull(context, precomputedAssetPath)
+            if (raw5 != null && raw5.size >= 5 * 10) {
+                val resampled = resampleFiveToSixBands(raw5)
+                val frames = resampled.size / BAND_COUNT
+                return@withContext SpectrumData(
+                    bytes = resampled,
+                    fps = FPS,
+                    bandCount = BAND_COUNT,
+                    durationMs = (frames * 1000L) / FPS,
+                    filePath = precomputedAssetPath,
+                )
+            }
+        }
+
         val outFile = cacheFileFor(context, audioKey)
         if (outFile.exists() && outFile.length() >= BAND_COUNT * 10L) {
             val bytes = outFile.readBytes()
@@ -78,6 +98,28 @@ object OfflineSpectrumExtractor {
             durationMs = (frames * 1000L) / FPS,
             filePath = outFile.absolutePath,
         )
+    }
+
+    /** 将 StarPause `manifest.json` 定义的 30fps × 5 频段 `.u8` 平滑插值映射至 6 频段。 */
+    private fun resampleFiveToSixBands(raw5: ByteArray): ByteArray {
+        val frameCount = raw5.size / 5
+        val out = ByteArray(frameCount * BAND_COUNT)
+        for (f in 0 until frameCount) {
+            val src = f * 5
+            val b0 = raw5[src].toInt() and 0xFF
+            val b1 = raw5[src + 1].toInt() and 0xFF
+            val b2 = raw5[src + 2].toInt() and 0xFF
+            val b3 = raw5[src + 3].toInt() and 0xFF
+            val b4 = raw5[src + 4].toInt() and 0xFF
+            val dst = f * BAND_COUNT
+            out[dst] = b0.toByte()
+            out[dst + 1] = (b0 * 0.35f + b1 * 0.65f).toInt().coerceIn(0, 255).toByte()
+            out[dst + 2] = (b1 * 0.65f + b2 * 0.35f).toInt().coerceIn(0, 255).toByte()
+            out[dst + 3] = (b2 * 0.45f + b3 * 0.55f).toInt().coerceIn(0, 255).toByte()
+            out[dst + 4] = (b3 * 0.70f + b4 * 0.30f).toInt().coerceIn(0, 255).toByte()
+            out[dst + 5] = b4.toByte()
+        }
+        return out
     }
 
     private fun extractViaMediaCodec(

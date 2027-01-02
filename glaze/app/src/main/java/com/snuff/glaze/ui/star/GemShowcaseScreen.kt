@@ -78,6 +78,14 @@ fun GemShowcaseScreen(
             controllerCompat?.isAppearanceLightStatusBars = !themeIsDark
         }
     }
+    // 转场动画末期旧页 onDispose 可能覆盖状态栏颜色，稳定后再次重申
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(150L)
+        val window = (context as? Activity)?.window
+        window?.let { WindowCompat.getInsetsController(it, it.decorView).isAppearanceLightStatusBars = false }
+        kotlinx.coroutines.delay(300L)
+        window?.let { WindowCompat.getInsetsController(it, it.decorView).isAppearanceLightStatusBars = false }
+    }
     val scrollBehavior = rememberSharedScrollBehavior()
     val ownedGems = remember(starRecords) { starRecords.mapNotNull { it.rareGemType }.toSet() }
 

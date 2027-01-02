@@ -45,8 +45,8 @@ android {
         applicationId = "com.snuff.glaze"
         minSdk = 26
         targetSdk = 36
-        versionCode = 70
-        versionName = "beta-0.57"
+        versionCode = 71
+        versionName = "beta-0.58"
 
         // 公开包默认不包含任何私有同步令牌
         buildConfigField("String", "BUILTIN_GITHUB_REPO", quoteForBuildConfig("AwakeningIce/glaze-cloud"))
@@ -110,6 +110,10 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+
+    androidResources {
+        noCompress += listOf("mp4", "ogg", "m4a", "u8", "bin", "mesh", "rgba16f", "z")
     }
 
     packaging {

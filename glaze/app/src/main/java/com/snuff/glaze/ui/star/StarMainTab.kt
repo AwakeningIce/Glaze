@@ -13,6 +13,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -37,6 +38,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -44,7 +46,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -78,6 +83,7 @@ import com.snuff.glaze.star.astronomy.SolarPlanetCatalog
 import com.snuff.glaze.star.engine.StarryGlSurface
 import com.snuff.glaze.star.engine.rememberStarrySceneController
 import com.snuff.glaze.star.wallpaper.StarryPhotoExporter
+import com.snuff.glaze.star.audio.StarChimeSynth
 import com.snuff.glaze.star.companion.CompanionCatalog
 import com.snuff.glaze.star.wallpaper.StarryWallpaperService
 import com.snuff.glaze.ui.components.GlazeChoiceChip
@@ -139,7 +145,13 @@ fun StarMainTab(
     var showLocationDialog by remember { mutableStateOf(false) }
     var capturing by remember { mutableStateOf(false) }
     var companionGreeting by remember { mutableStateOf<String?>(null) }
+    var companionTapCount by remember { mutableIntStateOf(0) }
     val activeCompanion = remember(activeCompanionId) { CompanionCatalog.byId(activeCompanionId) }
+    val activeCompanionAvatar by produceState<ImageBitmap?>(initialValue = null, key1 = activeCompanion.id) {
+        value = withContext(Dispatchers.IO) {
+            CompanionCatalog.loadLiftedBitmap(context, activeCompanion).asImageBitmap()
+        }
+    }
 
     LaunchedEffect(isSceneActive, planetMode, activePlanetId, skyTimeMode) {
         if (!isSceneActive) return@LaunchedEffect
@@ -157,6 +169,16 @@ fun StarMainTab(
         onDispose {
             controllerCompat?.isAppearanceLightStatusBars = !themeIsDark
         }
+    }
+    // 从深色子页（如宝石展台）返回星空页时，子页 onDispose 可能晚于本页恢复状态栏，延迟再次重申
+    LaunchedEffect(isSceneActive) {
+        if (!isSceneActive) return@LaunchedEffect
+        val window = (context as? Activity)?.window ?: return@LaunchedEffect
+        val controllerCompat = WindowCompat.getInsetsController(window, window.decorView)
+        delay(150L)
+        controllerCompat.isAppearanceLightStatusBars = false
+        delay(200L)
+        controllerCompat.isAppearanceLightStatusBars = false
     }
 
     LaunchedEffect(companionGreeting) {
@@ -204,6 +226,7 @@ fun StarMainTab(
             planetMode = true
             showDrawer = false
             controller.switchPlanet(pendingPreviewPlanetId, triggerArrival = true)
+            StarChimeSynth.playPlanetArrival(pendingPreviewPlanetId)
             onConsumePreviewPlanet()
         }
     }
@@ -340,6 +363,7 @@ fun StarMainTab(
                             } else {
                                 planetMode = true
                                 controller.switchPlanet(activePlanetId, triggerArrival = true)
+                                StarChimeSynth.playPlanetArrival(activePlanetId)
                             }
                         },
                     )
@@ -442,6 +466,7 @@ fun StarMainTab(
                                     onClick = {
                                         activePlanetId = planet.id
                                         controller.switchPlanet(planet.id, triggerArrival = true)
+                                        StarChimeSynth.playPlanetArrival(planet.id)
                                     },
                                     backdrop = starBackdrop,
                                     selected = selected,
@@ -492,16 +517,38 @@ fun StarMainTab(
                                     } else {
                                         activeCompanion.nightLine
                                     }
+                                    StarChimeSynth.playGemFacetTap(companionTapCount++)
                                     controller.triggerRipple(0.22f, 0.78f, 0.85f)
                                 },
                                 backdrop = starBackdrop,
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
+                                contentPadding = PaddingValues(start = 6.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(9.dp)
-                                        .continuousBackground(Color(activeCompanion.primaryArgb), 999.dp),
-                                )
+                                        .size(22.dp)
+                                        .continuousClip(999.dp)
+                                        .continuousBackground(
+                                            Color(activeCompanion.primaryArgb).copy(alpha = 0.24f),
+                                            999.dp,
+                                        ),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    val avatarImg = activeCompanionAvatar
+                                    if (avatarImg != null) {
+                                        Image(
+                                            bitmap = avatarImg,
+                                            contentDescription = activeCompanion.name,
+                                            contentScale = ContentScale.Fit,
+                                            modifier = Modifier.fillMaxSize().padding(1.dp),
+                                        )
+                                    } else {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(9.dp)
+                                                .continuousBackground(Color(activeCompanion.primaryArgb), 999.dp),
+                                        )
+                                    }
+                                }
                                 NexioText(
                                     text = activeCompanion.name,
                                     style = NexioTheme.textStyles.footnote2,

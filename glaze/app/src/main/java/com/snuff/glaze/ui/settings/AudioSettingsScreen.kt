@@ -25,15 +25,11 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import com.haooz.nexioui.background.BgEffectBackground
 import com.snuff.glaze.ui.components.GlazeStaticAuroraBackground
 import com.haooz.nexioui.button.FlatTextButton
@@ -88,6 +84,7 @@ fun AudioSettingsScreen(
     val scrollBehavior = rememberSharedScrollBehavior()
     val listState = rememberLazyListState()
     val dynamicOn = LocalPageVisible.current && !LocalContentFrozen.current && settings.useDynamicBg
+    val starBgmPresets = remember(context) { GlazeAudioManager.availableStarBgmPresets(context) }
     var volumeDraft by remember(settings.bgmVolume) { mutableFloatStateOf(settings.bgmVolume) }
     val settleTick = rememberScrollSettleTick(listState)
     val auroraVersion = rememberGlazeAuroraVersion()
@@ -172,23 +169,20 @@ fun AudioSettingsScreen(
                 ) {
                     item {
                         Column(Modifier.fillMaxWidth()) {
-                            SmallTitle("专注白噪音（点击试听）")
+                            SmallTitle("播放与音量控制")
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
                                 insideMargin = PaddingValues(0.dp),
                             ) {
-                                GlazeAudioManager.BGM_PRESETS.forEachIndexed { idx, preset ->
-                                    CheckboxPreference(
-                                        title = preset.label,
-                                        checked = settings.selectedBgmKey == preset.key,
-                                        onCheckedChange = {
-                                            scope.launch { prefs.setSelectedBgmKey(preset.key) }
-                                            if (preset.key == "none") audioManager.stopBgm()
-                                            else audioManager.startBgm(preset.key, "", settings.bgmVolume)
-                                        },
-                                        checkboxLocation = CheckboxLocation.End,
-                                    )
-                                }
+                                CheckboxPreference(
+                                    title = "无声",
+                                    checked = settings.selectedBgmKey == "none",
+                                    onCheckedChange = {
+                                        scope.launch { prefs.setSelectedBgmKey("none") }
+                                        audioManager.stopBgm()
+                                    },
+                                    checkboxLocation = CheckboxLocation.End,
+                                )
                                 if (settings.customBgmUri.isNotBlank()) {
                                     CheckboxPreference(
                                         title = "已导入本地白噪音",
@@ -240,6 +234,55 @@ fun AudioSettingsScreen(
                                         modifier = Modifier.fillMaxWidth(),
                                     )
                                 }
+                            }
+                        }
+                    }
+
+                    if (starBgmPresets.isNotEmpty()) {
+                        item {
+                            Column(Modifier.fillMaxWidth()) {
+                                SmallTitle("星空精选氛围（${starBgmPresets.size} 首 · 预计算频谱）")
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    insideMargin = PaddingValues(0.dp),
+                                ) {
+                                    starBgmPresets.forEach { preset ->
+                                        CheckboxPreference(
+                                            title = preset.label,
+                                            summary = preset.subtitle.ifBlank { null },
+                                            checked = settings.selectedBgmKey == preset.key,
+                                            onCheckedChange = {
+                                                scope.launch { prefs.setSelectedBgmKey(preset.key) }
+                                                audioManager.startBgm(preset.key, "", settings.bgmVolume)
+                                            },
+                                            checkboxLocation = CheckboxLocation.End,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    item {
+                        Column(Modifier.fillMaxWidth()) {
+                            SmallTitle("经典白噪音（6 首 · 点击试听）")
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                insideMargin = PaddingValues(0.dp),
+                            ) {
+                                GlazeAudioManager.CLASSIC_BGM_PRESETS
+                                    .filter { it.key != "none" }
+                                    .forEach { preset ->
+                                        CheckboxPreference(
+                                            title = preset.label,
+                                            checked = settings.selectedBgmKey == preset.key,
+                                            onCheckedChange = {
+                                                scope.launch { prefs.setSelectedBgmKey(preset.key) }
+                                                audioManager.startBgm(preset.key, "", settings.bgmVolume)
+                                            },
+                                            checkboxLocation = CheckboxLocation.End,
+                                        )
+                                    }
                             }
                         }
                     }
