@@ -164,7 +164,7 @@ private data class HistoryRelease(
 
 private val CURRENT_VERSION_ITEMS = listOf(
     "升级 更新按钮内流光进度填充，下载时主色蓝由白到蓝流动覆盖并双层反色显示进度",
-    "升级 专注计时页接入官方 MorphTransition 原位形变过渡，展开与收起丝滑连贯",
+    "升级 专注计时页接入双层硬件快照 MorphTransition 原位形变，两阶段源排除消除重影，满帧丝滑",
     "新增 启动时自动静默检查更新，发现新版本主动弹窗提醒，无更新或离线保持静默",
     "优化 外观与材质页深浅色双预览大按钮，等外廓严格对齐下方卡片并丝滑内缩浮出主色环",
 )
