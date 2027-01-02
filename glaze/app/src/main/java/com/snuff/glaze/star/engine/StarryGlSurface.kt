@@ -14,6 +14,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.snuff.glaze.data.model.StarQualityLevel
 import com.snuff.glaze.star.astronomy.AstronomyCalculator
+import com.snuff.glaze.star.astronomy.SkyTimeMode
 import kotlinx.coroutines.delay
 
 /** 供 Compose UI 线程安全操控 GLES 3.0 星空场景的控制器。 */
@@ -23,6 +24,10 @@ class StarrySceneController {
 
     fun focusConstellation(index: Int) {
         textureView?.renderer?.focusConstellation(index)
+    }
+
+    fun showConstellationLegend(index: Int) {
+        textureView?.renderer?.showConstellationLegend(index)
     }
 
     fun switchPlanet(planetId: String, triggerArrival: Boolean = true) {
@@ -62,6 +67,7 @@ fun StarryGlSurface(
     isActive: Boolean = true,
     interactive: Boolean = true,
     qualityLevel: StarQualityLevel = StarQualityLevel.ULTRA,
+    skyTimeMode: SkyTimeMode = SkyTimeMode.REALTIME,
     litStarTotal: Int = 0,
     syncRealLocation: Boolean = false,
     focusTrailMode: Boolean = false,
@@ -110,6 +116,7 @@ fun StarryGlSurface(
         update = { view ->
             view.interactive = interactive
             view.renderer.qualityLevel = qualityLevel
+            view.renderer.skyTimeMode = skyTimeMode
             view.renderer.litStarTotal = litStarTotal
             view.renderer.focusTrailMode = focusTrailMode
             view.renderer.planetMode = planetMode

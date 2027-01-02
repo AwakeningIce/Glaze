@@ -7,24 +7,26 @@ import android.opengl.EGLConfig
 import android.opengl.EGLContext
 import android.opengl.EGLDisplay
 import android.opengl.EGLSurface
-import android.os.SystemClock
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
+import android.view.Choreographer
 import android.view.MotionEvent
 import android.view.TextureView
 import com.snuff.glaze.data.model.StarQualityLevel
-import java.util.concurrent.locks.ReentrantLock
-import kotlin.concurrent.withLock
+import kotlin.math.abs
 
 /**
  * 独立 EGL14 + TextureView 渲染宿主。
- * 相比 GLSurfaceView，与 Compose HorizontalPager / NexioNavStack / SoftGlass 叠加无任何黑洞与裁切问题；
- * 当 isActive == false 时渲染线程彻底休眠等待，实现真正 0 FPS / 0 GPU 占用。
+ * 采用渲染线程原生 Choreographer VSync 精准节拍：
+ * - 彻底消除无节流循环塞满 BufferQueue 导致的 3~4 帧输入排队延迟；
+ * - 当 `sceneActive == false` 时立即卸载 FrameCallback，实现真正 0 FPS / 0 GPU 占用。
  */
 class StarryEglTextureView(
     context: Context,
 ) : TextureView(context), TextureView.SurfaceTextureListener {
 
-    val renderer = StarryGlRenderer()
+    val renderer = StarryGlRenderer(context.applicationContext)
 
     private var renderThread: StarryRenderThread? = null
     private var lastTouchX = 0f
@@ -65,9 +67,7 @@ class StarryEglTextureView(
             MotionEvent.ACTION_MOVE -> {
                 val dx = event.x - lastTouchX
                 val dy = event.y - lastTouchY
-                if (!isDragging && (kotlin.math.abs(event.x - downTouchX) > 10f ||
-                        kotlin.math.abs(event.y - downTouchY) > 10f)
-                ) {
+                if (!isDragging && (abs(event.x - downTouchX) > 10f || abs(event.y - downTouchY) > 10f)) {
                     isDragging = true
                 }
                 if (isDragging) {
@@ -85,6 +85,7 @@ class StarryEglTextureView(
                 if (!isDragging && height > 0 && width > 0 && event.y > height * 0.50f) {
                     renderer.triggerRipple(event.x / width, event.y / height, 0.90f)
                 }
+                renderer.resetRippleStroke()
                 return true
             }
         }
@@ -115,105 +116,123 @@ class StarryEglTextureView(
     }
 
     private fun stopThread() {
-        renderThread?.requestStop()
-        renderThread?.let { t ->
-            runCatching { t.join(800) }
-        }
+        val t = renderThread ?: return
         renderThread = null
+        t.requestStop()
+        runCatching { t.join(800) }
     }
 
     private class StarryRenderThread(
         private val surfaceTexture: SurfaceTexture,
-        private var width: Int,
-        private var height: Int,
+        @Volatile private var width: Int,
+        @Volatile private var height: Int,
         private val renderer: StarryGlRenderer,
         initialActive: Boolean,
     ) : Thread("GlazeStarryEGL") {
 
-        private val lock = ReentrantLock()
-        private val cond = lock.newCondition()
         @Volatile private var running = true
         @Volatile private var active = initialActive
         @Volatile private var sizeDirty = false
+        @Volatile private var threadHandler: Handler? = null
+
+        private var looper: Looper? = null
+        private var choreographer: Choreographer? = null
+        private var lastDrawNanos = 0L
 
         private var eglDisplay: EGLDisplay = EGL14.EGL_NO_DISPLAY
         private var eglContext: EGLContext = EGL14.EGL_NO_CONTEXT
         private var eglSurface: EGLSurface = EGL14.EGL_NO_SURFACE
 
+        private val frameCallback = object : Choreographer.FrameCallback {
+            override fun doFrame(frameTimeNanos: Long) {
+                if (!running || !active) return
+                val ch = choreographer ?: return
+
+                // 先预约下一 VSync，严格跟随系统 120Hz 节拍绝不堆叠 BufferQueue
+                ch.postFrameCallback(this)
+
+                // SAVER 档位节流至约 30fps
+                if (renderer.qualityLevel == StarQualityLevel.SAVER && lastDrawNanos != 0L) {
+                    if (frameTimeNanos - lastDrawNanos < 30_000_000L) return
+                }
+
+                if (sizeDirty) {
+                    sizeDirty = false
+                    renderer.onSurfaceChanged(width.coerceAtLeast(1), height.coerceAtLeast(1))
+                }
+
+                val dtSec = if (lastDrawNanos == 0L) {
+                    0.0083f
+                } else {
+                    ((frameTimeNanos - lastDrawNanos) / 1_000_000_000f).coerceIn(0.004f, 0.08f)
+                }
+                lastDrawNanos = frameTimeNanos
+
+                runCatching {
+                    renderer.drawFrame(dtSec)
+                    EGL14.eglSwapBuffers(eglDisplay, eglSurface)
+                }.onFailure {
+                    Log.e("GlazeStarryEGL", "Frame render error", it)
+                }
+            }
+        }
+
         fun setActive(value: Boolean) {
-            lock.withLock {
-                active = value
-                cond.signalAll()
+            active = value
+            val h = threadHandler ?: return
+            h.post {
+                val ch = choreographer ?: return@post
+                ch.removeFrameCallback(frameCallback)
+                if (running && active) {
+                    lastDrawNanos = 0L
+                    ch.postFrameCallback(frameCallback)
+                }
             }
         }
 
         fun notifySizeChanged(w: Int, h: Int) {
-            lock.withLock {
-                width = w.coerceAtLeast(1)
-                height = h.coerceAtLeast(1)
-                sizeDirty = true
-                cond.signalAll()
-            }
+            width = w.coerceAtLeast(1)
+            height = h.coerceAtLeast(1)
+            sizeDirty = true
         }
 
         fun requestStop() {
-            lock.withLock {
-                running = false
-                cond.signalAll()
+            running = false
+            val h = threadHandler
+            if (h != null) {
+                h.post {
+                    choreographer?.removeFrameCallback(frameCallback)
+                    looper?.quit()
+                }
             }
         }
 
         override fun run() {
             if (!initEgl()) return
             try {
+                Looper.prepare()
+                val myLooper = Looper.myLooper() ?: return
+                looper = myLooper
+                val handler = Handler(myLooper)
+                threadHandler = handler
+                val ch = Choreographer.getInstance()
+                choreographer = ch
+
                 renderer.onSurfaceCreated()
-                renderer.onSurfaceChanged(width, height)
-                var lastNanos = SystemClock.elapsedRealtimeNanos()
+                renderer.onSurfaceChanged(width.coerceAtLeast(1), height.coerceAtLeast(1))
 
-                while (running) {
-                    lock.withLock {
-                        while (running && !active) {
-                            cond.await()
-                            lastNanos = SystemClock.elapsedRealtimeNanos()
-                        }
-                    }
-                    if (!running) break
-
-                    if (sizeDirty) {
-                        val w: Int
-                        val h: Int
-                        lock.withLock {
-                            w = width
-                            h = height
-                            sizeDirty = false
-                        }
-                        renderer.onSurfaceChanged(w, h)
-                    }
-
-                    val frameStart = SystemClock.elapsedRealtimeNanos()
-                    val dtSec = ((frameStart - lastNanos) / 1_000_000_000f).coerceIn(0.008f, 0.08f)
-                    lastNanos = frameStart
-
-                    renderer.drawFrame(dtSec)
-                    EGL14.eglSwapBuffers(eglDisplay, eglSurface)
-
-                    val targetFrameMs = when (renderer.qualityLevel) {
-                        StarQualityLevel.SAVER -> 33L // 30fps
-                        else -> 16L // 60fps
-                    }
-                    val spentMs = (SystemClock.elapsedRealtimeNanos() - frameStart) / 1_000_000L
-                    val sleepMs = targetFrameMs - spentMs
-                    if (sleepMs > 2L) {
-                        lock.withLock {
-                            if (running && active) {
-                                runCatching { cond.awaitNanos(sleepMs * 1_000_000L) }
-                            }
-                        }
-                    }
+                if (running && active) {
+                    lastDrawNanos = 0L
+                    ch.postFrameCallback(frameCallback)
+                } else if (!running) {
+                    return
                 }
+
+                Looper.loop()
             } catch (e: Throwable) {
                 Log.e("GlazeStarryEGL", "Render loop error", e)
             } finally {
+                runCatching { choreographer?.removeFrameCallback(frameCallback) }
                 runCatching { renderer.release() }
                 releaseEgl()
             }
@@ -255,7 +274,11 @@ class StarryEglTextureView(
             eglSurface = EGL14.eglCreateWindowSurface(eglDisplay, cfg, surfaceTexture, surfAttribs, 0)
             if (eglSurface == EGL14.EGL_NO_SURFACE) return false
 
-            return EGL14.eglMakeCurrent(eglDisplay, eglSurface, eglSurface, eglContext)
+            val ok = EGL14.eglMakeCurrent(eglDisplay, eglSurface, eglSurface, eglContext)
+            if (ok) {
+                EGL14.eglSwapInterval(eglDisplay, 1)
+            }
+            return ok
         }
 
         private fun releaseEgl() {

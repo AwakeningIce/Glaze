@@ -31,7 +31,7 @@ class StarryWallpaperService : WallpaperService() {
 
     private inner class StarryWallpaperEngine : Engine() {
 
-        private val renderer = StarryGlRenderer().apply {
+        private val renderer = StarryGlRenderer(applicationContext).apply {
             qualityLevel = StarQualityLevel.BALANCED
         }
         private var thread: WallpaperRenderThread? = null

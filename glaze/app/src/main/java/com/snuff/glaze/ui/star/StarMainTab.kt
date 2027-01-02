@@ -1,7 +1,10 @@
 package com.snuff.glaze.ui.star
 
 import android.Manifest
+import android.app.Activity
 import android.widget.Toast
+import androidx.core.view.WindowCompat
+import androidx.compose.runtime.DisposableEffect
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -70,6 +73,7 @@ import com.snuff.glaze.data.model.StarConstellationCatalog
 import com.snuff.glaze.data.model.StarMilestoneState
 import com.snuff.glaze.data.model.StarQualityLevel
 import com.snuff.glaze.star.astronomy.AstronomyCalculator
+import com.snuff.glaze.star.astronomy.SkyTimeMode
 import com.snuff.glaze.star.astronomy.SolarPlanetCatalog
 import com.snuff.glaze.star.engine.StarryGlSurface
 import com.snuff.glaze.star.engine.rememberStarrySceneController
@@ -129,6 +133,7 @@ fun StarMainTab(
     var hideChrome by remember { mutableStateOf(false) }
     var planetMode by remember { mutableStateOf(false) }
     var activePlanetId by remember { mutableStateOf("earth") }
+    var skyTimeMode by remember { mutableStateOf(SkyTimeMode.REALTIME) }
     var showDrawer by remember { mutableStateOf(false) }
     var selectedGem by remember { mutableStateOf<RareGemType?>(null) }
     var showLocationDialog by remember { mutableStateOf(false) }
@@ -136,12 +141,21 @@ fun StarMainTab(
     var companionGreeting by remember { mutableStateOf<String?>(null) }
     val activeCompanion = remember(activeCompanionId) { CompanionCatalog.byId(activeCompanionId) }
 
-    LaunchedEffect(isSceneActive, planetMode, activePlanetId) {
+    LaunchedEffect(isSceneActive, planetMode, activePlanetId, skyTimeMode) {
         if (!isSceneActive) return@LaunchedEffect
         starSampleTick++
-        while (true) {
-            delay(350L)
-            starSampleTick++
+    }
+
+    // 星空舞台始终为深色/蓝天摄影背景：激活期间切换为白色状态栏图标，离开时恢复主题默认值
+    val themeIsDark = NexioTheme.colorScheme.background.red < 0.5f
+    DisposableEffect(isSceneActive, themeIsDark, context) {
+        val window = (context as? Activity)?.window
+        val controllerCompat = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
+        if (isSceneActive) {
+            controllerCompat?.isAppearanceLightStatusBars = false
+        }
+        onDispose {
+            controllerCompat?.isAppearanceLightStatusBars = !themeIsDark
         }
     }
 
@@ -178,6 +192,7 @@ fun StarMainTab(
             planetMode = false
             showDrawer = false
             controller.focusConstellation(pendingFocusConstellationIdx)
+            controller.showConstellationLegend(pendingFocusConstellationIdx)
             onConsumeFocusConstellation()
         }
     }
@@ -200,7 +215,7 @@ fun StarMainTab(
                 .fillMaxSize()
                 .layerBackdrop(
                     backdrop = starBackdrop,
-                    recordKey = listOf(starSampleTick, planetMode, activePlanetId, qualityLevel),
+                    recordKey = listOf(starSampleTick, planetMode, activePlanetId, qualityLevel, skyTimeMode),
                 ),
         ) {
             StarryGlSurface(
@@ -209,12 +224,13 @@ fun StarMainTab(
                 isActive = isSceneActive,
                 interactive = true,
                 qualityLevel = qualityLevel,
+                skyTimeMode = skyTimeMode,
                 litStarTotal = totalStars,
                 syncRealLocation = syncRealLocation,
                 focusTrailMode = false,
                 planetMode = planetMode,
                 activePlanetId = activePlanetId,
-                focusedConstellationIdx = if (pendingFocusConstellationIdx >= 0) pendingFocusConstellationIdx else currentConstIdx,
+                focusedConstellationIdx = if (pendingFocusConstellationIdx >= 0) pendingFocusConstellationIdx else -1,
             )
         }
 
@@ -267,7 +283,12 @@ fun StarMainTab(
                 Column(
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .padding(top = topPadding + 8.dp, start = startPadding),
+                        .padding(top = topPadding + 8.dp, start = startPadding)
+                        .clickable {
+                            if (!planetMode) {
+                                controller.focusConstellation(currentConstIdx)
+                            }
+                        },
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     NexioText(
@@ -304,6 +325,11 @@ fun StarMainTab(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     horizontalAlignment = Alignment.End,
                 ) {
+                    StarFloatingPill(
+                        label = "天时·${skyTimeMode.label}",
+                        backdrop = starBackdrop,
+                        onClick = { skyTimeMode = skyTimeMode.next() },
+                    )
                     StarFloatingPill(
                         label = if (planetMode) "回星空" else "看行星",
                         backdrop = starBackdrop,
